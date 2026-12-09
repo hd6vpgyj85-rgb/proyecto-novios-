@@ -104,6 +104,7 @@ Con esto, cada vez que se crea o completa una misión, o se guarda un recuerdo, 
 3. La otra persona abre el mismo link, toca **Ingresar código** y lo escribe.
 4. Listo: ya comparten el mismo mapa.
 5. Cada quien debe entrar a **Ajustes** y activar las notificaciones push la primera vez.
+6. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos y misiones de esa pareja.
 
 ### Nota importante para iPhone
 

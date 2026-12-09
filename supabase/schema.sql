@@ -51,12 +51,14 @@ alter table missions enable row level security;
 
 drop policy if exists "public read couples" on couples;
 drop policy if exists "public insert couples" on couples;
+drop policy if exists "public delete couples" on couples;
 drop policy if exists "public all devices" on devices;
 drop policy if exists "public all memories" on memories;
 drop policy if exists "public all missions" on missions;
 
 create policy "public read couples" on couples for select using (true);
 create policy "public insert couples" on couples for insert with check (true);
+create policy "public delete couples" on couples for delete using (true);
 create policy "public all devices" on devices for all using (true) with check (true);
 create policy "public all memories" on memories for all using (true) with check (true);
 create policy "public all missions" on missions for all using (true) with check (true);
@@ -76,6 +78,8 @@ end $$;
 
 drop policy if exists "public read memories bucket" on storage.objects;
 drop policy if exists "public upload memories bucket" on storage.objects;
+drop policy if exists "public delete memories bucket" on storage.objects;
 
 create policy "public read memories bucket" on storage.objects for select using (bucket_id = 'memories');
 create policy "public upload memories bucket" on storage.objects for insert with check (bucket_id = 'memories');
+create policy "public delete memories bucket" on storage.objects for delete using (bucket_id = 'memories');

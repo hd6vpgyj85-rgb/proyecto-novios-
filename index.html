@@ -1007,6 +1007,47 @@
   .settings-row .label .i { color: var(--yellow); }
   .settings-row .value { font-size: 14px; color: var(--muted); }
 
+  .danger-zone {
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px dashed rgba(255, 154, 166, 0.25);
+  }
+  .danger-zone .hint { font-size: 12px; color: var(--muted); text-align: center; margin-top: 8px; }
+
+  .btn-unlink {
+    background: rgba(255, 90, 120, 0.08);
+    border: 1px solid rgba(255, 140, 160, 0.35);
+    color: #ff9aa6;
+  }
+
+  .btn-danger-fill {
+    background: linear-gradient(120deg, var(--magenta), #e8445e);
+    color: #fff;
+    box-shadow: 0 8px 24px rgba(232, 68, 94, 0.4);
+  }
+
+  .unlink-hero {
+    width: 84px; height: 84px;
+    margin: 4px auto 14px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 40px;
+    color: #ff9aa6;
+    background: radial-gradient(circle, rgba(255, 90, 120, 0.22), rgba(255, 90, 120, 0.04) 70%);
+    animation: heartCrackShake 2.4s ease-in-out infinite;
+  }
+
+  @keyframes heartCrackShake {
+    0%, 70%, 100% { transform: rotate(0) scale(1); }
+    76% { transform: rotate(-8deg) scale(1.05); }
+    82% { transform: rotate(7deg) scale(1.05); }
+    88% { transform: rotate(-4deg) scale(1); }
+  }
+
+  .sheet h2.center { justify-content: center; padding: 0; text-align: center; }
+  .sheet .sub.center { justify-content: center; text-align: center; line-height: 1.5; }
+
   .toggle {
     width: 50px; height: 28px;
     border-radius: 100px;
@@ -1211,6 +1252,8 @@ const ICONS = {
   route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
   navigate: '<polygon points="12 2 19 21 12 17 5 21 12 2"/>',
   bell: '<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>',
+  unlink: '<path d="m18.84 12.25 1.72-1.71h-.02a5 5 0 0 0-.12-7.07 5 5 0 0 0-6.95 0l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5 5 0 0 0 .12 7.07 5 5 0 0 0 6.95 0l1.71-1.71"/><path d="M8 2v3"/><path d="M2 8h3"/><path d="M16 22v-3"/><path d="M22 16h-3"/>',
+  heartCrack: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="m12 13-1-1 2-2-3-3 2-2"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   hash: '<path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/>',
@@ -1579,6 +1622,66 @@ function bootApp() {
   loadPartner();
   subscribeRealtime();
   registerServiceWorker();
+  checkStillLinked();
+}
+
+async function checkStillLinked() {
+  if (!state.deviceId || state.unlinking) return;
+  try {
+    const { data, error } = await supabase.from("devices").select("id").eq("id", state.deviceId).maybeSingle();
+    if (!error && !data) leaveLocally("partner");
+  } catch (e) {}
+}
+
+async function leaveLocally(reason) {
+  if (state.leaving) return;
+  state.leaving = true;
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      if (sub) await sub.unsubscribe();
+    }
+  } catch (e) {}
+  Object.values(LS).forEach((k) => localStorage.removeItem(k));
+  sessionStorage.setItem("np_unlinked", reason);
+  location.replace(location.pathname);
+}
+
+async function unlinkCouple(btn) {
+  state.unlinking = true;
+  btn.disabled = true;
+  btn.innerHTML = spinner();
+  try {
+    try {
+      const bucket = supabase.storage.from("memories");
+      const { data: files } = await bucket.list(state.coupleId, { limit: 1000 });
+      if (files && files.length) await bucket.remove(files.map((f) => `${state.coupleId}/${f.name}`));
+    } catch (e) {}
+    for (const table of ["missions", "memories", "devices"]) {
+      const { error: delErr } = await supabase.from(table).delete().eq("couple_id", state.coupleId);
+      if (delErr) throw delErr;
+    }
+    await supabase.from("couples").delete().eq("id", state.coupleId);
+    leaveLocally("self");
+  } catch (e) {
+    state.unlinking = false;
+    toast("No se pudo desvincular. Intenta de nuevo.", "alert");
+    btn.disabled = false;
+    setBtn(btn, "unlink", "Sí, desvincular");
+  }
+}
+
+function openUnlinkConfirm() {
+  const backdrop = openSheet(`
+    <div class="unlink-hero">${icon("heartCrack")}</div>
+    <h2 class="center">¿Desvincular sus cuentas?</h2>
+    <div class="sub center">Se cerrará el mapa compartido en los dos teléfonos y se borrarán para siempre todos sus recuerdos, fotos y misiones.</div>
+    <button class="big-btn btn-danger-fill" id="btn-confirm-unlink">${icon("unlink")}<span>Sí, desvincular</span></button>
+    <button class="big-btn btn-ghost" id="btn-cancel-unlink">${icon("heart")}<span>Mejor no</span></button>
+  `);
+  backdrop.querySelector("#btn-confirm-unlink").addEventListener("click", (e) => unlinkCouple(e.currentTarget));
+  backdrop.querySelector("#btn-cancel-unlink").addEventListener("click", () => closeSheet());
 }
 
 async function loadPartner() {
@@ -2218,6 +2321,12 @@ function subscribeRealtime() {
     .on("postgres_changes", { event: "*", schema: "public", table: "devices", filter: `couple_id=eq.${state.coupleId}` }, () => {
       loadPartner();
     })
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "devices" }, (payload) => {
+      const old = payload.old || {};
+      if (state.unlinking || !old.id) return;
+      if (old.id === state.deviceId) leaveLocally("partner");
+      else if (old.id === state.partnerId) checkStillLinked();
+    })
     .subscribe();
 }
 
@@ -2582,7 +2691,13 @@ document.getElementById("btn-settings").addEventListener("click", () => {
       <input id="settings-name" value="${escapeHtml(name)}" placeholder="Tu nombre">
     </div>
     <button class="big-btn btn-primary" id="btn-save-name">${icon("user")}<span>Guardar nombre</span></button>
+    <div class="danger-zone">
+      <button class="big-btn btn-unlink" id="btn-unlink">${icon("unlink")}<span>Desvincular pareja</span></button>
+      <div class="hint">Cierra el mapa compartido en los dos teléfonos</div>
+    </div>
   `);
+
+  backdrop.querySelector("#btn-unlink").addEventListener("click", () => openUnlinkConfirm());
 
   backdrop.querySelector("#toggle-push").addEventListener("click", async () => {
     await enablePush();
@@ -2654,9 +2769,17 @@ async function enablePush() {
   setBtn(document.getElementById("btn-join-couple"), "link", "Unirme");
   splitLetters(document.querySelector("#screen-pairing h1"));
   spawnFloatingHearts();
+  const unlinked = sessionStorage.getItem("np_unlinked");
+  if (unlinked) {
+    sessionStorage.removeItem("np_unlinked");
+    setTimeout(() => toast(unlinked === "partner" ? "Tu pareja desvinculó sus cuentas" : "Cuentas desvinculadas", "unlink", 4000), 700);
+  }
   if (localStorage.getItem(LS.coupleId) && localStorage.getItem(LS.deviceId)) {
     bootApp();
   }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkStillLinked();
+  });
 })();
 </script>
 </body>

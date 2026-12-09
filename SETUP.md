@@ -51,47 +51,41 @@ npx web-push generate-vapid-keys --json
 
 Pon la pública en `config.js` y en el paso 7, y la privada solo en el paso 7.
 
-## 6. Instalar el CLI de Supabase
+## 6. Crear la función que envía las notificaciones
+
+Desde el panel de Supabase, sin instalar nada:
+
+1. Ve a **Edge Functions → Deploy a new function → Via Editor**.
+2. Nómbrala exactamente `send-push`.
+3. Borra el código de ejemplo, pega el contenido de `supabase/functions/send-push/index.ts` y dale **Deploy function**.
+4. Entra a la función → **Details** y apaga **Verify JWT with legacy secret** (o "Enforce JWT verification"). Guarda.
+
+`SUPABASE_URL` y la service role key ya vienen incluidas en todas las funciones; no hace falta configurarlas.
+
+## 7. Secretos de la función
+
+Ve a **Edge Functions → Secrets** y agrega estos tres:
+
+| Nombre | Valor |
+|---|---|
+| `VAPID_PUBLIC_KEY` | `BFuo71h7dAYncMYCXrrJbIfBLU37CBQ8pPlR6nFn6jdf5dk95zncDitHdKDBqVJWQmRLWb5KO2Jf0WG0unhAqWo` |
+| `VAPID_PRIVATE_KEY` | tu llave privada VAPID (nunca en el repositorio) |
+| `VAPID_SUBJECT` | `mailto:tu-correo@ejemplo.com` |
+
+### Alternativa con la terminal
 
 ```bash
 npm install -g supabase
 supabase login
-```
-
-Dentro de la carpeta del proyecto:
-
-```bash
 supabase link --project-ref TU-PROJECT-REF
-```
-
-`TU-PROJECT-REF` es el código que aparece en tu Project URL (`https://TU-PROJECT-REF.supabase.co`).
-
-## 7. Desplegar la función que envía las notificaciones
-
-1. Busca tu **service_role key** en **Project Settings → API** (es distinta a la anon key, no la expongas nunca en el frontend).
-2. Configura los secretos de la función:
-
-```bash
-supabase secrets set \
-  SUPABASE_URL=https://TU-PROYECTO.supabase.co \
-  SERVICE_ROLE_KEY=TU-SERVICE-ROLE-KEY \
-  VAPID_PUBLIC_KEY=BFuo71h7dAYncMYCXrrJbIfBLU37CBQ8pPlR6nFn6jdf5dk95zncDitHdKDBqVJWQmRLWb5KO2Jf0WG0unhAqWo \
-  VAPID_PRIVATE_KEY=TU-LLAVE-PRIVADA-VAPID \
-  VAPID_SUBJECT=mailto:tu-correo@ejemplo.com
-```
-
-3. Despliega la función:
-
-```bash
+supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:tu-correo@ejemplo.com
 supabase functions deploy send-push --no-verify-jwt
 ```
-
-4. Copia la URL que te da (algo como `https://TU-PROYECTO.supabase.co/functions/v1/send-push`).
 
 ## 8. Conectar la base de datos con la función (Database Webhooks)
 
 1. En Supabase ve a **Database → Webhooks → Create a new hook**.
-2. Crea uno para la tabla `missions`, eventos **Insert** y **Update**, tipo **Supabase Edge Functions**, apuntando a la función `send-push`.
+2. Crea uno para la tabla `missions`, eventos **Insert** y **Update**, tipo **Supabase Edge Functions**, apuntando a la función `send-push`, método **POST**.
 3. Crea otro igual para la tabla `memories`, evento **Insert**.
 
 Con esto, cada vez que se crea o completa una misión, o se guarda un recuerdo, la función manda la notificación push al celular correspondiente.
@@ -109,7 +103,7 @@ Con esto, cada vez que se crea o completa una misión, o se guarda un recuerdo, 
 2. Se lo manda a su pareja por WhatsApp o como quiera.
 3. La otra persona abre el mismo link, toca **Ingresar código** y lo escribe.
 4. Listo: ya comparten el mismo mapa.
-5. Cada quien debe entrar a **Ajustes ⚙️** y activar las notificaciones push la primera vez.
+5. Cada quien debe entrar a **Ajustes** y activar las notificaciones push la primera vez.
 
 ### Nota importante para iPhone
 

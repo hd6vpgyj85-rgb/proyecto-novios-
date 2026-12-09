@@ -49,14 +49,33 @@ alter table devices enable row level security;
 alter table memories enable row level security;
 alter table missions enable row level security;
 
+drop policy if exists "public read couples" on couples;
+drop policy if exists "public insert couples" on couples;
+drop policy if exists "public all devices" on devices;
+drop policy if exists "public all memories" on memories;
+drop policy if exists "public all missions" on missions;
+
 create policy "public read couples" on couples for select using (true);
 create policy "public insert couples" on couples for insert with check (true);
-
 create policy "public all devices" on devices for all using (true) with check (true);
 create policy "public all memories" on memories for all using (true) with check (true);
 create policy "public all missions" on missions for all using (true) with check (true);
 
-alter publication supabase_realtime add table memories, missions, devices;
+do $$
+declare t text;
+begin
+  foreach t in array array['memories','missions','devices'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+drop policy if exists "public read memories bucket" on storage.objects;
+drop policy if exists "public upload memories bucket" on storage.objects;
 
 create policy "public read memories bucket" on storage.objects for select using (bucket_id = 'memories');
 create policy "public upload memories bucket" on storage.objects for insert with check (bucket_id = 'memories');

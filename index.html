@@ -1,0 +1,2663 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+<title>Nuestro Mapa</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<meta name="theme-color" content="#3B146B">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@400;500;600;700&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="./config.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --violet: #3B146B;
+    --purple: #7B208F;
+    --magenta: #C9349B;
+    --coral-pink: #F36A78;
+    --coral: #F87572;
+    --orange: #FF9B55;
+    --yellow: #FFB458;
+    --night: #1a0833;
+    --panel: rgba(38, 12, 70, 0.84);
+    --panel-solid: #240b44;
+    --line: rgba(255, 180, 88, 0.22);
+    --text: #fff4ec;
+    --muted: #cfb1dc;
+    --sunset: linear-gradient(180deg, #3B146B 0%, #7B208F 28%, #C9349B 52%, #F36A78 68%, #FF9B55 84%, #FFB458 100%);
+    --sunset-h: linear-gradient(110deg, #C9349B, #F36A78 45%, #FF9B55 75%, #FFB458);
+    --spring: cubic-bezier(.34, 1.56, .64, 1);
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--night);
+    color: var(--text);
+    font-family: 'Outfit', sans-serif;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, .display {
+    font-family: 'Bebas Neue', sans-serif;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+  }
+
+  button {
+    font-family: 'Outfit', sans-serif;
+    cursor: pointer;
+    border: none;
+    outline: none;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .i {
+    width: 1.2em;
+    height: 1.2em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+    display: inline-block;
+    vertical-align: -0.22em;
+  }
+
+  .i-fill { fill: currentColor; stroke: none; }
+
+  input, textarea {
+    font-family: 'Outfit', sans-serif;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    color: var(--text);
+    padding: 13px 15px;
+    font-size: 16px;
+    width: 100%;
+    outline: none;
+    transition: border-color .25s, box-shadow .25s, background .25s;
+  }
+
+  input::placeholder, textarea::placeholder { color: rgba(207, 177, 220, 0.55); }
+
+  input:focus, textarea:focus {
+    border-color: var(--coral-pink);
+    background: rgba(243, 106, 120, 0.08);
+    box-shadow: 0 0 0 4px rgba(243, 106, 120, 0.16);
+  }
+
+  textarea { resize: none; min-height: 84px; }
+
+  .hidden { display: none !important; }
+
+  .ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+    transform: scale(0);
+    animation: ripple .6s ease-out forwards;
+    pointer-events: none;
+  }
+
+  @keyframes ripple { to { transform: scale(4); opacity: 0; } }
+
+  #screen-pairing {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+    background: var(--sunset);
+    background-size: 100% 220%;
+    animation: skyShift 14s ease-in-out infinite alternate;
+    text-align: center;
+    overflow: hidden;
+  }
+
+  @keyframes skyShift {
+    from { background-position: 0% 0%; }
+    to { background-position: 0% 100%; }
+  }
+
+  .sun {
+    position: absolute;
+    left: 50%;
+    bottom: -120px;
+    width: 340px;
+    height: 340px;
+    border-radius: 50%;
+    transform: translateX(-50%);
+    background: linear-gradient(180deg, #FFB458 0%, #FF9B55 40%, #F36A78 75%, #C9349B 100%);
+    -webkit-mask: repeating-linear-gradient(180deg, #000 0 22px, transparent 22px 28px);
+    mask: repeating-linear-gradient(180deg, #000 0 22px, transparent 22px 28px);
+    opacity: 0.55;
+    animation: sunRise 2.4s var(--spring) both, sunGlow 5s ease-in-out 2.4s infinite;
+  }
+
+  @keyframes sunRise {
+    from { transform: translate(-50%, 160px); opacity: 0; }
+    to { transform: translate(-50%, 0); opacity: 0.55; }
+  }
+
+  @keyframes sunGlow {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.18); }
+  }
+
+  .palm {
+    position: absolute;
+    bottom: -6px;
+    width: 130px;
+    fill: #1f0838;
+    opacity: 0.85;
+    transform-origin: bottom center;
+    animation: sway 6s ease-in-out infinite;
+  }
+  .palm.left { left: -26px; }
+  .palm.right { right: -26px; transform: scaleX(-1); animation-name: swayR; animation-delay: -2s; }
+
+  @keyframes sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2.5deg); } }
+  @keyframes swayR { 0%, 100% { transform: scaleX(-1) rotate(-2deg); } 50% { transform: scaleX(-1) rotate(2.5deg); } }
+
+  .float-heart {
+    position: absolute;
+    bottom: -40px;
+    color: rgba(255, 244, 236, 0.45);
+    pointer-events: none;
+    animation: floatUp linear infinite;
+  }
+  .float-heart .i { width: 100%; height: 100%; }
+
+  @keyframes floatUp {
+    0% { transform: translateY(0) translateX(0) rotate(0deg); opacity: 0; }
+    10% { opacity: 1; }
+    50% { transform: translateY(-50vh) translateX(18px) rotate(12deg); }
+    100% { transform: translateY(-110vh) translateX(-14px) rotate(-10deg); opacity: 0; }
+  }
+
+  .pair-content { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; width: 100%; }
+
+  .logo-heart {
+    width: 70px;
+    height: 70px;
+    margin-bottom: 14px;
+    filter: drop-shadow(0 6px 22px rgba(201, 52, 155, 0.7));
+    animation: popIn .8s var(--spring) both, heartbeat 1.6s ease-in-out .8s infinite;
+  }
+
+  @keyframes heartbeat {
+    0%, 100% { transform: scale(1); }
+    14% { transform: scale(1.14); }
+    28% { transform: scale(1); }
+    42% { transform: scale(1.1); }
+    70% { transform: scale(1); }
+  }
+
+  @keyframes popIn {
+    from { transform: scale(0); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  #screen-pairing h1 {
+    font-size: 58px;
+    line-height: 0.95;
+    color: #fff;
+    text-shadow: 0 4px 0 var(--magenta), 0 10px 30px rgba(59, 20, 107, 0.6);
+  }
+
+  .letter {
+    display: inline-block;
+    animation: letterIn .6s var(--spring) both;
+    animation-delay: calc(var(--i) * 55ms + 250ms);
+  }
+
+  @keyframes letterIn {
+    from { transform: translateY(40px) rotate(8deg); opacity: 0; }
+    to { transform: translateY(0) rotate(0); opacity: 1; }
+  }
+
+  .tagline {
+    font-family: 'Caveat', cursive;
+    font-size: 26px;
+    color: var(--yellow);
+    margin-top: 6px;
+    animation: fadeUp .8s ease both 1s;
+  }
+
+  #screen-pairing p.lead {
+    color: rgba(255, 244, 236, 0.85);
+    margin-top: 10px;
+    font-size: 15px;
+    max-width: 320px;
+    line-height: 1.45;
+    animation: fadeUp .8s ease both 1.15s;
+  }
+
+  @keyframes fadeUp {
+    from { transform: translateY(18px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+
+  .pairing-card {
+    width: 100%;
+    max-width: 360px;
+    margin-top: 28px;
+    background: rgba(38, 12, 70, 0.72);
+    border: 1px solid rgba(255, 180, 88, 0.3);
+    border-radius: 24px;
+    padding: 22px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 20px 50px rgba(26, 8, 51, 0.5);
+    animation: fadeUp .9s var(--spring) both 1.3s;
+  }
+
+  .pane-in { animation: paneIn .45s var(--spring) both; }
+
+  @keyframes paneIn {
+    from { transform: translateX(26px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+
+  .made-with-love {
+    position: absolute;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    left: 0; right: 0;
+    z-index: 2;
+    font-size: 12px;
+    color: rgba(255, 244, 236, 0.75);
+    letter-spacing: 0.08em;
+    animation: fadeUp 1s ease both 1.8s;
+  }
+
+  .made-with-love span { display: inline-block; color: var(--coral-pink); animation: heartbeat 1.4s ease-in-out infinite; }
+
+  .big-btn {
+    width: 100%;
+    padding: 15px;
+    border-radius: 16px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    transition: transform .2s var(--spring), box-shadow .25s ease, filter .2s;
+  }
+
+  .big-btn:active { transform: scale(0.95); }
+  .big-btn:disabled { filter: saturate(0.6); }
+
+  .btn-primary {
+    background: var(--sunset-h);
+    background-size: 200% 100%;
+    color: #2a0a26;
+    box-shadow: 0 8px 24px rgba(243, 106, 120, 0.45);
+    animation: gradientSlide 5s ease infinite;
+  }
+
+  .btn-primary::after, .btn-pink::after {
+    content: '';
+    position: absolute;
+    top: 0; left: -60%;
+    width: 40%; height: 100%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+    transform: skewX(-20deg);
+    animation: shine 3.6s ease-in-out infinite;
+  }
+
+  @keyframes shine {
+    0%, 60% { left: -60%; }
+    100% { left: 130%; }
+  }
+
+  @keyframes gradientSlide {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--line);
+    color: var(--text);
+  }
+
+  .btn-danger { color: #ff9aa6; }
+
+  .btn-pink {
+    background: linear-gradient(120deg, var(--purple), var(--magenta), var(--coral-pink));
+    background-size: 200% 100%;
+    color: #fff;
+    box-shadow: 0 8px 24px rgba(201, 52, 155, 0.45);
+    animation: gradientSlide 5s ease infinite;
+  }
+
+  .divider-or {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 20px 0 6px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .divider-or::before, .divider-or::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--line), transparent);
+  }
+
+  .code-display {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    padding: 16px 8px;
+    border: 1px dashed rgba(255, 180, 88, 0.5);
+    border-radius: 16px;
+    margin: 14px 0;
+    background: rgba(255, 155, 85, 0.06);
+  }
+
+  .code-char {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 42px;
+    width: 38px;
+    color: var(--yellow);
+    text-shadow: 0 0 18px rgba(255, 180, 88, 0.6);
+    animation: flipIn .6s var(--spring) both;
+    animation-delay: calc(var(--i) * 110ms);
+  }
+
+  @keyframes flipIn {
+    from { transform: rotateX(90deg) translateY(-12px); opacity: 0; }
+    to { transform: rotateX(0) translateY(0); opacity: 1; }
+  }
+
+  #screen-app { position: fixed; inset: 0; animation: appIn .7s ease both; }
+
+  @keyframes appIn { from { opacity: 0; } to { opacity: 1; } }
+
+  #map {
+    position: absolute;
+    inset: 0;
+    background-color: #000;
+    background-image:
+      radial-gradient(1px 1px at 20px 30px, rgba(255,255,255,.9), transparent),
+      radial-gradient(1px 1px at 120px 80px, rgba(255,255,255,.6), transparent),
+      radial-gradient(1.5px 1.5px at 200px 160px, rgba(255,255,255,.8), transparent),
+      radial-gradient(1px 1px at 60px 210px, rgba(255,255,255,.5), transparent),
+      radial-gradient(1px 1px at 260px 40px, rgba(255,255,255,.7), transparent),
+      radial-gradient(1.5px 1.5px at 300px 260px, rgba(255,214,170,.7), transparent),
+      radial-gradient(1px 1px at 160px 290px, rgba(255,255,255,.6), transparent);
+    background-size: 320px 320px;
+  }
+
+  #map .maplibregl-canvas { outline: none; }
+
+  .maplibregl-ctrl-attrib {
+    background: rgba(26, 8, 51, 0.7) !important;
+    color: var(--muted) !important;
+    font-size: 9px !important;
+  }
+  .maplibregl-ctrl-attrib a { color: var(--yellow) !important; }
+  .maplibregl-ctrl-attrib-button { filter: invert(1); }
+  .maplibregl-ctrl-bottom-left { bottom: env(safe-area-inset-bottom); }
+  .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin: 0 0 14px 14px; }
+  .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: calc(100vw - 120px); }
+
+  .edge-flash {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 950;
+    animation: edgeFlash 1.6s ease-out forwards;
+  }
+
+  @keyframes edgeFlash {
+    0% { box-shadow: inset 0 0 0 0 rgba(255, 155, 85, 0); }
+    25% { box-shadow: inset 0 0 60px 14px rgba(255, 155, 85, 0.85); }
+    100% { box-shadow: inset 0 0 0 0 rgba(255, 155, 85, 0); }
+  }
+
+  .topbar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(14px + env(safe-area-inset-top)) 16px 26px;
+    background: linear-gradient(to bottom, rgba(26, 8, 51, 0.9), rgba(26, 8, 51, 0.45) 60%, transparent);
+    z-index: 500;
+    pointer-events: none;
+    animation: slideDown .7s var(--spring) both .2s;
+  }
+
+  @keyframes slideDown { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+
+  .topbar * { pointer-events: auto; }
+
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand img { width: 34px; height: 34px; border-radius: 10px; animation: heartbeat 2.4s ease-in-out infinite; }
+  .brand-text {
+    font-size: 26px;
+    line-height: 1;
+    background: var(--sunset-h);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: gradientSlide 6s ease infinite;
+  }
+  .brand-sub { font-family: 'Caveat', cursive; font-size: 17px; color: var(--yellow); line-height: 1; }
+
+  .icon-btn {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--text);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 19px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    overflow: visible;
+    transition: transform .25s var(--spring);
+  }
+  .icon-btn:active { transform: scale(0.88); }
+
+  .badge {
+    position: absolute;
+    top: -4px; right: -4px;
+    min-width: 20px; height: 20px;
+    background: var(--sunset-h);
+    border-radius: 100px;
+    font-size: 11px;
+    display: flex; align-items: center; justify-content: center;
+    color: #2a0a26;
+    font-weight: 700;
+    padding: 0 5px;
+    box-shadow: 0 0 0 2px var(--violet);
+  }
+
+  .badge.bump { animation: bump .6s var(--spring); }
+
+  @keyframes bump {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.6); }
+    100% { transform: scale(1); }
+  }
+
+  .icon-row { display: flex; gap: 10px; }
+
+  .map-controls {
+    position: absolute;
+    right: 20px;
+    bottom: calc(108px + env(safe-area-inset-bottom));
+    z-index: 500;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    overflow: hidden;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    animation: popIn .7s var(--spring) both .75s;
+  }
+
+  .map-controls button {
+    width: 50px; height: 50px;
+    background: transparent;
+    color: var(--text);
+    font-size: 20px;
+    display: flex; align-items: center; justify-content: center;
+    transition: color .2s;
+  }
+  .map-controls button + button { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+  .map-controls button.active { color: var(--yellow); }
+
+  .fab {
+    position: absolute;
+    bottom: calc(30px + env(safe-area-inset-bottom));
+    right: 14px;
+    width: 62px; height: 62px;
+    border-radius: 50%;
+    background: var(--sunset-h);
+    background-size: 200% 200%;
+    color: #fff;
+    font-size: 28px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 10px 30px rgba(243, 106, 120, 0.55);
+    z-index: 500;
+    overflow: visible;
+    animation: popIn .7s var(--spring) both .6s, gradientSlide 4s ease infinite;
+    transition: transform .3s var(--spring);
+  }
+  .fab .i { stroke-width: 2.6; }
+
+  .fab::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 180, 88, 0.6);
+    animation: fabRing 2.4s ease-out infinite;
+  }
+
+  @keyframes fabRing {
+    from { transform: scale(0.9); opacity: 1; }
+    to { transform: scale(1.35); opacity: 0; }
+  }
+
+  .fab:active { transform: scale(0.88) rotate(90deg); }
+
+  .player-dot {
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: #3d8bff;
+    border: 3px solid #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    position: relative;
+  }
+  .player-dot::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    animation: ring 2s infinite;
+  }
+
+  @keyframes ring {
+    0% { box-shadow: 0 0 0 0 rgba(61, 139, 255, 0.7); }
+    100% { box-shadow: 0 0 0 22px rgba(61, 139, 255, 0); }
+  }
+
+  .route-pill {
+    position: absolute;
+    top: calc(84px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--panel);
+    border: 1px solid rgba(255, 180, 88, 0.5);
+    padding: 6px 8px 6px 6px;
+    border-radius: 100px;
+    z-index: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 10px 30px rgba(26, 8, 51, 0.5);
+    animation: dropIn .6s var(--spring) both;
+    max-width: calc(100% - 24px);
+  }
+  .route-pill .modes { display: flex; background: rgba(255, 255, 255, 0.07); border-radius: 100px; padding: 2px; }
+  .route-pill .modes button {
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+    transition: background .25s, color .25s;
+  }
+  .route-pill .modes button.active { background: var(--sunset-h); color: #2a0a26; }
+  .route-pill .info { display: flex; flex-direction: column; line-height: 1.05; overflow: hidden; }
+  .route-pill .info span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+  .route-pill strong { color: var(--yellow); font-family: 'Bebas Neue', sans-serif; font-size: 21px; letter-spacing: 0.04em; font-weight: 400; }
+  .route-pill .close {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text);
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+  }
+
+  @keyframes dropIn {
+    from { transform: translate(-50%, -30px); opacity: 0; }
+    to { transform: translate(-50%, 0); opacity: 1; }
+  }
+
+  .song-embed {
+    width: 100%;
+    border: none;
+    border-radius: 14px;
+    margin-bottom: 14px;
+  }
+
+  .toast {
+    position: fixed;
+    top: calc(92px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--panel-solid);
+    border: 1px solid rgba(255, 180, 88, 0.4);
+    padding: 12px 18px;
+    border-radius: 18px;
+    font-size: 14px;
+    font-weight: 500;
+    z-index: 2000;
+    max-width: 88%;
+    box-shadow: 0 14px 40px rgba(26, 8, 51, 0.6);
+  }
+  .toast .i { color: var(--yellow); font-size: 18px; }
+
+  .toast.toast-in { animation: toastIn .55s var(--spring) both; }
+  .toast.toast-out { animation: toastOut .3s ease both; }
+
+  @keyframes toastIn {
+    from { transform: translate(-50%, -40px) scale(0.9); opacity: 0; }
+    to { transform: translate(-50%, 0) scale(1); opacity: 1; }
+  }
+
+  @keyframes toastOut {
+    to { transform: translate(-50%, -20px) scale(0.95); opacity: 0; }
+  }
+
+  .mk-host { cursor: pointer; }
+  .mk-wrap { animation: markerDrop .7s var(--spring) both; transform-origin: bottom center; padding-bottom: 4px; }
+
+  @keyframes markerDrop {
+    0% { transform: translateY(-60px) scale(0.4); opacity: 0; }
+    60% { opacity: 1; }
+    100% { transform: translateY(0) scale(1); opacity: 1; }
+  }
+
+  .np-marker {
+    width: 40px; height: 40px;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid rgba(255, 255, 255, 0.9);
+    color: #fff;
+    font-size: 18px;
+  }
+  .np-marker > span { transform: rotate(45deg); display: flex; }
+  .np-marker .i { stroke-width: 2.3; }
+  .mk-memory {
+    background: linear-gradient(135deg, var(--magenta), var(--coral-pink));
+    box-shadow: 0 0 18px rgba(201, 52, 155, 0.7);
+    animation: bob 3s ease-in-out infinite;
+  }
+  .mk-mission-mine {
+    background: linear-gradient(135deg, var(--yellow), var(--orange));
+    color: #3a1500;
+    animation: pulse 1.3s ease-in-out infinite;
+  }
+  .mk-mission-waiting {
+    background: linear-gradient(135deg, var(--purple), var(--violet));
+    box-shadow: 0 0 10px rgba(123, 32, 143, 0.6);
+  }
+  .mk-mission-done {
+    background: linear-gradient(135deg, var(--coral), var(--orange));
+    box-shadow: 0 0 14px rgba(248, 117, 114, 0.6);
+  }
+
+  @keyframes bob {
+    0%, 100% { transform: rotate(-45deg) translate(0, 0); }
+    50% { transform: rotate(-45deg) translate(3px, -3px); }
+  }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 10px rgba(255, 155, 85, 0.6); transform: rotate(-45deg) scale(1); }
+    50% { box-shadow: 0 0 30px rgba(255, 180, 88, 1); transform: rotate(-45deg) scale(1.12); }
+  }
+
+  .sheet-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(26, 8, 51, 0.55);
+    z-index: 1000;
+    display: flex;
+    align-items: flex-end;
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    animation: fadeIn .3s ease both;
+  }
+
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  .sheet {
+    width: 100%;
+    background: linear-gradient(180deg, #2c0d52 0%, var(--panel-solid) 40%);
+    border: 1px solid var(--line);
+    border-bottom: none;
+    border-radius: 28px 28px 0 0;
+    padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
+    max-height: 86vh;
+    overflow-y: auto;
+    position: relative;
+    animation: sheetUp .5s var(--spring) both;
+    box-shadow: 0 -20px 50px rgba(26, 8, 51, 0.6);
+  }
+
+  .sheet::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 10%; right: 10%;
+    height: 2px;
+    background: var(--sunset-h);
+    border-radius: 2px;
+  }
+
+  @keyframes sheetUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+
+  .sheet-backdrop.closing { animation: fadeOut .28s ease both; }
+  .sheet-backdrop.closing .sheet { animation: sheetDown .28s ease-in both; }
+
+  @keyframes fadeOut { to { opacity: 0; } }
+  @keyframes sheetDown { to { transform: translateY(100%); } }
+
+  .sheet-body > * { animation: fadeUp .45s ease both; }
+  .sheet-body > *:nth-child(2) { animation-delay: .06s; }
+  .sheet-body > *:nth-child(3) { animation-delay: .12s; }
+  .sheet-body > *:nth-child(4) { animation-delay: .18s; }
+  .sheet-body > *:nth-child(5) { animation-delay: .24s; }
+  .sheet-body > *:nth-child(6) { animation-delay: .3s; }
+  .sheet-body > *:nth-child(7) { animation-delay: .36s; }
+  .sheet-body > *:nth-child(n+8) { animation-delay: .42s; }
+  .sheet-body { position: relative; }
+
+  .sheet-handle {
+    width: 44px; height: 5px;
+    background: rgba(255, 255, 255, 0.25);
+    border-radius: 10px;
+    margin: 0 auto 16px;
+  }
+
+  .sheet h2 {
+    font-size: 30px;
+    line-height: 1;
+    color: var(--text);
+    margin-bottom: 6px;
+    padding-right: 44px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sheet h2 .i { color: var(--yellow); font-size: 24px; }
+
+  .sheet .sub { color: var(--muted); font-size: 14px; margin-bottom: 18px; display: flex; align-items: center; gap: 6px; }
+
+  .choice-row {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .choice-row > * { animation: fadeUp .45s var(--spring) both; }
+  .choice-row > *:nth-child(1) { animation-delay: .12s; }
+  .choice-row > *:nth-child(2) { animation-delay: .2s; }
+  .choice-row > *:nth-child(3) { animation-delay: .28s; }
+  .choice-row > *:nth-child(4) { animation-delay: .36s; }
+  .choice-row > *:nth-child(n+5) { animation-delay: .44s; }
+
+  .choice-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    text-align: left;
+    color: var(--text);
+    transition: transform .25s var(--spring), border-color .25s, background .25s;
+  }
+  .choice-card:active { transform: scale(0.97); border-color: var(--coral-pink); background: rgba(243, 106, 120, 0.1); }
+
+  .ico-box {
+    font-size: 24px;
+    width: 52px; height: 52px;
+    border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, var(--magenta), var(--coral-pink) 55%, var(--orange));
+    color: #fff;
+    flex-shrink: 0;
+    box-shadow: 0 6px 16px rgba(201, 52, 155, 0.35);
+    animation: wiggle 4s ease-in-out infinite;
+  }
+  .ico-box.alt { background: linear-gradient(135deg, var(--orange), var(--yellow)); color: #3a1500; box-shadow: 0 6px 16px rgba(255, 155, 85, 0.35); }
+  .ico-box.dim { background: linear-gradient(135deg, var(--purple), var(--violet)); box-shadow: none; }
+  .ico-box.done { background: linear-gradient(135deg, var(--coral), var(--orange)); }
+
+  @keyframes wiggle {
+    0%, 90%, 100% { transform: rotate(0); }
+    93% { transform: rotate(-10deg); }
+    96% { transform: rotate(10deg); }
+  }
+
+  .choice-card .label { font-size: 16px; font-weight: 700; }
+  .choice-card .desc { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+
+  .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 15px;
+    border-radius: 100px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
+    font-size: 14px;
+    color: var(--text);
+    transition: transform .3s var(--spring), background .3s, color .3s;
+  }
+  .chip .i { color: var(--yellow); transition: color .3s; }
+  .chip.active {
+    background: linear-gradient(135deg, var(--yellow), var(--orange), var(--coral));
+    color: #2a0a26;
+    border-color: transparent;
+    font-weight: 700;
+    transform: scale(1.06);
+    box-shadow: 0 6px 18px rgba(255, 155, 85, 0.4);
+  }
+  .chip.active .i { color: #2a0a26; }
+
+  .photo-pick {
+    width: 100%;
+    height: 160px;
+    border-radius: 18px;
+    border: 2px dashed rgba(243, 106, 120, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 14px;
+    overflow: hidden;
+    background-color: rgba(243, 106, 120, 0.06);
+    background-size: cover;
+    background-position: center;
+    position: relative;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .photo-pick .big-ico { font-size: 32px; color: var(--coral-pink); animation: bounceSoft 2s ease-in-out infinite; }
+  .photo-pick.has-photo { border-style: solid; border-color: var(--coral-pink); animation: photoIn .6s var(--spring); }
+
+  @keyframes bounceSoft { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  @keyframes photoIn { from { transform: scale(0.92); filter: brightness(1.6); } to { transform: scale(1); filter: brightness(1); } }
+
+  .place-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(255, 180, 88, 0.12);
+    border: 1px solid rgba(255, 180, 88, 0.35);
+    color: var(--yellow);
+    padding: 8px 14px;
+    border-radius: 100px;
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+
+  .detail-photo {
+    width: 100%;
+    height: 230px;
+    object-fit: cover;
+    border-radius: 18px;
+    margin-bottom: 16px;
+    box-shadow: 0 12px 30px rgba(26, 8, 51, 0.6);
+    animation: polaroid .8s var(--spring) both .1s;
+  }
+
+  @keyframes polaroid {
+    from { transform: rotate(-4deg) scale(0.9); opacity: 0; }
+    to { transform: rotate(0) scale(1); opacity: 1; }
+  }
+
+  .love-note {
+    font-family: 'Caveat', cursive;
+    font-size: 25px;
+    line-height: 1.25;
+    color: #ffe3d2;
+    margin: 6px 0 16px;
+  }
+
+  .song-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(201, 52, 155, 0.12);
+    border: 1px solid rgba(201, 52, 155, 0.4);
+    padding: 12px 14px;
+    border-radius: 16px;
+    margin-bottom: 14px;
+    font-size: 14px;
+    color: #ffc2dd;
+    word-break: break-word;
+  }
+  .song-pill a { color: var(--yellow); }
+  .song-pill .note-icon { display: inline-flex; color: var(--coral-pink); animation: musicNote 1.2s ease-in-out infinite; }
+
+  @keyframes musicNote {
+    0%, 100% { transform: translateY(0) rotate(0); }
+    50% { transform: translateY(-4px) rotate(-12deg); }
+  }
+
+  .meta-line {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 12px;
+    padding-right: 44px;
+  }
+
+  .btn-row { display: flex; gap: 10px; margin-top: 6px; }
+  .btn-row .big-btn { margin-top: 0; flex: 1; }
+
+  .close-x {
+    position: absolute;
+    top: 0; right: 0;
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .3s var(--spring);
+    z-index: 2;
+  }
+  .close-x:active { transform: rotate(90deg) scale(0.9); }
+
+  .settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 15px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .settings-row:last-child { border-bottom: none; }
+  .settings-row .label { font-size: 15px; display: flex; align-items: center; gap: 10px; }
+  .settings-row .label .i { color: var(--yellow); }
+  .settings-row .value { font-size: 14px; color: var(--muted); }
+
+  .toggle {
+    width: 50px; height: 28px;
+    border-radius: 100px;
+    background: rgba(255, 255, 255, 0.12);
+    position: relative;
+    cursor: pointer;
+    transition: background .3s;
+  }
+  .toggle.on { background: var(--sunset-h); }
+  .toggle .knob {
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    transition: left .4s var(--spring);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  }
+  .toggle.on .knob { left: 25px; }
+
+  .spinner { display: inline-flex; animation: heartbeat .9s ease-in-out infinite; }
+
+  .burst-heart, .confetti {
+    position: fixed;
+    pointer-events: none;
+    z-index: 3000;
+    will-change: transform, opacity;
+  }
+
+  .burst-heart { width: 22px; height: 22px; animation: burst 1.1s cubic-bezier(.15, .7, .3, 1) forwards; }
+  .burst-heart .i { width: 100%; height: 100%; }
+
+  @keyframes burst {
+    0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.1) rotate(var(--rot)); opacity: 0; }
+  }
+
+  .confetti { width: 9px; height: 14px; border-radius: 2px; top: -20px; animation: confettiFall linear forwards; }
+
+  @keyframes confettiFall {
+    0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+    100% { transform: translate(var(--dx), 110vh) rotate(var(--rot)); opacity: 0.8; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<div id="screen-pairing">
+  <div class="sun"></div>
+  <svg class="palm left" viewBox="0 0 120 220"><path d="M62 220c-2-50 0-100 6-140l6 1c-5 40-6 90-4 139z"/><path d="M68 82C50 60 24 56 2 66c22-2 42 4 60 20zM68 82c4-26 22-44 46-50-20 12-34 28-40 52zM68 82c-24-6-48 4-62 24 18-12 38-16 58-12zM68 82c22-12 44-8 52 8-16-6-34-6-48 0zM68 82C66 58 54 40 34 30c16 14 26 30 28 52z"/></svg>
+  <svg class="palm right" viewBox="0 0 120 220"><path d="M62 220c-2-50 0-100 6-140l6 1c-5 40-6 90-4 139z"/><path d="M68 82C50 60 24 56 2 66c22-2 42 4 60 20zM68 82c4-26 22-44 46-50-20 12-34 28-40 52zM68 82c-24-6-48 4-62 24 18-12 38-16 58-12zM68 82c22-12 44-8 52 8-16-6-34-6-48 0zM68 82C66 58 54 40 34 30c16 14 26 30 28 52z"/></svg>
+  <div id="hearts-layer"></div>
+
+  <div class="pair-content">
+    <svg class="logo-heart" viewBox="0 0 32 32" fill="none">
+      <defs>
+        <linearGradient id="hg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#FFB458"/>
+          <stop offset=".5" stop-color="#F36A78"/>
+          <stop offset="1" stop-color="#C9349B"/>
+        </linearGradient>
+      </defs>
+      <path d="M16 28s-11-7-14-14.2C0.3 8.3 3 3 8.3 3c3 0 5.3 1.6 7.7 4.6C18.4 4.6 20.7 3 23.7 3 29 3 31.7 8.3 30 13.8 27 21 16 28 16 28z" fill="url(#hg)" stroke="#fff" stroke-width="1.2"/>
+    </svg>
+    <h1 class="split">NUESTRO MAPA</h1>
+    <div class="tagline">solo para nosotros dos</div>
+    <p class="lead">Dejen recuerdos en los lugares que visitan juntos y mándense misiones de la vida real.</p>
+
+    <div class="pairing-card">
+      <div id="pair-start">
+        <button class="big-btn btn-primary" id="btn-create-couple"></button>
+        <div class="divider-or">o si tu pareja ya lo creó</div>
+        <button class="big-btn btn-ghost" id="btn-show-join"></button>
+      </div>
+
+      <div id="pair-join" class="hidden">
+        <div class="field" style="margin-top:4px;">
+          <label>Código de pareja</label>
+          <input id="input-join-code" maxlength="6" placeholder="EJ: 8F3KQ1" style="text-transform:uppercase; letter-spacing:0.25em; text-align:center; font-size:22px; font-family:'Bebas Neue',sans-serif;">
+        </div>
+        <div class="field">
+          <label>Tu nombre (opcional)</label>
+          <input id="input-join-name" placeholder="Tu nombre">
+        </div>
+        <button class="big-btn btn-primary" id="btn-join-couple"></button>
+        <button class="big-btn btn-ghost" id="btn-back-join">Volver</button>
+      </div>
+
+      <div id="pair-created" class="hidden">
+        <p class="lead" style="margin-top:0; animation:none;">Comparte este código con tu pareja:</p>
+        <div class="code-display" id="created-code"></div>
+        <div class="field">
+          <label>Tu nombre (opcional)</label>
+          <input id="input-create-name" placeholder="Tu nombre">
+        </div>
+        <button class="big-btn btn-primary" id="btn-continue-created">Ya se lo mandé, continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="made-with-love">hecho con <span data-icon="heart" data-fill="1"></span> para ustedes</div>
+</div>
+
+<div id="screen-app" class="hidden">
+  <div id="map"></div>
+
+  <div class="topbar">
+    <div class="brand">
+      <img src="./icons/icon-192.png" alt="">
+      <div>
+        <div class="brand-text display">NUESTRO MAPA</div>
+        <div class="brand-sub" id="brand-sub">—</div>
+      </div>
+    </div>
+    <div class="icon-row">
+      <button class="icon-btn" id="btn-missions" aria-label="Misiones"><span data-icon="target"></span><span class="badge hidden" id="badge-missions">0</span></button>
+      <button class="icon-btn" id="btn-settings" aria-label="Ajustes"><span data-icon="sliders"></span></button>
+    </div>
+  </div>
+
+  <div class="route-pill hidden" id="route-pill">
+    <div class="modes">
+      <button id="mode-car" class="active" aria-label="En auto"><span data-icon="car"></span></button>
+      <button id="mode-foot" aria-label="A pie"><span data-icon="walk"></span></button>
+    </div>
+    <div class="info">
+      <span id="route-label">Ruta</span>
+      <strong id="route-dist">—</strong>
+    </div>
+    <button class="close" id="route-close" aria-label="Cerrar ruta"><span data-icon="x"></span></button>
+  </div>
+
+  <div class="map-controls">
+    <button id="btn-globe" aria-label="Ver globo"><span data-icon="globe"></span></button>
+    <button id="btn-locate" aria-label="Mi ubicación"><span data-icon="locate"></span></button>
+  </div>
+  <button class="fab" id="fab-add" aria-label="Agregar"><span data-icon="plus"></span></button>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cfg = window.NP_CONFIG;
+const supabase = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+
+const LS = {
+  deviceId: "np_device_id",
+  coupleId: "np_couple_id",
+  role: "np_role",
+  name: "np_name",
+  code: "np_couple_code"
+};
+
+const state = {
+  deviceId: null,
+  coupleId: null,
+  role: null,
+  partnerId: null,
+  partnerName: null,
+  map: null,
+  markers: {},
+  missionsById: {},
+  memoriesById: {},
+  myLatLng: null,
+  playerMarker: null,
+  centeredOnce: false,
+  routeTarget: null,
+  routeMode: "car",
+  routeAnim: null,
+  routeToken: 0
+};
+
+const ICONS = {
+  heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+  key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  sliders: '<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>',
+  locate: '<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  letter: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  pin: '<path d="M20 10c0 4.99-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 14.99 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  coffee: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>',
+  drink: '<path d="m6 8 1.75 12.28a2 2 0 0 0 2 1.72h4.54a2 2 0 0 0 2-1.72L18 8"/><path d="M5 8h14"/><path d="M7 15a6.47 6.47 0 0 1 5 0 6.47 6.47 0 0 0 5 0"/><path d="m12 8 1-6h2"/>',
+  bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  box: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.7 4.73a2 2 0 0 0 2 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/>',
+  sparkles: '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>',
+  star: '<path d="M11.53 2.3a.53.53 0 0 1 .94 0l2.31 4.68a2.12 2.12 0 0 0 1.6 1.16l5.16.76a.53.53 0 0 1 .3.9l-3.74 3.64a2.12 2.12 0 0 0-.61 1.88l.88 5.14a.53.53 0 0 1-.77.56l-4.62-2.43a2.12 2.12 0 0 0-1.97 0L6.4 21.01a.53.53 0 0 1-.77-.56l.88-5.14a2.12 2.12 0 0 0-.61-1.88L2.16 9.8a.53.53 0 0 1 .3-.91l5.16-.75a2.12 2.12 0 0 0 1.6-1.16z"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  checkCircle: '<path d="M21.8 10A10 10 0 1 1 17 3.34"/><path d="m9 11 3 3L22 4"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+  navigate: '<polygon points="12 2 19 21 12 17 5 21 12 2"/>',
+  bell: '<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  hash: '<path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+  car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+  walk: '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4"/><path d="m6 8 4-2 3 3 3 1"/><path d="m10 6-1.5 7L12 14"/>'
+};
+
+function icon(name, fill = false) {
+  return `<svg class="i${fill ? " i-fill" : ""}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+}
+
+function hydrateIcons(root = document) {
+  root.querySelectorAll("[data-icon]").forEach((el) => {
+    el.innerHTML = icon(el.dataset.icon, el.dataset.fill === "1");
+    el.removeAttribute("data-icon");
+  });
+}
+
+function setBtn(btn, iconName, text) {
+  btn.innerHTML = `${iconName ? icon(iconName) : ""}<span>${text}</span>`;
+}
+
+function spinner() {
+  return `<span class="spinner">${icon("heart", true)}</span>`;
+}
+
+function uid() {
+  return crypto.randomUUID();
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+const PALETTE = ["#3B146B", "#7B208F", "#C9349B", "#F36A78", "#F87572", "#FF9B55", "#FFB458"];
+
+function toast(msg, iconName = "heart", ms = 2800) {
+  const el = document.getElementById("toast");
+  el.innerHTML = `${icon(iconName, iconName === "heart")}<span>${escapeHtml(msg)}</span>`;
+  el.classList.remove("hidden", "toast-in", "toast-out");
+  void el.offsetWidth;
+  el.classList.add("toast-in");
+  clearTimeout(toast._t);
+  clearTimeout(toast._h);
+  toast._t = setTimeout(() => {
+    el.classList.remove("toast-in");
+    el.classList.add("toast-out");
+    toast._h = setTimeout(() => el.classList.add("hidden"), 300);
+  }, ms);
+}
+
+function vibrate(pattern) {
+  if (navigator.vibrate) navigator.vibrate(pattern);
+}
+
+function heartBurst(x = innerWidth / 2, y = innerHeight / 2, count = 16) {
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement("span");
+    el.className = "burst-heart";
+    el.innerHTML = i % 4 === 3 ? icon("sparkles", true) : icon("heart", true);
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    const dist = 80 + Math.random() * 90;
+    const size = 14 + Math.random() * 14;
+    el.style.width = el.style.height = size + "px";
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+    el.style.color = PALETTE[2 + (i % 5)];
+    el.style.setProperty("--dx", Math.cos(angle) * dist + "px");
+    el.style.setProperty("--dy", Math.sin(angle) * dist - 40 + "px");
+    el.style.setProperty("--rot", (Math.random() * 80 - 40) + "deg");
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1200);
+  }
+}
+
+function confetti(count = 70) {
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement("span");
+    el.className = "confetti";
+    el.style.left = Math.random() * 100 + "vw";
+    el.style.background = PALETTE[1 + Math.floor(Math.random() * 6)];
+    el.style.animationDuration = 1.8 + Math.random() * 1.6 + "s";
+    el.style.animationDelay = Math.random() * 0.4 + "s";
+    el.style.setProperty("--dx", (Math.random() * 160 - 80) + "px");
+    el.style.setProperty("--rot", Math.random() * 900 + "deg");
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+}
+
+function edgeFlash() {
+  const el = document.createElement("div");
+  el.className = "edge-flash";
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1700);
+}
+
+function splitLetters(el) {
+  const text = el.textContent;
+  el.innerHTML = [...text].map((ch, i) => ch === " " ? " " : `<span class="letter" style="--i:${i}">${ch}</span>`).join("");
+}
+
+function spawnFloatingHearts() {
+  const layer = document.getElementById("hearts-layer");
+  for (let i = 0; i < 16; i++) {
+    const h = document.createElement("span");
+    h.className = "float-heart";
+    h.innerHTML = i % 3 === 2 ? icon("sparkles", true) : icon("heart", i % 2 === 0);
+    const size = 12 + Math.random() * 20;
+    h.style.width = h.style.height = size + "px";
+    h.style.left = Math.random() * 100 + "%";
+    h.style.animationDuration = 9 + Math.random() * 10 + "s";
+    h.style.animationDelay = -Math.random() * 18 + "s";
+    layer.appendChild(h);
+  }
+}
+
+document.addEventListener("pointerdown", (e) => {
+  const target = e.target.closest(".big-btn, .choice-card, .chip, .icon-btn, .fab, .map-controls button");
+  if (!target) return;
+  const rect = target.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height);
+  const r = document.createElement("span");
+  r.className = "ripple";
+  r.style.width = r.style.height = size + "px";
+  r.style.left = e.clientX - rect.left - size / 2 + "px";
+  r.style.top = e.clientY - rect.top - size / 2 + "px";
+  target.appendChild(r);
+  setTimeout(() => r.remove(), 650);
+});
+
+function openSheet(innerHtml) {
+  const old = document.getElementById("active-sheet");
+  if (old) old.remove();
+  const backdrop = document.createElement("div");
+  backdrop.className = "sheet-backdrop";
+  backdrop.id = "active-sheet";
+  backdrop.innerHTML = `<div class="sheet"><div class="sheet-handle"></div><div class="sheet-body">${innerHtml}</div></div>`;
+  backdrop.addEventListener("click", (e) => {
+    if (e.target === backdrop) closeSheet();
+  });
+  document.body.appendChild(backdrop);
+  return backdrop;
+}
+
+function closeSheet() {
+  const existing = document.getElementById("active-sheet");
+  if (!existing) return;
+  existing.id = "";
+  existing.classList.add("closing");
+  setTimeout(() => existing.remove(), 280);
+}
+
+function showPane(id) {
+  ["pair-start", "pair-join", "pair-created"].forEach((p) => document.getElementById(p).classList.add("hidden"));
+  const el = document.getElementById(id);
+  el.classList.remove("hidden", "pane-in");
+  void el.offsetWidth;
+  el.classList.add("pane-in");
+}
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " · " +
+    d.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+}
+
+function mapsUrl(lat, lng) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+}
+
+function distanceMeters(a, b) {
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function formatDistance(m) {
+  return m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m) + " m";
+}
+
+function formatDuration(sec) {
+  const min = Math.max(1, Math.round(sec / 60));
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${min % 60} min`;
+}
+
+async function reverseGeocode(lat, lng) {
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&accept-language=es`);
+    const data = await res.json();
+    if (!data) return null;
+    if (data.name) return data.name;
+    const a = data.address || {};
+    return a.amenity || a.shop || a.road || a.suburb || a.neighbourhood || a.city || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function safeUrl(str) {
+  try {
+    const u = new URL(str);
+    return u.protocol === "https:" || u.protocol === "http:" ? u : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function songHtml(song) {
+  const note = `<span class="note-icon">${icon("music")}</span>`;
+  const u = safeUrl(song.trim());
+  if (u) {
+    const sp = u.hostname.includes("spotify.com") && u.pathname.match(/\/(track|album|playlist)\/([A-Za-z0-9]+)/);
+    if (sp) {
+      return `<iframe class="song-embed" src="https://open.spotify.com/embed/${sp[1]}/${sp[2]}" height="80" allow="encrypted-media"></iframe>`;
+    }
+    let yt = null;
+    if (u.hostname.includes("youtu.be")) yt = u.pathname.slice(1);
+    else if (u.hostname.includes("youtube.com")) yt = u.searchParams.get("v");
+    if (yt && /^[A-Za-z0-9_-]{6,}$/.test(yt)) {
+      return `<iframe class="song-embed" src="https://www.youtube.com/embed/${yt}" height="200" allow="encrypted-media" allowfullscreen></iframe>`;
+    }
+    return `<div class="song-pill">${note}<a href="${escapeHtml(u.href)}" target="_blank" rel="noopener">Escuchar la canción</a></div>`;
+  }
+  return `<div class="song-pill">${note}<span>${escapeHtml(song)}</span> · <a href="https://open.spotify.com/search/${encodeURIComponent(song)}" target="_blank" rel="noopener">Buscar</a></div>`;
+}
+
+function compressImage(file, maxSize = 1600, quality = 0.82) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => resolve(blob || file), "image/jpeg", quality);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+}
+
+function randomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+document.getElementById("btn-create-couple").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-create-couple");
+  btn.disabled = true;
+  btn.innerHTML = spinner();
+  try {
+    const code = randomCode();
+    const { data: couple, error } = await supabase.from("couples").insert({ code }).select().single();
+    if (error) throw error;
+    const deviceId = uid();
+    const { error: devErr } = await supabase.from("devices").insert({
+      id: deviceId,
+      couple_id: couple.id,
+      role: "a"
+    });
+    if (devErr) throw devErr;
+    localStorage.setItem(LS.deviceId, deviceId);
+    localStorage.setItem(LS.coupleId, couple.id);
+    localStorage.setItem(LS.role, "a");
+    localStorage.setItem(LS.code, code);
+    document.getElementById("created-code").innerHTML = [...code].map((c, i) => `<span class="code-char" style="--i:${i}">${c}</span>`).join("");
+    showPane("pair-created");
+    const r = document.getElementById("created-code").getBoundingClientRect();
+    setTimeout(() => heartBurst(r.left + r.width / 2, r.top + r.height / 2, 14), 500);
+    vibrate([30, 40, 30]);
+  } catch (e) {
+    toast("No se pudo crear el código. Revisa tu conexión.", "alert");
+  }
+  btn.disabled = false;
+  setBtn(btn, "heart", "Crear nuestro código");
+});
+
+document.getElementById("btn-continue-created").addEventListener("click", async () => {
+  const name = document.getElementById("input-create-name").value.trim();
+  if (name) {
+    localStorage.setItem(LS.name, name);
+    await supabase.from("devices").update({ name }).eq("id", localStorage.getItem(LS.deviceId));
+  }
+  bootApp();
+});
+
+document.getElementById("btn-show-join").addEventListener("click", () => showPane("pair-join"));
+document.getElementById("btn-back-join").addEventListener("click", () => showPane("pair-start"));
+
+document.getElementById("btn-join-couple").addEventListener("click", async () => {
+  const code = document.getElementById("input-join-code").value.trim().toUpperCase();
+  const name = document.getElementById("input-join-name").value.trim();
+  const btn = document.getElementById("btn-join-couple");
+  const reset = () => {
+    btn.disabled = false;
+    setBtn(btn, "link", "Unirme");
+  };
+  if (code.length < 4) {
+    toast("Escribe el código completo", "alert");
+    return;
+  }
+  btn.disabled = true;
+  btn.innerHTML = spinner();
+  try {
+    const { data: couple, error } = await supabase.from("couples").select("*").eq("code", code).maybeSingle();
+    if (error) throw error;
+    if (!couple) {
+      toast("Ese código no existe", "alert");
+      reset();
+      return;
+    }
+    const { data: existingDevices } = await supabase.from("devices").select("role").eq("couple_id", couple.id);
+    if (existingDevices && existingDevices.some((d) => d.role === "b")) {
+      toast("Ese código ya tiene dos personas vinculadas", "alert");
+      reset();
+      return;
+    }
+    const deviceId = uid();
+    const { error: devErr } = await supabase.from("devices").insert({
+      id: deviceId,
+      couple_id: couple.id,
+      role: "b",
+      name: name || null
+    });
+    if (devErr) throw devErr;
+    localStorage.setItem(LS.deviceId, deviceId);
+    localStorage.setItem(LS.coupleId, couple.id);
+    localStorage.setItem(LS.role, "b");
+    localStorage.setItem(LS.code, code);
+    if (name) localStorage.setItem(LS.name, name);
+    bootApp();
+  } catch (e) {
+    toast("No se pudo unir. Intenta de nuevo.", "alert");
+    reset();
+  }
+});
+
+function bootApp() {
+  document.getElementById("screen-pairing").classList.add("hidden");
+  document.getElementById("screen-app").classList.remove("hidden");
+  state.deviceId = localStorage.getItem(LS.deviceId);
+  state.coupleId = localStorage.getItem(LS.coupleId);
+  state.role = localStorage.getItem(LS.role);
+  const name = localStorage.getItem(LS.name);
+  document.getElementById("brand-sub").textContent = name ? `Hola, ${name}` : "Mapa compartido";
+  initMap();
+  loadPartner();
+  subscribeRealtime();
+  registerServiceWorker();
+}
+
+async function loadPartner() {
+  const { data } = await supabase.from("devices").select("*").eq("couple_id", state.coupleId).neq("id", state.deviceId);
+  if (data && data.length) {
+    state.partnerId = data[0].id;
+    state.partnerName = data[0].name;
+  }
+}
+
+const NAME = ["coalesce", ["get", "name:es"], ["get", "name:latin"], ["get", "name"]];
+const EMPTY = { type: "FeatureCollection", features: [] };
+
+function mapStyle() {
+  const fadeIn = (from, to, max = 1) => ["interpolate", ["linear"], ["zoom"], from, 0, to, max];
+  const road = (cls, color, stops, minzoom) => ({
+    id: "road-" + cls,
+    type: "line",
+    source: "omt",
+    "source-layer": "transportation",
+    minzoom,
+    filter: ["all", ["==", ["get", "class"], cls], ["!=", ["get", "brunnel"], "tunnel"]],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": color, "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], ...stops] }
+  });
+  const labelHalo = { "text-halo-color": "rgba(20, 24, 40, 0.85)", "text-halo-width": 1.4, "text-halo-blur": 0.5 };
+
+  return {
+    version: 8,
+    projection: { type: "globe" },
+    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+    sky: {
+      "sky-color": "#0b1230",
+      "horizon-color": "#2b3f7a",
+      "fog-color": "#11183a",
+      "sky-horizon-blend": 0.6,
+      "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0]
+    },
+    sources: {
+      omt: {
+        type: "vector",
+        url: "https://tiles.openfreemap.org/planet",
+        attribution: '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
+      },
+      earth: {
+        type: "raster",
+        tiles: ["https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg"],
+        tileSize: 256,
+        maxzoom: 8,
+        attribution: "NASA Blue Marble"
+      },
+      dem: {
+        type: "raster-dem",
+        tiles: ["https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png"],
+        encoding: "terrarium",
+        tileSize: 256,
+        maxzoom: 13,
+        attribution: "Mapzen Terrain"
+      },
+      route: { type: "geojson", data: EMPTY }
+    },
+    layers: [
+      { id: "background", type: "background", paint: { "background-color": "#3b765f" } },
+      {
+        id: "earth",
+        type: "raster",
+        source: "earth",
+        paint: {
+          "raster-opacity": ["interpolate", ["linear"], ["zoom"], 4.5, 1, 6.5, 0],
+          "raster-saturation": -0.05,
+          "raster-brightness-max": 0.92,
+          "raster-fade-duration": 300
+        }
+      },
+      {
+        id: "landcover",
+        type: "fill",
+        source: "omt",
+        "source-layer": "landcover",
+        paint: {
+          "fill-color": ["match", ["get", "class"],
+            "wood", "#2d6a52",
+            "grass", "#3f8061",
+            "farmland", "#45815c",
+            "wetland", "#356f63",
+            "sand", "#8d7d58",
+            "rock", "#566760",
+            "ice", "#b8c6d4",
+            "#3b765f"],
+          "fill-opacity": fadeIn(4.5, 6.5)
+        }
+      },
+      {
+        id: "landuse-urban",
+        type: "fill",
+        source: "omt",
+        "source-layer": "landuse",
+        filter: ["match", ["get", "class"], ["residential", "suburb", "neighbourhood", "commercial", "retail", "industrial", "railway", "garages", "military", "quarry", "dam", "bus_station"], true, false],
+        paint: { "fill-color": "#394057", "fill-opacity": fadeIn(4.5, 7) }
+      },
+      {
+        id: "landuse-civic",
+        type: "fill",
+        source: "omt",
+        "source-layer": "landuse",
+        filter: ["match", ["get", "class"], ["hospital", "school", "university", "college", "kindergarten", "library"], true, false],
+        paint: { "fill-color": "#444c66", "fill-opacity": fadeIn(10, 12) }
+      },
+      {
+        id: "landuse-green",
+        type: "fill",
+        source: "omt",
+        "source-layer": "landuse",
+        filter: ["match", ["get", "class"], ["cemetery", "pitch", "stadium", "track", "zoo", "playground", "theme_park"], true, false],
+        paint: { "fill-color": "#3f8061", "fill-opacity": fadeIn(10, 12) }
+      },
+      {
+        id: "park",
+        type: "fill",
+        source: "omt",
+        "source-layer": "park",
+        paint: { "fill-color": "#3d8862", "fill-opacity": fadeIn(5, 8, 0.9) }
+      },
+      {
+        id: "hillshade",
+        type: "hillshade",
+        source: "dem",
+        paint: {
+          "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 3, 0.25, 9, 0.5, 14, 0.3],
+          "hillshade-shadow-color": "#0f2620",
+          "hillshade-highlight-color": "rgba(160, 210, 185, 0.35)",
+          "hillshade-accent-color": "#173a30"
+        }
+      },
+      {
+        id: "aeroway-area",
+        type: "fill",
+        source: "omt",
+        "source-layer": "aeroway",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "fill-color": "#34488a", "fill-opacity": fadeIn(9, 11, 0.85) }
+      },
+      {
+        id: "water",
+        type: "fill",
+        source: "omt",
+        "source-layer": "water",
+        paint: { "fill-color": "#1e2c52", "fill-opacity": fadeIn(4.5, 6.5) }
+      },
+      {
+        id: "waterway",
+        type: "line",
+        source: "omt",
+        "source-layer": "waterway",
+        minzoom: 8,
+        paint: { "line-color": "#2a4a86", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 14, 2, 18, 5] }
+      },
+      {
+        id: "boundary-state",
+        type: "line",
+        source: "omt",
+        "source-layer": "boundary",
+        minzoom: 3,
+        filter: ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
+        paint: { "line-color": "rgba(190, 170, 220, 0.45)", "line-width": 1, "line-dasharray": [2, 2] }
+      },
+      {
+        id: "boundary-country",
+        type: "line",
+        source: "omt",
+        "source-layer": "boundary",
+        filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]],
+        paint: { "line-color": "#c95fa3", "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.8, 10, 2.2], "line-dasharray": [4, 2] }
+      },
+      road("path", "#59607c", [14, 0.6, 18, 2.2], 14),
+      road("service", "#5e6582", [13, 0.4, 18, 7], 13),
+      road("minor", "#666d89", [11, 0.3, 14, 1.4, 18, 10], 11),
+      road("tertiary", "#727995", [9, 0.3, 12, 0.9, 14, 2.4, 18, 13], 9),
+      road("secondary", "#7f86a3", [8, 0.3, 12, 1.2, 14, 2.8, 18, 15], 8),
+      road("primary", "#8e95b2", [6, 0.3, 10, 1, 14, 3.6, 18, 18], 6),
+      road("trunk", "#9ea4c2", [5, 0.4, 10, 1.4, 14, 4.2, 18, 20], 5),
+      road("motorway", "#aeb3d0", [4, 0.5, 10, 1.8, 14, 5, 18, 22], 4),
+      {
+        id: "rail",
+        type: "line",
+        source: "omt",
+        "source-layer": "transportation",
+        minzoom: 11,
+        filter: ["==", ["get", "class"], "rail"],
+        paint: { "line-color": "#86659a", "line-width": ["interpolate", ["linear"], ["zoom"], 11, 0.6, 18, 2], "line-dasharray": [3, 2] }
+      },
+      {
+        id: "building",
+        type: "fill-extrusion",
+        source: "omt",
+        "source-layer": "building",
+        minzoom: 14,
+        paint: {
+          "fill-extrusion-color": "#4a5270",
+          "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, ["coalesce", ["get", "render_height"], 6]],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          "fill-extrusion-opacity": 0.85
+        }
+      },
+      {
+        id: "route-glow",
+        type: "line",
+        source: "route",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#C9349B", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 10, 16, 20], "line-opacity": 0.35, "line-blur": 4 }
+      },
+      {
+        id: "route-base",
+        type: "line",
+        source: "route",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#FF9B55", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 4, 16, 9] }
+      },
+      {
+        id: "route-dash",
+        type: "line",
+        source: "route",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#FFE2B8", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.6, 16, 3.5], "line-dasharray": [0, 4, 3] }
+      },
+      {
+        id: "water-name",
+        type: "symbol",
+        source: "omt",
+        "source-layer": "water_name",
+        filter: ["==", ["geometry-type"], "Point"],
+        layout: {
+          "text-field": NAME,
+          "text-font": ["Noto Sans Italic"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 1, 11, 6, 13],
+          "text-letter-spacing": 0.08,
+          "text-max-width": 7
+        },
+        paint: { "text-color": "#7fa3e3", ...labelHalo }
+      },
+      {
+        id: "water-name-line",
+        type: "symbol",
+        source: "omt",
+        "source-layer": "water_name",
+        filter: ["==", ["geometry-type"], "LineString"],
+        layout: {
+          "text-field": NAME,
+          "text-font": ["Noto Sans Italic"],
+          "text-size": 12,
+          "text-letter-spacing": 0.08,
+          "symbol-placement": "line"
+        },
+        paint: { "text-color": "#7fa3e3", ...labelHalo }
+      },
+      {
+        id: "road-name",
+        type: "symbol",
+        source: "omt",
+        "source-layer": "transportation_name",
+        minzoom: 13,
+        layout: {
+          "text-field": NAME,
+          "text-font": ["Noto Sans Regular"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 13, 10, 17, 13],
+          "symbol-placement": "line",
+          "text-rotation-alignment": "map"
+        },
+        paint: { "text-color": "#cdd1e6", ...labelHalo }
+      },
+      {
+        id: "airport-label",
+        type: "symbol",
+        source: "omt",
+        "source-layer": "aerodrome_label",
+        minzoom: 9,
+        layout: { "text-field": NAME, "text-font": ["Noto Sans Bold"], "text-size": 12, "text-max-width": 9 },
+        paint: { "text-color": "#8db0ff", ...labelHalo }
+      },
+      {
+        id: "place-minor",
+        type: "symbol",
+        source: "omt",
+        "source-layer": "place",
+        minzoom: 11,
+        filter: ["match", ["get", "class"], ["suburb", "neighbourhood", "quarter", "village", "hamlet"], true, false],
+        layout: { "text-field": NAME, "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 11, 11, 16, 14], "text-max-width": 8 },
+        paint: { "text-color": "#c9cce0", ...labelHalo }
+      },
+      {
+        id: "place-town",
+        type: "symbol",
+        source: "omt",
+        "source-layer": "place",
+        minzoom: 8,
+        filter: ["==", ["get", "class"], "town"],
+        layout: { "text-field": NAME, "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 8, 12, 14, 17] },
+        paint: { "text-color": "#eef0fa", ...labelHalo }
+      },
+      {
+        id: "place-city",
+        type: "symbol",
+        source: "omt",
+        "source-layer": "place",
+        minzoom: 4,
+        filter: ["==", ["get", "class"], "city"],
+        layout: { "text-field": NAME, "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 4, 11, 8, 16, 12, 22] },
+        paint: { "text-color": "#ffffff", ...labelHalo }
+      },
+      {
+        id: "place-state",
+        type: "symbol",
+        source: "omt",
+        "source-layer": "place",
+        minzoom: 4,
+        maxzoom: 8,
+        filter: ["==", ["get", "class"], "state"],
+        layout: { "text-field": NAME, "text-font": ["Noto Sans Regular"], "text-size": 11, "text-transform": "uppercase", "text-letter-spacing": 0.15 },
+        paint: { "text-color": "#b9b3d2", ...labelHalo }
+      },
+      {
+        id: "place-country",
+        type: "symbol",
+        source: "omt",
+        "source-layer": "place",
+        minzoom: 2,
+        maxzoom: 7,
+        filter: ["==", ["get", "class"], "country"],
+        layout: { "text-field": NAME, "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 2, 10, 6, 15], "text-transform": "uppercase", "text-letter-spacing": 0.12, "text-max-width": 8 },
+        paint: { "text-color": "#eceaf5", ...labelHalo }
+      },
+      {
+        id: "place-continent",
+        type: "symbol",
+        source: "omt",
+        "source-layer": "place",
+        maxzoom: 2.5,
+        filter: ["==", ["get", "class"], "continent"],
+        layout: { "text-field": NAME, "text-font": ["Noto Sans Bold"], "text-size": 14, "text-transform": "uppercase", "text-letter-spacing": 0.35, "text-max-width": 8 },
+        paint: { "text-color": "#e4e2f0", "text-halo-color": "rgba(10, 18, 40, 0.7)", "text-halo-width": 1.2 }
+      }
+    ]
+  };
+}
+
+function initMap() {
+  state.map = new maplibregl.Map({
+    container: "map",
+    style: mapStyle(),
+    center: [-102, 23],
+    zoom: 1.6,
+    attributionControl: false,
+    maxPitch: 65
+  });
+  state.map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
+  state.map.touchZoomRotate.disableRotation();
+
+  state.map.on("load", () => {
+    const attrib = document.querySelector(".maplibregl-ctrl-attrib");
+    if (attrib) attrib.classList.remove("maplibregl-compact-show");
+    loadAll();
+  });
+
+  if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(
+      (pos) => {
+        const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        state.myLatLng = ll;
+        if (!state.playerMarker) {
+          const el = document.createElement("div");
+          el.className = "player-dot";
+          state.playerMarker = new maplibregl.Marker({ element: el }).setLngLat([ll.lng, ll.lat]).addTo(state.map);
+        } else {
+          state.playerMarker.setLngLat([ll.lng, ll.lat]);
+        }
+        if (!state.centeredOnce) {
+          state.centeredOnce = true;
+          state.map.flyTo({ center: [ll.lng, ll.lat], zoom: 14.5, duration: 3200, curve: 1.6, essential: true });
+        }
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 15000 }
+    );
+  }
+
+  state.map.on("click", (e) => {
+    const t = e.originalEvent && e.originalEvent.target;
+    if (t && t.closest && t.closest(".mk-host")) return;
+    openPlaceSheet({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+  });
+
+  state.map.on("zoomend", () => {
+    document.getElementById("btn-globe").classList.toggle("active", state.map.getZoom() < 4);
+  });
+}
+
+function screenPoint(lat, lng) {
+  const p = state.map.project([lng, lat]);
+  return { x: p.x, y: p.y };
+}
+
+function createMarker(lat, lng, cls, iconName, onClick) {
+  const host = document.createElement("div");
+  host.className = "mk-host";
+  host.innerHTML = `<div class="mk-wrap"><div class="np-marker ${cls}"><span>${icon(iconName)}</span></div></div>`;
+  host.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return new maplibregl.Marker({ element: host, anchor: "bottom" }).setLngLat([lng, lat]).addTo(state.map);
+}
+
+async function loadAll() {
+  const [{ data: memories }, { data: missions }] = await Promise.all([
+    supabase.from("memories").select("*").eq("couple_id", state.coupleId),
+    supabase.from("missions").select("*").eq("couple_id", state.coupleId)
+  ]);
+  (memories || []).forEach(addMemoryMarker);
+  (missions || []).forEach((m) => addMissionMarker(m));
+  updateBadge();
+  const deepId = new URLSearchParams(location.search).get("mission");
+  if (deepId && state.missionsById[deepId]) {
+    const m = state.missionsById[deepId];
+    state.map.flyTo({ center: [m.lng, m.lat], zoom: 16, duration: 1600 });
+    openMissionDetail(m);
+    history.replaceState(null, "", location.pathname);
+  }
+}
+
+function addMemoryMarker(row) {
+  if (state.memoriesById[row.id]) return;
+  state.memoriesById[row.id] = row;
+  state.markers["m_" + row.id] = createMarker(row.lat, row.lng, "mk-memory", "heart", () => openMemoryDetail(row));
+}
+
+function missionCls(row) {
+  if (row.status === "completed") return "mk-mission-done";
+  if (row.assigned_to === state.deviceId) return "mk-mission-mine";
+  return "mk-mission-waiting";
+}
+
+const MISSION_PRESETS = [
+  { key: "coffee", icon: "coffee", label: "Un café" },
+  { key: "drink", icon: "drink", label: "Algo de tomar" },
+  { key: "shop", icon: "bag", label: "Algo de la tienda" },
+  { key: "errand", icon: "box", label: "Un mandado" },
+  { key: "custom", icon: "sparkles", label: "Personalizado" }
+];
+
+function missionIcon(row) {
+  if (row.status === "completed") return "check";
+  const preset = MISSION_PRESETS.find((p) => p.key === row.icon);
+  return preset ? preset.icon : "star";
+}
+
+function addMissionMarker(row, skipExisting = true) {
+  if (skipExisting && state.markers["s_" + row.id]) return;
+  state.missionsById[row.id] = row;
+  if (state.markers["s_" + row.id]) state.markers["s_" + row.id].remove();
+  state.markers["s_" + row.id] = createMarker(row.lat, row.lng, missionCls(row), missionIcon(row), () => openMissionDetail(state.missionsById[row.id]));
+  updateBadge();
+}
+
+function updateBadge() {
+  const count = Object.values(state.missionsById).filter(
+    (m) => m.assigned_to === state.deviceId && m.status === "pending"
+  ).length;
+  const badge = document.getElementById("badge-missions");
+  if (count > 0) {
+    if (badge.textContent !== String(count) || badge.classList.contains("hidden")) {
+      badge.classList.remove("bump");
+      void badge.offsetWidth;
+      badge.classList.add("bump");
+    }
+    badge.textContent = count;
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+  }
+}
+
+const DASH_SEQ = [
+  [0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
+  [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]
+];
+
+function stopRouteAnim() {
+  if (state.routeAnim) cancelAnimationFrame(state.routeAnim);
+  state.routeAnim = null;
+}
+
+function setRouteLine(coords) {
+  const src = state.map.getSource("route");
+  if (src) src.setData(coords.length > 1 ? { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } } : EMPTY);
+}
+
+function animateRoute(coords) {
+  stopRouteAnim();
+  const start = performance.now();
+  const drawMs = 1100;
+  let lastStep = -1;
+  const frame = (now) => {
+    const t = Math.min(1, (now - start) / drawMs);
+    if (t < 1) {
+      const n = Math.max(2, Math.ceil(coords.length * (1 - Math.pow(1 - t, 3))));
+      setRouteLine(coords.slice(0, n));
+    } else if (lastStep === -1) {
+      setRouteLine(coords);
+    }
+    if (t >= 1) {
+      const step = Math.floor(now / 55) % DASH_SEQ.length;
+      if (step !== lastStep) {
+        state.map.setPaintProperty("route-dash", "line-dasharray", DASH_SEQ[step]);
+        lastStep = step;
+      }
+    }
+    state.routeAnim = requestAnimationFrame(frame);
+  };
+  state.routeAnim = requestAnimationFrame(frame);
+}
+
+function clearRoute() {
+  stopRouteAnim();
+  state.routeTarget = null;
+  state.routeToken++;
+  if (state.map) setRouteLine([]);
+  document.getElementById("route-pill").classList.add("hidden");
+}
+
+async function fetchRoute(from, to, mode) {
+  const path = `${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+  const urls = mode === "foot"
+    ? [`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${path}`]
+    : [`https://routing.openstreetmap.de/routed-car/route/v1/driving/${path}`, `https://router.project-osrm.org/route/v1/driving/${path}`];
+  for (const url of urls) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 9000);
+      const res = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (data.routes && data.routes[0]) return data.routes[0];
+    } catch (e) {}
+  }
+  return null;
+}
+
+async function drawRoute(row) {
+  if (!state.myLatLng) {
+    toast("Activa tu ubicación para ver la ruta", "locate");
+    return;
+  }
+  state.routeTarget = row;
+  const token = ++state.routeToken;
+  const from = state.myLatLng;
+  const to = { lat: row.lat, lng: row.lng };
+  const pill = document.getElementById("route-pill");
+  document.getElementById("route-label").textContent = row.title;
+  document.getElementById("route-dist").innerHTML = spinner();
+  document.getElementById("mode-car").classList.toggle("active", state.routeMode === "car");
+  document.getElementById("mode-foot").classList.toggle("active", state.routeMode === "foot");
+  pill.classList.remove("hidden");
+
+  const route = await fetchRoute(from, to, state.routeMode);
+  if (token !== state.routeToken) return;
+
+  let coords;
+  let label;
+  if (route) {
+    coords = route.geometry.coordinates;
+    label = `${formatDistance(route.distance)} · ${formatDuration(route.duration)}`;
+  } else {
+    coords = [[from.lng, from.lat], [to.lng, to.lat]];
+    label = `${formatDistance(distanceMeters(from, to))} · aprox.`;
+    toast("No se pudo calcular la ruta por calles, se muestra en línea recta", "alert");
+  }
+  document.getElementById("route-dist").textContent = label;
+
+  const bounds = new maplibregl.LngLatBounds();
+  coords.forEach((c) => bounds.extend(c));
+  state.map.fitBounds(bounds, { padding: { top: 160, bottom: 140, left: 50, right: 90 }, duration: 1300, maxZoom: 16.5 });
+  animateRoute(coords);
+}
+
+document.getElementById("route-close").addEventListener("click", clearRoute);
+
+["car", "foot"].forEach((mode) => {
+  document.getElementById("mode-" + mode).addEventListener("click", () => {
+    if (state.routeMode === mode || !state.routeTarget) return;
+    state.routeMode = mode;
+    drawRoute(state.routeTarget);
+  });
+});
+
+document.getElementById("btn-locate").addEventListener("click", () => {
+  if (state.myLatLng) state.map.flyTo({ center: [state.myLatLng.lng, state.myLatLng.lat], zoom: 15.5, duration: 1600, essential: true });
+  else toast("Activa el permiso de ubicación en tu navegador", "locate");
+});
+
+document.getElementById("btn-globe").addEventListener("click", () => {
+  if (state.map.getZoom() > 4) {
+    state.map.flyTo({ center: state.map.getCenter(), zoom: 1.6, pitch: 0, duration: 2600, essential: true });
+  } else {
+    const target = state.myLatLng ? [state.myLatLng.lng, state.myLatLng.lat] : state.map.getCenter();
+    state.map.flyTo({ center: target, zoom: 14.5, duration: 3000, curve: 1.6, essential: true });
+  }
+});
+
+function subscribeRealtime() {
+  supabase
+    .channel(`couple-${state.coupleId}`)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "memories", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      addMemoryMarker(payload.new);
+      if (payload.new.author_device !== state.deviceId) {
+        toast("Tu pareja dejó un recuerdo nuevo en el mapa", "heart");
+        heartBurst();
+        vibrate([40, 60, 40]);
+      }
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "missions", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      addMissionMarker(payload.new, false);
+      if (payload.new.assigned_to === state.deviceId) {
+        toast(`Nueva misión: ${payload.new.title}`, "target");
+        edgeFlash();
+        vibrate([80, 50, 80, 50, 120]);
+      }
+    })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "missions", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      addMissionMarker(payload.new, false);
+      if (payload.new.requested_by === state.deviceId && payload.new.status === "completed") {
+        toast(`¡Tu pareja completó: ${payload.new.title}!`, "checkCircle");
+        confetti();
+        vibrate([50, 40, 50]);
+      }
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "devices", filter: `couple_id=eq.${state.coupleId}` }, () => {
+      loadPartner();
+    })
+    .subscribe();
+}
+
+function openPlaceSheet(latlng) {
+  const backdrop = openSheet(`
+    <h2>¿Qué quieres dejar aquí?</h2>
+    <div class="sub">Elige qué hacer en este lugar del mapa</div>
+    <div class="choice-row">
+      <button class="choice-card" id="choice-memory">
+        <div class="ico-box">${icon("letter")}</div>
+        <div>
+          <div class="label">Dejar un recuerdo</div>
+          <div class="desc">Foto, nota o canción que marque este momento</div>
+        </div>
+      </button>
+      <button class="choice-card" id="choice-mission">
+        <div class="ico-box alt">${icon("target")}</div>
+        <div>
+          <div class="label">Pedir una misión</div>
+          <div class="desc">Mándale un encargo a tu pareja en este lugar</div>
+        </div>
+      </button>
+    </div>
+  `);
+  backdrop.querySelector("#choice-memory").addEventListener("click", () => openMemoryForm(latlng));
+  backdrop.querySelector("#choice-mission").addEventListener("click", () => openMissionForm(latlng));
+}
+
+function openMemoryForm(latlng) {
+  let photoFile = null;
+  const backdrop = openSheet(`
+    <h2>${icon("letter")} Dejar un recuerdo</h2>
+    <div class="sub">Se guardará justo en este punto del mapa</div>
+    <div class="field">
+      <div class="photo-pick" id="photo-pick">
+        <span class="big-ico">${icon("camera")}</span>
+        <div>Toca para agregar una foto</div>
+      </div>
+      <input type="file" accept="image/*" id="input-photo" style="display:none;">
+    </div>
+    <div class="field">
+      <label>Nota</label>
+      <textarea id="input-note" placeholder="¿Qué pasó aquí?"></textarea>
+    </div>
+    <div class="field">
+      <label>Canción (nombre o link)</label>
+      <input id="input-song" placeholder="Ej: Perfect - Ed Sheeran">
+    </div>
+    <button class="big-btn btn-pink" id="btn-save-memory">${icon("heart")}<span>Guardar recuerdo</span></button>
+  `);
+
+  const pick = backdrop.querySelector("#photo-pick");
+  const fileInput = backdrop.querySelector("#input-photo");
+  pick.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    const f = fileInput.files[0];
+    if (!f) return;
+    photoFile = f;
+    const reader = new FileReader();
+    reader.onload = () => {
+      pick.style.backgroundImage = `url(${reader.result})`;
+      pick.innerHTML = "";
+      pick.classList.add("has-photo");
+    };
+    reader.readAsDataURL(f);
+  });
+
+  backdrop.querySelector("#btn-save-memory").addEventListener("click", async (e) => {
+    const note = backdrop.querySelector("#input-note").value.trim();
+    const song = backdrop.querySelector("#input-song").value.trim();
+    if (!note && !song && !photoFile) {
+      toast("Agrega al menos una foto, nota o canción", "alert");
+      return;
+    }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    try {
+      let photoUrl = null;
+      if (photoFile) {
+        const path = `${state.coupleId}/${uid()}.jpg`;
+        const blob = await compressImage(photoFile);
+        const { error: upErr } = await supabase.storage.from("memories").upload(path, blob, { contentType: "image/jpeg" });
+        if (upErr) throw upErr;
+        const { data: pub } = supabase.storage.from("memories").getPublicUrl(path);
+        photoUrl = pub.publicUrl;
+      }
+      const placeName = await reverseGeocode(latlng.lat, latlng.lng);
+      const { data: saved, error } = await supabase.from("memories").insert({
+        couple_id: state.coupleId,
+        author_device: state.deviceId,
+        lat: latlng.lat,
+        lng: latlng.lng,
+        place_name: placeName,
+        note: note || null,
+        song: song || null,
+        photo_url: photoUrl
+      }).select().single();
+      if (error) throw error;
+      addMemoryMarker(saved);
+      closeSheet();
+      toast("Recuerdo guardado en el mapa", "heart");
+      const pt = screenPoint(saved.lat, saved.lng);
+      heartBurst(pt.x, pt.y - 20, 18);
+      vibrate(40);
+    } catch (err) {
+      toast("No se pudo guardar. Intenta de nuevo.", "alert");
+      btn.disabled = false;
+      btn.innerHTML = `${icon("heart")}<span>Guardar recuerdo</span>`;
+    }
+  });
+}
+
+function openMemoryDetail(row) {
+  const author = row.author_device === state.deviceId ? "ti" : (state.partnerName || "tu pareja");
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("heart", true)} Un recuerdo de ustedes</h2>
+    <div class="meta-line">${row.place_name ? escapeHtml(row.place_name) + " · " : ""}${formatDate(row.created_at)} · dejado por ${escapeHtml(author)}</div>
+    ${row.photo_url && safeUrl(row.photo_url) ? `<img class="detail-photo" src="${escapeHtml(row.photo_url)}" alt="">` : ""}
+    ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}
+    ${row.song ? songHtml(row.song) : ""}
+    <button class="big-btn btn-ghost" id="btn-directions-memory">${icon("navigate")}<span>Cómo llegar</span></button>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  backdrop.querySelector("#btn-directions-memory").addEventListener("click", () => {
+    window.open(mapsUrl(row.lat, row.lng), "_blank");
+  });
+}
+
+function openMissionForm(latlng) {
+  if (!state.partnerId) {
+    closeSheet();
+    toast("Tu pareja todavía no se une con el código. Compártelo primero.", "link");
+    return;
+  }
+  let selected = "coffee";
+  const backdrop = openSheet(`
+    <h2>${icon("target")} Pedir una misión</h2>
+    <div class="sub" id="mission-place">${icon("pin")}<span>Ubicando el lugar...</span></div>
+    <div class="chip-row" id="chip-row">
+      ${MISSION_PRESETS.map((p) => `<button class="chip ${p.key === selected ? "active" : ""}" data-key="${p.key}">${icon(p.icon)}${p.label}</button>`).join("")}
+    </div>
+    <div class="field" id="custom-title-field" style="display:none;">
+      <label>¿Qué necesitas?</label>
+      <input id="input-custom-title" placeholder="Ej: Recoge mi ropa de la tintorería">
+    </div>
+    <div class="field">
+      <label>Nota para tu pareja (opcional)</label>
+      <textarea id="input-mission-note" placeholder="Ej: Un americano con hielo, por favor"></textarea>
+    </div>
+    <button class="big-btn btn-primary" id="btn-send-mission">${icon("navigate")}<span>Enviar misión a mi pareja</span></button>
+  `);
+
+  const placePromise = reverseGeocode(latlng.lat, latlng.lng);
+  placePromise.then((name) => {
+    const el = backdrop.querySelector("#mission-place span");
+    if (el) el.textContent = name || "Ubicación elegida en el mapa";
+  });
+
+  backdrop.querySelectorAll(".chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      selected = chip.dataset.key;
+      backdrop.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      backdrop.querySelector("#custom-title-field").style.display = selected === "custom" ? "block" : "none";
+    });
+  });
+
+  backdrop.querySelector("#btn-send-mission").addEventListener("click", async (e) => {
+    let title;
+    if (selected === "custom") {
+      title = backdrop.querySelector("#input-custom-title").value.trim();
+      if (!title) {
+        toast("Escribe qué necesitas", "alert");
+        return;
+      }
+    } else {
+      title = MISSION_PRESETS.find((p) => p.key === selected).label;
+    }
+    const note = backdrop.querySelector("#input-mission-note").value.trim();
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    try {
+      const placeName = await placePromise;
+      const { data: saved, error } = await supabase.from("missions").insert({
+        couple_id: state.coupleId,
+        requested_by: state.deviceId,
+        assigned_to: state.partnerId,
+        lat: latlng.lat,
+        lng: latlng.lng,
+        place_name: placeName,
+        title,
+        note: note || null,
+        icon: selected,
+        status: "pending"
+      }).select().single();
+      if (error) throw error;
+      addMissionMarker(saved, false);
+      closeSheet();
+      toast("Misión enviada", "target");
+      const pt = screenPoint(saved.lat, saved.lng);
+      heartBurst(pt.x, pt.y - 20, 10);
+      vibrate(40);
+    } catch (err) {
+      toast("No se pudo enviar la misión.", "alert");
+      btn.disabled = false;
+      btn.innerHTML = `${icon("navigate")}<span>Enviar misión a mi pareja</span>`;
+    }
+  });
+}
+
+function openMissionDetail(row) {
+  const isMine = row.assigned_to === state.deviceId;
+  const isCreator = row.requested_by === state.deviceId;
+  const dist = state.myLatLng ? " · a " + formatDistance(distanceMeters(state.myLatLng, row)) : "";
+  let bodyHtml = `
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <div class="meta-line">${row.place_name ? escapeHtml(row.place_name) + " · " : ""}${formatDate(row.created_at)}${dist}</div>
+    <h2>${icon(missionIcon(row))} ${escapeHtml(row.title)}</h2>
+    ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : '<div style="height:10px;"></div>'}
+  `;
+
+  if (row.status === "completed") {
+    bodyHtml += `<div class="place-pill">${icon("checkCircle")}Misión completada</div>`;
+    bodyHtml += `<button class="big-btn btn-ghost" id="btn-directions">${icon("pin")}<span>Ver lugar</span></button>`;
+  } else if (isMine) {
+    bodyHtml += `
+      <button class="big-btn btn-pink" id="btn-route" style="margin-top:0; margin-bottom:10px;">${icon("route")}<span>Ver ruta en el mapa</span></button>
+      <div class="btn-row">
+        <button class="big-btn btn-ghost" id="btn-directions">${icon("navigate")}<span>Navegar</span></button>
+        <button class="big-btn btn-primary" id="btn-complete">${icon("check")}<span>Completar</span></button>
+      </div>
+    `;
+  } else if (isCreator) {
+    bodyHtml += `<div class="place-pill">${icon("clock")}Esperando a que tu pareja la complete</div>`;
+    bodyHtml += `
+      <div class="btn-row">
+        <button class="big-btn btn-ghost" id="btn-directions">${icon("pin")}<span>Ver lugar</span></button>
+        <button class="big-btn btn-ghost btn-danger" id="btn-cancel">${icon("trash")}<span>Cancelar</span></button>
+      </div>
+    `;
+  }
+
+  const backdrop = openSheet(bodyHtml);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+
+  const dirBtn = backdrop.querySelector("#btn-directions");
+  if (dirBtn) dirBtn.addEventListener("click", () => window.open(mapsUrl(row.lat, row.lng), "_blank"));
+
+  const routeBtn = backdrop.querySelector("#btn-route");
+  if (routeBtn) {
+    routeBtn.addEventListener("click", () => {
+      closeSheet();
+      drawRoute(row);
+    });
+  }
+
+  const completeBtn = backdrop.querySelector("#btn-complete");
+  if (completeBtn) {
+    completeBtn.addEventListener("click", async () => {
+      completeBtn.disabled = true;
+      completeBtn.innerHTML = spinner();
+      const completedAt = new Date().toISOString();
+      const { error } = await supabase.from("missions").update({ status: "completed", completed_at: completedAt }).eq("id", row.id);
+      if (error) {
+        toast("No se pudo completar la misión", "alert");
+        completeBtn.disabled = false;
+        completeBtn.innerHTML = `${icon("check")}<span>Completar</span>`;
+        return;
+      }
+      addMissionMarker({ ...row, status: "completed", completed_at: completedAt }, false);
+      clearRoute();
+      closeSheet();
+      toast("¡Misión completada!", "checkCircle");
+      confetti();
+      vibrate([50, 40, 50]);
+    });
+  }
+
+  const cancelBtn = backdrop.querySelector("#btn-cancel");
+  if (cancelBtn) {
+    cancelBtn.addEventListener("click", () => {
+      openSheet(`
+        <h2>¿Cancelar esta misión?</h2>
+        <div class="sub">Se eliminará del mapa para los dos.</div>
+        <div class="btn-row">
+          <button class="big-btn btn-ghost" id="btn-keep">No, mantener</button>
+          <button class="big-btn btn-primary" id="btn-confirm-cancel">Sí, cancelar</button>
+        </div>
+      `);
+      document.getElementById("btn-keep").addEventListener("click", () => openMissionDetail(row));
+      document.getElementById("btn-confirm-cancel").addEventListener("click", async () => {
+        await supabase.from("missions").delete().eq("id", row.id);
+        const marker = state.markers["s_" + row.id];
+        if (marker) marker.remove();
+        delete state.markers["s_" + row.id];
+        delete state.missionsById[row.id];
+        closeSheet();
+        toast("Misión cancelada", "trash");
+        updateBadge();
+      });
+    });
+  }
+}
+
+document.getElementById("btn-missions").addEventListener("click", () => {
+  const list = Object.values(state.missionsById).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const rows = list.length
+    ? list.map((m) => {
+        const mine = m.assigned_to === state.deviceId;
+        const done = m.status === "completed";
+        const statusLabel = done ? "Completada" : mine ? "Para ti" : "Esperando";
+        const boxCls = done ? "done" : mine ? "alt" : "dim";
+        return `
+          <button class="choice-card mission-row" data-id="${m.id}">
+            <div class="ico-box ${boxCls}">${icon(missionIcon(m))}</div>
+            <div>
+              <div class="label">${escapeHtml(m.title)}</div>
+              <div class="desc">${statusLabel}${m.place_name ? " · " + escapeHtml(m.place_name) : ""}</div>
+            </div>
+          </button>
+        `;
+      }).join("")
+    : `<div class="sub">Todavía no hay misiones. Toca el mapa y crea una.</div>`;
+
+  const backdrop = openSheet(`
+    <h2>${icon("target")} Misiones</h2>
+    <div class="sub">Todo lo que se han pedido</div>
+    <div class="choice-row">${rows}</div>
+  `);
+  backdrop.querySelectorAll(".mission-row").forEach((el) => {
+    el.addEventListener("click", () => {
+      const m = state.missionsById[el.dataset.id];
+      state.map.flyTo({ center: [m.lng, m.lat], zoom: 16, duration: 1400, essential: true });
+      openMissionDetail(m);
+    });
+  });
+});
+
+document.getElementById("btn-settings").addEventListener("click", () => {
+  const code = localStorage.getItem(LS.code) || "—";
+  const name = localStorage.getItem(LS.name) || "";
+  const pushEnabled = "Notification" in window && Notification.permission === "granted";
+  const backdrop = openSheet(`
+    <h2>${icon("sliders")} Ajustes</h2>
+    <div class="settings-row">
+      <div class="label">${icon("hash")}Código de pareja</div>
+      <div class="value" style="font-family:'Bebas Neue',sans-serif; font-size:22px; letter-spacing:0.15em; color:var(--yellow);">${escapeHtml(code)}</div>
+    </div>
+    <div class="settings-row">
+      <div class="label">${icon("heart")}Tu pareja</div>
+      <div class="value">${state.partnerName ? escapeHtml(state.partnerName) : (state.partnerId ? "Vinculada" : "Aún no se une")}</div>
+    </div>
+    <div class="settings-row">
+      <div class="label">${icon("bell")}Notificaciones push</div>
+      <div class="toggle ${pushEnabled ? "on" : ""}" id="toggle-push"><div class="knob"></div></div>
+    </div>
+    <div class="field" style="margin-top:18px;">
+      <label>Tu nombre</label>
+      <input id="settings-name" value="${escapeHtml(name)}" placeholder="Tu nombre">
+    </div>
+    <button class="big-btn btn-primary" id="btn-save-name">${icon("user")}<span>Guardar nombre</span></button>
+  `);
+
+  backdrop.querySelector("#toggle-push").addEventListener("click", async () => {
+    await enablePush();
+    if ("Notification" in window && Notification.permission === "granted") {
+      backdrop.querySelector("#toggle-push").classList.add("on");
+    }
+  });
+
+  backdrop.querySelector("#btn-save-name").addEventListener("click", async () => {
+    const newName = backdrop.querySelector("#settings-name").value.trim();
+    localStorage.setItem(LS.name, newName);
+    await supabase.from("devices").update({ name: newName || null }).eq("id", state.deviceId);
+    document.getElementById("brand-sub").textContent = newName ? `Hola, ${newName}` : "Mapa compartido";
+    toast("Nombre guardado", "user");
+  });
+});
+
+document.getElementById("fab-add").addEventListener("click", () => {
+  const c = state.map.getCenter();
+  openPlaceSheet(state.myLatLng || { lat: c.lat, lng: c.lng });
+});
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
+async function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    await navigator.serviceWorker.register("./sw.js");
+  } catch (e) {}
+}
+
+async function enablePush() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    toast("En iPhone, primero agrega la app a tu pantalla de inicio", "bell");
+    return;
+  }
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      toast("No se activaron las notificaciones", "bell");
+      return;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(cfg.VAPID_PUBLIC_KEY)
+      });
+    }
+    await supabase.from("devices").update({ push_subscription: sub.toJSON() }).eq("id", state.deviceId);
+    toast("Notificaciones activadas", "bell");
+  } catch (e) {
+    toast("No se pudieron activar las notificaciones", "bell");
+  }
+}
+
+(function init() {
+  hydrateIcons();
+  setBtn(document.getElementById("btn-create-couple"), "heart", "Crear nuestro código");
+  setBtn(document.getElementById("btn-show-join"), "key", "Ingresar código");
+  setBtn(document.getElementById("btn-join-couple"), "link", "Unirme");
+  splitLetters(document.querySelector("#screen-pairing h1"));
+  spawnFloatingHearts();
+  if (localStorage.getItem(LS.coupleId) && localStorage.getItem(LS.deviceId)) {
+    bootApp();
+  }
+})();
+</script>
+</body>
+</html>

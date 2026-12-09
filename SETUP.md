@@ -87,6 +87,9 @@ supabase functions deploy send-push --no-verify-jwt
 1. En Supabase ve a **Database → Webhooks → Create a new hook**.
 2. Crea uno para la tabla `missions`, eventos **Insert** y **Update**, tipo **Supabase Edge Functions**, apuntando a la función `send-push`, método **POST**.
 3. Crea otro igual para la tabla `memories`, evento **Insert**.
+4. Crea otro para la tabla `dates`, eventos **Insert** y **Update** (avisos de citas).
+
+En el panel nuevo de Supabase los webhooks están en **Integrations → Database Webhooks**.
 
 Con esto, cada vez que se crea o completa una misión, o se guarda un recuerdo, la función manda la notificación push al celular correspondiente.
 
@@ -104,7 +107,10 @@ Con esto, cada vez que se crea o completa una misión, o se guarda un recuerdo, 
 3. La otra persona abre el mismo link, toca **Ingresar código** y lo escribe.
 4. Listo: ya comparten el mismo mapa.
 5. Cada quien debe entrar a **Ajustes** y activar las notificaciones push la primera vez.
-6. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos y misiones de esa pareja.
+6. Toca cualquier restaurante, café, plaza, cine o parque del mapa para dejar un recuerdo, pedir una misión o agendar una cita en ese lugar.
+7. Las citas se ven en el botón del calendario. La pareja invitada puede aceptarla o decir que no puede, y cualquiera la puede agregar a Google Calendar o al calendario del teléfono.
+8. Toca la foto de un recuerdo para verla en grande (doble toque para acercar, desliza hacia abajo para cerrar).
+9. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos, misiones y citas de esa pareja.
 
 ### Nota importante para iPhone
 
@@ -115,6 +121,7 @@ En iOS, las notificaciones push de una página web **solo funcionan si la app se
 - **Mapa:** MapLibre GL con mapa vectorial de OpenFreeMap (datos de OpenStreetMap) y estilo oscuro propio: vegetación, zonas urbanas, edificios en 3D y relieve.
 - **Globo 3D:** al alejarse se ve la Tierra con imágenes NASA Blue Marble (GIBS) y estrellas.
 - **Relieve:** sombreado de montañas con AWS Terrain Tiles.
+- **Lugares:** restaurantes, cafés, plazas comerciales, tiendas, cines, parques, museos y hoteles salen con su ubicación exacta de OpenStreetMap (en Juárez y El Paso hay más de 6,000 lugares con nombre).
 - **Nombre del lugar:** Nominatim (OpenStreetMap).
 - **Ruta en el mapa:** OSRM de FOSSGIS (routing.openstreetmap.de), siguiendo calles reales, en modo auto o a pie. Si no responde se usa el servidor demo de OSRM, y si ninguno responde se dibuja una línea directa. El botón **Navegar** abre Google Maps / Apple Maps con la navegación paso a paso.
 - **Canciones:** si pegan un link de Spotify o YouTube se muestra el reproductor dentro del recuerdo.

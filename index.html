@@ -415,7 +415,7 @@
   }
   .maplibregl-ctrl-attrib a { color: var(--yellow) !important; }
   .maplibregl-ctrl-attrib-button { filter: invert(1); }
-  .maplibregl-ctrl-bottom-left { bottom: env(safe-area-inset-bottom); }
+  .maplibregl-ctrl-bottom-left { bottom: calc(96px + env(safe-area-inset-bottom)); }
   .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin: 0 0 14px 14px; }
   .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: calc(100vw - 120px); }
 
@@ -711,6 +711,210 @@
     background: linear-gradient(135deg, var(--coral), var(--orange));
     box-shadow: 0 0 14px rgba(248, 117, 114, 0.6);
   }
+
+  .streak-btn {
+    position: absolute;
+    left: 14px;
+    bottom: calc(34px + env(safe-area-inset-bottom));
+    height: 54px;
+    min-width: 54px;
+    padding: 0 16px 0 12px;
+    border-radius: 100px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: rgba(255, 255, 255, 0.35);
+    z-index: 500;
+    overflow: visible;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    animation: popIn .7s var(--spring) both .8s;
+    transition: transform .3s var(--spring), background .4s, box-shadow .4s;
+  }
+  .streak-btn:active { transform: scale(0.9); }
+  .streak-btn .flame { font-size: 26px; display: flex; transform-origin: 50% 90%; }
+  .streak-btn .count { font-family: 'Bebas Neue', sans-serif; font-size: 29px; line-height: 1; color: var(--text); padding-top: 3px; }
+  .streak-btn.lit {
+    background: linear-gradient(135deg, var(--magenta), var(--coral-pink) 45%, var(--orange) 80%, var(--yellow));
+    border-color: transparent;
+    box-shadow: 0 10px 28px rgba(255, 155, 85, 0.5);
+  }
+  .streak-btn.lit .flame { color: #fff6c8; animation: flicker 1.6s ease-in-out infinite; }
+  .streak-btn.lit .count { color: #fff; }
+  .streak-btn.risk { border-color: rgba(255, 155, 85, 0.6); }
+  .streak-btn.risk .flame { color: var(--orange); animation: riskPulse 1.4s ease-in-out infinite; }
+  .streak-btn.pop { animation: streakPop .8s var(--spring); }
+
+  @keyframes flicker {
+    0%, 100% { transform: scale(1) rotate(0); }
+    25% { transform: scale(1.08, 0.94) rotate(-3deg); }
+    50% { transform: scale(0.96, 1.07) rotate(2deg); }
+    75% { transform: scale(1.05, 0.97) rotate(-1deg); }
+  }
+  @keyframes riskPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+  @keyframes streakPop { 0% { transform: scale(1); } 35% { transform: scale(1.35) rotate(-6deg); } 100% { transform: scale(1); } }
+
+  .streak-hero { text-align: center; padding: 4px 0 6px; }
+  .streak-flame {
+    position: relative;
+    width: 124px; height: 124px;
+    margin: 0 auto;
+    display: grid;
+    place-items: center;
+    font-size: 124px;
+    color: rgba(255, 255, 255, 0.1);
+    transform-origin: 50% 90%;
+  }
+  .streak-flame .i { width: 1em; height: 1em; }
+  .streak-flame.lit { color: var(--orange); filter: drop-shadow(0 0 24px rgba(255, 155, 85, 0.75)); animation: flicker 1.8s ease-in-out infinite; }
+  .streak-flame.risk { color: rgba(255, 155, 85, 0.5); animation: riskPulse 1.6s ease-in-out infinite; }
+  .streak-flame .num {
+    position: absolute;
+    left: 0; right: 0;
+    top: 56px;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 48px;
+    line-height: 1;
+    color: #fff;
+    text-shadow: 0 2px 12px rgba(59, 20, 107, 0.7);
+  }
+  .streak-label { font-family: 'Bebas Neue', sans-serif; font-size: 24px; letter-spacing: 0.08em; color: var(--text); margin-top: 2px; }
+  .streak-status { font-size: 14px; color: var(--muted); margin-top: 6px; line-height: 1.45; padding: 0 10px; }
+
+  .today-row { display: flex; gap: 10px; justify-content: center; margin: 14px 0 16px; flex-wrap: wrap; }
+  .today-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 100px;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .today-chip.done { background: rgba(255, 155, 85, 0.14); border-color: rgba(255, 155, 85, 0.5); color: var(--yellow); }
+
+  .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 10px; }
+  .wd {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 8px 0 6px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid transparent;
+    text-transform: uppercase;
+    animation: popIn .5s var(--spring) both;
+    animation-delay: calc(var(--i) * 60ms + 150ms);
+  }
+  .wd .f { font-size: 20px; color: rgba(255, 255, 255, 0.14); display: flex; }
+  .wd.lit .f { color: var(--orange); filter: drop-shadow(0 0 6px rgba(255, 155, 85, 0.6)); }
+  .wd.today { border-color: rgba(255, 180, 88, 0.5); color: var(--yellow); }
+  .streak-best { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 4px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .streak-best .i { color: var(--yellow); }
+
+  .snap-feed { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; padding: 4px 2px 2px; }
+  .snap-empty { font-size: 13px; color: var(--muted); text-align: center; padding: 10px 0; }
+  .bubble {
+    max-width: 80%;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: 15px;
+    line-height: 1.35;
+    word-break: break-word;
+    animation: bubbleIn .4s var(--spring) both;
+    color: var(--text);
+    text-align: left;
+  }
+  .bubble.mine { align-self: flex-end; background: linear-gradient(135deg, var(--magenta), var(--coral-pink)); color: #fff; border-bottom-right-radius: 6px; }
+  .bubble.theirs { align-self: flex-start; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+  .bubble .t { display: block; font-size: 11px; opacity: 0.72; margin-top: 4px; font-weight: 500; }
+  .bubble.snap { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+  .bubble.snap .i { font-size: 18px; flex-shrink: 0; }
+  .bubble.snap.viewed { opacity: 0.6; }
+  .bubble.snap.unseen {
+    cursor: pointer;
+    background: linear-gradient(135deg, var(--orange), var(--yellow));
+    color: #3a1500;
+    border: none;
+    animation: bubbleIn .4s var(--spring) both, ringPulse 1.6s ease-out infinite .4s;
+  }
+
+  @keyframes ringPulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 180, 88, 0.6); }
+    100% { box-shadow: 0 0 0 12px rgba(255, 180, 88, 0); }
+  }
+  @keyframes bubbleIn { from { transform: translateY(8px) scale(0.95); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  .snap-preview {
+    width: 100%;
+    height: 320px;
+    object-fit: cover;
+    border-radius: 22px;
+    margin-bottom: 14px;
+    box-shadow: 0 14px 34px rgba(26, 8, 51, 0.6);
+    animation: polaroid .7s var(--spring) both;
+  }
+
+  .snap-viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 4000;
+    background: #0b0418;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: snapIn .35s var(--spring) both;
+  }
+  .snap-viewer.closing { animation: fadeOut .25s ease both; }
+  @keyframes snapIn { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+  .snap-viewer img { width: 100%; height: 100%; object-fit: contain; }
+  .snap-viewer .sv-bar {
+    position: absolute;
+    top: calc(10px + env(safe-area-inset-top));
+    left: 12px; right: 12px;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.25);
+    border-radius: 3px;
+    overflow: hidden;
+    z-index: 2;
+  }
+  .snap-viewer .sv-bar i { display: block; height: 100%; width: 0; background: var(--sunset-h); }
+  .snap-viewer.playing .sv-bar i { animation: svFill 7s linear forwards; }
+  @keyframes svFill { to { width: 100%; } }
+  .snap-viewer .sv-head {
+    position: absolute;
+    top: calc(24px + env(safe-area-inset-top));
+    left: 16px; right: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    z-index: 2;
+    font-weight: 700;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  }
+  .snap-viewer .sv-head .av { width: 34px; height: 34px; border-radius: 50%; background: var(--sunset-h); display: grid; place-items: center; color: #2a0a26; font-size: 16px; text-shadow: none; }
+  .snap-viewer .sv-head small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; }
+  .snap-viewer .sv-caption {
+    position: absolute;
+    bottom: calc(44px + env(safe-area-inset-bottom));
+    left: 20px; right: 20px;
+    text-align: center;
+    background: rgba(26, 8, 51, 0.65);
+    padding: 11px 16px;
+    border-radius: 18px;
+    font-size: 17px;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    z-index: 2;
+  }
+  .snap-viewer .sv-hint { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; font-size: 12px; color: var(--muted); z-index: 2; }
 
   .mk-date {
     background: linear-gradient(135deg, var(--coral-pink), var(--orange) 60%, var(--yellow));
@@ -1342,6 +1546,7 @@
     <button id="btn-locate" aria-label="Mi ubicación"><span data-icon="locate"></span></button>
   </div>
   <button class="fab" id="fab-add" aria-label="Agregar"><span data-icon="plus"></span></button>
+  <button class="streak-btn" id="btn-streak" aria-label="Racha"><span class="flame" data-icon="flame" data-fill="1"></span><span class="count" id="streak-count">0</span><span class="badge hidden" id="badge-streak">0</span></button>
 </div>
 
 <div class="toast hidden" id="toast"></div>
@@ -1371,6 +1576,9 @@ const state = {
   missionsById: {},
   memoriesById: {},
   datesById: {},
+  snapsById: {},
+  streakDays: new Map(),
+  streak: null,
   myLatLng: null,
   playerMarker: null,
   centeredOnce: false,
@@ -1427,6 +1635,11 @@ const ICONS = {
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
   expand: '<path d="m21 21-6-6m6 6v-4.8m0 4.8h-4.8"/><path d="M3 16.2V21m0 0h4.8M3 21l6-6"/><path d="M21 7.8V3m0 0h-4.8M21 3l-6 6"/><path d="M3 7.8V3m0 0h4.8M3 3l6 6"/>',
   xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+  messageHeart: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M15.8 9.2a2.5 2.5 0 0 0-3.5 0l-.3.4-.35-.3a2.42 2.42 0 1 0-3.2 3.6l3.6 3.5 3.6-3.5c1.2-1.2 1.1-2.7.2-3.7"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  trophyMini: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
   walk: '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4"/><path d="m6 8 4-2 3 3 3 1"/><path d="m10 6-1.5 7L12 14"/>'
 };
 
@@ -1849,6 +2062,8 @@ async function unlinkCouple(btn) {
       if (files && files.length) await bucket.remove(files.map((f) => `${state.coupleId}/${f.name}`));
     } catch (e) {}
     await supabase.from("dates").delete().eq("couple_id", state.coupleId);
+    await supabase.from("snaps").delete().eq("couple_id", state.coupleId);
+    await supabase.from("streak_days").delete().eq("couple_id", state.coupleId);
     for (const table of ["missions", "memories", "devices"]) {
       const { error: delErr } = await supabase.from(table).delete().eq("couple_id", state.coupleId);
       if (delErr) throw delErr;
@@ -2418,6 +2633,7 @@ async function loadAll() {
     supabase.from("missions").select("*").eq("couple_id", state.coupleId),
     supabase.from("dates").select("*").eq("couple_id", state.coupleId)
   ]);
+  await loadStreak();
   (memories || []).forEach(addMemoryMarker);
   (missions || []).forEach((m) => addMissionMarker(m));
   (dates || []).forEach((d) => addDateMarker(d));
@@ -2425,7 +2641,10 @@ async function loadAll() {
   const params = new URLSearchParams(location.search);
   const deepMission = params.get("mission");
   const deepDate = params.get("date");
-  if (deepMission && state.missionsById[deepMission]) {
+  const deepStreak = params.get("streak");
+  if (deepStreak) {
+    openStreakSheet();
+  } else if (deepMission && state.missionsById[deepMission]) {
     const m = state.missionsById[deepMission];
     state.map.flyTo({ center: [m.lng, m.lat], zoom: 16, duration: 1600 });
     openMissionDetail(m);
@@ -2434,7 +2653,10 @@ async function loadAll() {
     state.map.flyTo({ center: [d.lng, d.lat], zoom: 16, duration: 1600 });
     openDateDetail(d);
   }
-  if (deepMission || deepDate) history.replaceState(null, "", location.pathname);
+  if (deepMission || deepDate || deepStreak) history.replaceState(null, "", location.pathname);
+  if (!deepStreak && state.streak && state.streak.atRisk && !state.streak.todayMine) {
+    setTimeout(() => toast(`Su racha de ${state.streak.count} ${state.streak.count === 1 ? "día" : "días"} está en riesgo. Envía una chispa`, "flame", 4200), 3500);
+  }
 }
 
 function addMemoryMarker(row) {
@@ -2674,6 +2896,24 @@ function subscribeRealtime() {
           toast(`Tu pareja no puede ir a: ${payload.new.title}`, "calendar", 4000);
         }
       }
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "snaps", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      const row = payload.new;
+      const isNew = !state.snapsById[row.id];
+      state.snapsById[row.id] = row;
+      if (isNew && row.sender !== state.deviceId) {
+        if (row.kind === "photo") toast(`${partnerLabel(true)} te envió una instantánea`, "camera", 3500);
+        else toast(`${partnerLabel(true)}: ${row.body.length > 50 ? row.body.slice(0, 50) + "…" : row.body}`, "messageHeart", 3500);
+        vibrate([40, 50, 40]);
+      }
+      refreshStreakUi();
+    })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "snaps", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      state.snapsById[payload.new.id] = payload.new;
+      refreshStreakUi();
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "streak_days", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      addStreakDay(payload.new.day, payload.new.device_id);
     })
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "dates" }, (payload) => {
       const old = payload.old || {};
@@ -3178,6 +3418,390 @@ function openMissionDetail(row) {
     });
   }
 }
+
+function localDay(d = new Date()) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function shiftDay(day, delta) {
+  const [y, m, d] = day.split("-").map(Number);
+  return localDay(new Date(y, m - 1, d + delta, 12));
+}
+
+function partnerLabel(capital = false) {
+  if (state.partnerName) return state.partnerName;
+  return capital ? "Tu pareja" : "tu pareja";
+}
+
+async function loadStreak() {
+  const [{ data: days }, { data: snaps }] = await Promise.all([
+    supabase.from("streak_days").select("day, device_id").eq("couple_id", state.coupleId).order("day", { ascending: false }).limit(1000),
+    supabase.from("snaps").select("*").eq("couple_id", state.coupleId).order("created_at", { ascending: false }).limit(60)
+  ]);
+  state.streakDays = new Map();
+  (days || []).forEach((r) => {
+    if (!state.streakDays.has(r.day)) state.streakDays.set(r.day, new Set());
+    state.streakDays.get(r.day).add(r.device_id);
+  });
+  state.snapsById = {};
+  (snaps || []).forEach((r) => { state.snapsById[r.id] = r; });
+  state.streak = computeStreak();
+  state.lastTodayDone = state.streak.todayDone;
+  refreshStreakUi();
+}
+
+function computeStreak() {
+  const full = (day) => {
+    const set = state.streakDays.get(day);
+    return !!set && set.size >= 2;
+  };
+  const today = localDay();
+  const yesterday = shiftDay(today, -1);
+  const todaySet = state.streakDays.get(today) || new Set();
+  let cursor = full(today) ? today : yesterday;
+  let count = 0;
+  while (full(cursor)) {
+    count++;
+    cursor = shiftDay(cursor, -1);
+  }
+  let lost = 0;
+  if (count === 0) {
+    let c = shiftDay(yesterday, -1);
+    while (full(c)) {
+      lost++;
+      c = shiftDay(c, -1);
+    }
+  }
+  const sorted = [...state.streakDays.keys()].filter(full).sort();
+  let best = 0;
+  let run = 0;
+  let prev = null;
+  sorted.forEach((day) => {
+    run = prev && shiftDay(prev, 1) === day ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = day;
+  });
+  const todayMine = todaySet.has(state.deviceId);
+  const todayPartner = [...todaySet].some((id) => id !== state.deviceId);
+  return {
+    count,
+    best,
+    lost,
+    todayMine,
+    todayPartner,
+    todayDone: full(today),
+    atRisk: count > 0 && !full(today),
+    full
+  };
+}
+
+function unreadSnaps() {
+  const seen = Number(localStorage.getItem("np_snaps_seen") || 0);
+  return Object.values(state.snapsById).filter((r) => r.sender !== state.deviceId && (
+    (r.kind === "photo" && !r.viewed_at && r.photo_url) ||
+    (r.kind === "text" && new Date(r.created_at).getTime() > seen)
+  )).length;
+}
+
+function refreshStreakUi() {
+  state.streak = computeStreak();
+  const s = state.streak;
+  const btn = document.getElementById("btn-streak");
+  btn.classList.toggle("lit", s.todayDone);
+  btn.classList.toggle("risk", !s.todayDone && (s.atRisk || s.todayMine || s.todayPartner));
+  document.getElementById("streak-count").textContent = s.count;
+  setBadge(document.getElementById("badge-streak"), unreadSnaps());
+  if (s.todayDone && state.lastTodayDone === false) celebrateStreak(s.count);
+  state.lastTodayDone = s.todayDone;
+  const live = document.getElementById("streak-live");
+  if (live) live.innerHTML = streakLiveHtml();
+  const feed = document.getElementById("snap-feed");
+  if (feed) renderSnapFeed(feed);
+}
+
+function addStreakDay(day, deviceId) {
+  if (!state.streakDays.has(day)) state.streakDays.set(day, new Set());
+  state.streakDays.get(day).add(deviceId);
+  refreshStreakUi();
+}
+
+function celebrateStreak(count) {
+  const btn = document.getElementById("btn-streak");
+  btn.classList.remove("pop");
+  void btn.offsetWidth;
+  btn.classList.add("pop");
+  const r = btn.getBoundingClientRect();
+  heartBurst(r.left + r.width / 2, r.top, 18);
+  confetti(count >= 7 ? 130 : 70);
+  vibrate([60, 40, 60, 40, 120]);
+  const milestone = [7, 30, 50, 100, 200, 365].includes(count) ? " ¡Nuevo logro!" : "";
+  toast(`¡Racha de ${count} ${count === 1 ? "día" : "días"}!${milestone}`, "flame", 4000);
+}
+
+function timeLeftToday() {
+  const now = new Date();
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const mins = Math.max(1, Math.round((end - now) / 60000));
+  return mins >= 60 ? `quedan ${Math.floor(mins / 60)} h` : `quedan ${mins} min`;
+}
+
+function streakStatusText(s) {
+  if (!state.partnerId) return "Cuando tu pareja se una con el código podrán empezar su racha";
+  if (s.todayDone) return "¡Hoy ya cumplieron! Vuelvan mañana para que siga creciendo";
+  if (s.todayMine) return `Ya enviaste tu chispa. Falta ${partnerLabel()} · ${timeLeftToday()}`;
+  if (s.todayPartner) return `${partnerLabel(true)} ya envió su chispa. ¡Te toca! · ${timeLeftToday()}`;
+  if (s.count > 0) return `Envíense algo los dos hoy o pierden la racha · ${timeLeftToday()}`;
+  if (s.lost >= 2) return `Perdieron su racha de ${s.lost} días. ¡Empiecen otra hoy!`;
+  return "Envíense una instantánea o un mensaje los dos cada día para encender su racha";
+}
+
+function streakLiveHtml() {
+  const s = state.streak;
+  const flameCls = s.todayDone ? "lit" : (s.count > 0 ? "risk" : "");
+  const today = localDay();
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const day = shiftDay(today, -i);
+    const [y, m, d] = day.split("-").map(Number);
+    const label = new Date(y, m - 1, d, 12).toLocaleDateString("es-MX", { weekday: "narrow" });
+    days.push(`<div class="wd ${s.full(day) ? "lit" : ""} ${i === 0 ? "today" : ""}" style="--i:${6 - i}"><span class="f">${icon("flame", true)}</span>${escapeHtml(label)}</div>`);
+  }
+  return `
+    <div class="streak-hero">
+      <div class="streak-flame ${flameCls}">${icon("flame", true)}<span class="num">${s.count}</span></div>
+      <div class="streak-label">${s.count === 1 ? "día" : "días"} de racha</div>
+      <div class="streak-status">${escapeHtml(streakStatusText(s))}</div>
+    </div>
+    <div class="today-row">
+      <div class="today-chip ${s.todayMine ? "done" : ""}">${icon(s.todayMine ? "checkCircle" : "clock")}Tú</div>
+      <div class="today-chip ${s.todayPartner ? "done" : ""}">${icon(s.todayPartner ? "checkCircle" : "clock")}${escapeHtml(partnerLabel(true))}</div>
+    </div>
+    <div class="week-strip">${days.join("")}</div>
+    <div class="streak-best">${icon("trophyMini")}Récord: ${s.best} ${s.best === 1 ? "día" : "días"}</div>
+  `;
+}
+
+function snapTime(iso) {
+  const d = new Date(iso);
+  const sameDay = localDay(d) === localDay();
+  return sameDay
+    ? d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })
+    : d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " · " + d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+}
+
+function renderSnapFeed(feed) {
+  const rows = Object.values(state.snapsById).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).slice(-40);
+  if (!rows.length) {
+    feed.innerHTML = `<div class="snap-empty">Aún no hay chispas. Manden la primera.</div>`;
+    return;
+  }
+  feed.innerHTML = rows.map((r) => {
+    const mine = r.sender === state.deviceId;
+    const side = mine ? "mine" : "theirs";
+    const t = `<span class="t">${escapeHtml(snapTime(r.created_at))}</span>`;
+    if (r.kind === "text") {
+      return `<div class="bubble ${side}">${escapeHtml(r.body)}${t}</div>`;
+    }
+    if (mine) {
+      return `<div class="bubble snap ${side}">${icon(r.viewed_at ? "eye" : "send")}<span>${r.viewed_at ? "Instantánea vista" : "Instantánea enviada"}${t}</span></div>`;
+    }
+    if (!r.viewed_at && r.photo_url) {
+      return `<button class="bubble snap unseen" data-snap="${r.id}">${icon("camera")}<span>Instantánea nueva · Toca para ver${t}</span></button>`;
+    }
+    return `<div class="bubble snap viewed ${side}">${icon("eye")}<span>Instantánea vista${t}</span></div>`;
+  }).join("");
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function openStreakSheet() {
+  localStorage.setItem("np_snaps_seen", String(Date.now()));
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <div id="streak-live">${streakLiveHtml()}</div>
+    <div class="btn-row" style="margin-top:12px;">
+      <button class="big-btn btn-pink" id="btn-snap-photo">${icon("camera")}<span>Instantánea</span></button>
+      <button class="big-btn btn-primary" id="btn-snap-text">${icon("messageHeart")}<span>Mensaje</span></button>
+    </div>
+    <div class="list-title spaced">Sus chispas</div>
+    <div class="snap-feed" id="snap-feed"></div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  const feed = backdrop.querySelector("#snap-feed");
+  renderSnapFeed(feed);
+  feed.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-snap]");
+    if (b && state.snapsById[b.dataset.snap]) openSnapViewer(state.snapsById[b.dataset.snap]);
+  });
+  backdrop.querySelector("#btn-snap-photo").addEventListener("click", () => pickSnapPhoto());
+  backdrop.querySelector("#btn-snap-text").addEventListener("click", () => openSnapTextForm());
+  setBadge(document.getElementById("badge-streak"), unreadSnaps());
+}
+
+function pickSnapPhoto() {
+  if (!state.partnerId) {
+    toast("Tu pareja todavía no se une con el código", "link");
+    return;
+  }
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.setAttribute("capture", "environment");
+  input.style.display = "none";
+  input.id = "input-snap";
+  document.body.appendChild(input);
+  input.addEventListener("change", () => {
+    const f = input.files[0];
+    input.remove();
+    if (f) openSnapPreview(f);
+  });
+  input.click();
+}
+
+function openSnapPreview(file) {
+  const url = URL.createObjectURL(file);
+  const backdrop = openSheet(`
+    <h2>${icon("camera")} Instantánea</h2>
+    <div class="sub">${escapeHtml(partnerLabel(true))} solo podrá verla una vez</div>
+    <img class="snap-preview" src="${url}" alt="">
+    <div class="field">
+      <input id="input-snap-caption" maxlength="120" placeholder="Agrega un texto (opcional)">
+    </div>
+    <div class="btn-row">
+      <button class="big-btn btn-ghost" id="btn-snap-retake">${icon("camera")}<span>Otra</span></button>
+      <button class="big-btn btn-pink" id="btn-snap-send">${icon("send")}<span>Enviar</span></button>
+    </div>
+  `);
+  backdrop.querySelector("#btn-snap-retake").addEventListener("click", () => {
+    URL.revokeObjectURL(url);
+    pickSnapPhoto();
+  });
+  backdrop.querySelector("#btn-snap-send").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    try {
+      const blob = await compressImage(file, 1280, 0.8);
+      const caption = backdrop.querySelector("#input-snap-caption").value.trim();
+      await sendSnap("photo", { blob, text: caption });
+      URL.revokeObjectURL(url);
+      openStreakSheet();
+      toast("Instantánea enviada", "send");
+    } catch (err) {
+      toast("No se pudo enviar. Intenta de nuevo.", "alert");
+      btn.disabled = false;
+      btn.innerHTML = `${icon("send")}<span>Enviar</span>`;
+    }
+  });
+}
+
+function openSnapTextForm() {
+  if (!state.partnerId) {
+    toast("Tu pareja todavía no se une con el código", "link");
+    return;
+  }
+  const backdrop = openSheet(`
+    <h2>${icon("messageHeart")} Mensaje</h2>
+    <div class="sub">Para ${escapeHtml(partnerLabel())}</div>
+    <div class="field">
+      <textarea id="input-snap-text" maxlength="280" placeholder="Escribe algo bonito..."></textarea>
+    </div>
+    <button class="big-btn btn-primary" id="btn-snap-text-send">${icon("send")}<span>Enviar mensaje</span></button>
+  `);
+  const ta = backdrop.querySelector("#input-snap-text");
+  setTimeout(() => ta.focus(), 350);
+  backdrop.querySelector("#btn-snap-text-send").addEventListener("click", async (e) => {
+    const text = ta.value.trim();
+    if (!text) {
+      toast("Escribe tu mensaje", "alert");
+      return;
+    }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    try {
+      await sendSnap("text", { text });
+      openStreakSheet();
+    } catch (err) {
+      toast("No se pudo enviar. Intenta de nuevo.", "alert");
+      btn.disabled = false;
+      btn.innerHTML = `${icon("send")}<span>Enviar mensaje</span>`;
+    }
+  });
+}
+
+async function sendSnap(kind, { blob, text }) {
+  let photoUrl = null;
+  if (kind === "photo") {
+    const path = `${state.coupleId}/snap-${uid()}.jpg`;
+    const { error: upErr } = await supabase.storage.from("memories").upload(path, blob, { contentType: "image/jpeg" });
+    if (upErr) throw upErr;
+    photoUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+  }
+  const day = localDay();
+  const { data: saved, error } = await supabase.from("snaps").insert({
+    couple_id: state.coupleId,
+    sender: state.deviceId,
+    kind,
+    photo_url: photoUrl,
+    body: text || null,
+    day
+  }).select().single();
+  if (error) throw error;
+  state.snapsById[saved.id] = saved;
+  await supabase.from("streak_days").upsert(
+    { couple_id: state.coupleId, day, device_id: state.deviceId },
+    { onConflict: "couple_id,day,device_id", ignoreDuplicates: true }
+  );
+  vibrate(30);
+  addStreakDay(day, state.deviceId);
+}
+
+function openSnapViewer(row) {
+  if (!row.photo_url || !safeUrl(row.photo_url)) return;
+  const v = document.createElement("div");
+  v.className = "snap-viewer";
+  v.innerHTML = `
+    <div class="sv-bar"><i></i></div>
+    <div class="sv-head"><div class="av">${icon("heart", true)}</div><div>${escapeHtml(partnerLabel(true))}<small>${escapeHtml(snapTime(row.created_at))}</small></div></div>
+    <img src="${escapeHtml(row.photo_url)}" alt="">
+    ${row.body ? `<div class="sv-caption">${escapeHtml(row.body)}</div>` : ""}
+    <div class="sv-hint">Se borra al cerrar · toca para cerrar</div>
+  `;
+  document.body.appendChild(v);
+  const photoUrl = row.photo_url;
+  let done = false;
+  let timer = null;
+  const finish = async () => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    v.classList.add("closing");
+    setTimeout(() => v.remove(), 250);
+    const viewedAt = new Date().toISOString();
+    state.snapsById[row.id] = { ...row, viewed_at: viewedAt, photo_url: null };
+    refreshStreakUi();
+    await supabase.from("snaps").update({ viewed_at: viewedAt, photo_url: null }).eq("id", row.id);
+    const idx = photoUrl.indexOf("/memories/");
+    if (idx > -1) {
+      try {
+        await supabase.storage.from("memories").remove([decodeURIComponent(photoUrl.slice(idx + 10))]);
+      } catch (e) {}
+    }
+  };
+  const img = v.querySelector("img");
+  const start = () => {
+    v.classList.add("playing");
+    timer = setTimeout(finish, 7000);
+  };
+  if (img.complete && img.naturalWidth) start();
+  else {
+    img.addEventListener("load", start, { once: true });
+    img.addEventListener("error", finish, { once: true });
+  }
+  v.addEventListener("click", finish);
+}
+
+document.getElementById("btn-streak").addEventListener("click", () => openStreakSheet());
 
 const DATE_PRESETS = [
   { key: "dinner", icon: "utensils", label: "Cena" },
@@ -3684,7 +4308,9 @@ async function enablePush() {
     bootApp();
   }
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") checkStillLinked();
+    if (document.visibilityState !== "visible") return;
+    checkStillLinked();
+    if (state.coupleId && state.streak) refreshStreakUi();
   });
 })();
 </script>

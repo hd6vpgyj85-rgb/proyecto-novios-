@@ -73,6 +73,19 @@ Deno.serve(async (req) => {
       } else if (record.status === "declined") {
         await sendTo(record.created_by, "Tu pareja no puede ir a la cita", record.title, `./?date=${record.id}`);
       }
+    } else if (table === "snaps" && type === "INSERT") {
+      const { data: devices } = await supabase
+        .from("devices")
+        .select("id")
+        .eq("couple_id", record.couple_id)
+        .neq("id", record.sender);
+      const title = record.kind === "photo" ? "Nueva instantánea" : "Nuevo mensaje";
+      const body = record.kind === "photo"
+        ? "Tu pareja te envió una instantánea. Ábrela antes de que desaparezca."
+        : String(record.body || "").slice(0, 120);
+      for (const d of devices || []) {
+        await sendTo(d.id, title, body, "./?streak=1");
+      }
     }
     return new Response("ok");
   } catch (err) {

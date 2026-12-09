@@ -88,6 +88,7 @@ supabase functions deploy send-push --no-verify-jwt
 2. Crea uno para la tabla `missions`, eventos **Insert** y **Update**, tipo **Supabase Edge Functions**, apuntando a la función `send-push`, método **POST**.
 3. Crea otro igual para la tabla `memories`, evento **Insert**.
 4. Crea otro para la tabla `dates`, eventos **Insert** y **Update** (avisos de citas).
+5. Crea otro para la tabla `snaps`, evento **Insert** (instantáneas y mensajes de la racha).
 
 En el panel nuevo de Supabase los webhooks están en **Integrations → Database Webhooks**.
 
@@ -109,8 +110,9 @@ Con esto, cada vez que se crea o completa una misión, o se guarda un recuerdo, 
 5. Cada quien debe entrar a **Ajustes** y activar las notificaciones push la primera vez.
 6. Toca cualquier restaurante, café, plaza, cine o parque del mapa para dejar un recuerdo, pedir una misión o agendar una cita en ese lugar.
 7. Las citas se ven en el botón del calendario. La pareja invitada puede aceptarla o decir que no puede, y cualquiera la puede agregar a Google Calendar o al calendario del teléfono.
-8. Toca la foto de un recuerdo para verla en grande (doble toque para acercar, desliza hacia abajo para cerrar).
-9. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos, misiones y citas de esa pareja.
+8. **Racha:** el botón de la flama (abajo a la izquierda) abre la racha. Un día cuenta cuando los dos se envían al menos una chispa: una instantánea (foto que se ve una sola vez y se borra) o un mensaje. Si un día alguno no envía nada, la racha vuelve a cero.
+9. Toca la foto de un recuerdo para verla en grande (doble toque para acercar, desliza hacia abajo para cerrar).
+10. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos, misiones, citas e instantáneas de esa pareja.
 
 ### Nota importante para iPhone
 

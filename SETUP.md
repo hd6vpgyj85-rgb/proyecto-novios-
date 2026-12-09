@@ -117,9 +117,11 @@ En iOS, las notificaciones push de una página web **solo funcionan si la app se
 
 ## Servicios externos (todos gratis y sin llave)
 
-- **Mapa:** tiles de OpenStreetMap con un filtro CSS oscuro estilo radar.
+- **Mapa:** MapLibre GL con mapa vectorial de OpenFreeMap (datos de OpenStreetMap) y estilo oscuro propio: vegetación, zonas urbanas, edificios en 3D y relieve.
+- **Globo 3D:** al alejarse se ve la Tierra con imágenes NASA Blue Marble (GIBS) y estrellas.
+- **Relieve:** sombreado de montañas con AWS Terrain Tiles.
 - **Nombre del lugar:** Nominatim (OpenStreetMap).
-- **Ruta en el mapa:** servidor público de OSRM. Si no responde, se dibuja una línea directa con la distancia. El botón **Navegar** abre Google Maps / Apple Maps con la ruta real paso a paso.
+- **Ruta en el mapa:** OSRM de FOSSGIS (routing.openstreetmap.de), siguiendo calles reales, en modo auto o a pie. Si no responde se usa el servidor demo de OSRM, y si ninguno responde se dibuja una línea directa. El botón **Navegar** abre Google Maps / Apple Maps con la navegación paso a paso.
 - **Canciones:** si pegan un link de Spotify o YouTube se muestra el reproductor dentro del recuerdo.
 
 ## Nota de privacidad

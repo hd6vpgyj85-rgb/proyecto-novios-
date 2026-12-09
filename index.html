@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+<title>Nuestro Mapa</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<meta name="theme-color" content="#05070d">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="./config.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #05070d;
+    --panel: rgba(10, 16, 28, 0.88);
+    --panel-border: rgba(34, 211, 238, 0.25);
+    --cyan: #22d3ee;
+    --pink: #f472b6;
+    --amber: #ffd23f;
+    --green: #34d399;
+    --text: #e7f3f8;
+    --muted: #7d93a3;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, .display {
+    font-family: 'Orbitron', sans-serif;
+    letter-spacing: 0.06em;
+  }
+
+  button {
+    font-family: 'Rajdhani', sans-serif;
+    cursor: pointer;
+    border: none;
+    outline: none;
+  }
+
+  input, textarea {
+    font-family: 'Rajdhani', sans-serif;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    color: var(--text);
+    padding: 12px 14px;
+    font-size: 16px;
+    width: 100%;
+  }
+
+  input:focus, textarea:focus {
+    border-color: var(--cyan);
+  }
+
+  textarea { resize: none; min-height: 80px; }
+
+  .hidden { display: none !important; }
+
+  /* ---------- PAIRING SCREEN ---------- */
+  #screen-pairing {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+    background:
+      radial-gradient(circle at 50% 0%, rgba(34,211,238,0.12), transparent 60%),
+      radial-gradient(circle at 20% 100%, rgba(244,114,182,0.1), transparent 55%),
+      var(--bg);
+    text-align: center;
+  }
+
+  .logo-heart {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 18px;
+    filter: drop-shadow(0 0 14px rgba(34,211,238,0.6));
+  }
+
+  #screen-pairing h1 {
+    font-size: 22px;
+    color: var(--cyan);
+    text-shadow: 0 0 18px rgba(34,211,238,0.5);
+  }
+
+  #screen-pairing p {
+    color: var(--muted);
+    margin-top: 10px;
+    font-size: 15px;
+    max-width: 320px;
+    line-height: 1.4;
+  }
+
+  .pairing-card {
+    width: 100%;
+    max-width: 360px;
+    margin-top: 34px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 18px;
+    padding: 22px;
+    backdrop-filter: blur(10px);
+  }
+
+  .big-btn {
+    width: 100%;
+    padding: 15px;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    margin-top: 12px;
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+
+  .big-btn:active { transform: scale(0.97); }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--cyan), #0ea5c7);
+    color: #04121a;
+    box-shadow: 0 0 20px rgba(34,211,238,0.35);
+  }
+
+  .btn-ghost {
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+  }
+
+  .btn-pink {
+    background: linear-gradient(135deg, var(--pink), #db5fa0);
+    color: #230914;
+    box-shadow: 0 0 20px rgba(244,114,182,0.3);
+  }
+
+  .divider-or {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 20px 0 6px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .divider-or::before, .divider-or::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--panel-border);
+  }
+
+  .code-display {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 30px;
+    letter-spacing: 0.25em;
+    color: var(--amber);
+    text-align: center;
+    padding: 16px;
+    border: 1px dashed rgba(255,210,63,0.4);
+    border-radius: 12px;
+    margin: 14px 0;
+  }
+
+  /* ---------- MAIN APP ---------- */
+  #screen-app { position: fixed; inset: 0; }
+
+  #map { position: absolute; inset: 0; background: #05070d; }
+
+  .leaflet-tile-pane {
+    filter: invert(1) grayscale(1) brightness(0.72) contrast(1.35) sepia(0.55) hue-rotate(170deg) saturate(2.4);
+  }
+
+  .leaflet-control-attribution {
+    background: rgba(5,7,13,0.7) !important;
+    color: var(--muted) !important;
+    font-size: 9px !important;
+  }
+  .leaflet-control-attribution a { color: var(--cyan) !important; }
+  .leaflet-control-zoom { display: none; }
+
+  .topbar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+    background: linear-gradient(to bottom, rgba(5,7,13,0.92), transparent);
+    z-index: 500;
+    pointer-events: none;
+  }
+
+  .topbar * { pointer-events: auto; }
+
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand img { width: 30px; height: 30px; border-radius: 8px; }
+  .brand-text { font-size: 15px; color: var(--cyan); text-shadow: 0 0 10px rgba(34,211,238,0.5); }
+  .brand-sub { font-size: 10px; color: var(--muted); letter-spacing: 0.1em; }
+
+  .icon-btn {
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    position: relative;
+    backdrop-filter: blur(8px);
+  }
+
+  .badge {
+    position: absolute;
+    top: -4px; right: -4px;
+    min-width: 18px; height: 18px;
+    background: var(--pink);
+    border-radius: 50%;
+    font-size: 11px;
+    display: flex; align-items: center; justify-content: center;
+    color: #230914;
+    font-weight: 700;
+    padding: 0 4px;
+  }
+
+  .icon-row { display: flex; gap: 10px; }
+
+  .fab {
+    position: absolute;
+    bottom: calc(26px + env(safe-area-inset-bottom));
+    right: 20px;
+    width: 58px; height: 58px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--cyan), var(--pink));
+    color: #04121a;
+    font-size: 28px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 26px rgba(34,211,238,0.45);
+    z-index: 500;
+    font-weight: 700;
+  }
+
+  .locate-btn {
+    position: absolute;
+    bottom: calc(32px + env(safe-area-inset-bottom));
+    left: 20px;
+    z-index: 500;
+    color: var(--cyan);
+    font-size: 20px;
+  }
+
+  .player-dot {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--cyan);
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 0 rgba(34,211,238,0.7);
+    animation: ring 1.8s infinite;
+  }
+
+  @keyframes ring {
+    0% { box-shadow: 0 0 0 0 rgba(34,211,238,0.7); }
+    100% { box-shadow: 0 0 0 18px rgba(34,211,238,0); }
+  }
+
+  .route-pill {
+    position: absolute;
+    top: calc(78px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--panel);
+    border: 1px solid rgba(255,210,63,0.45);
+    padding: 10px 12px 10px 16px;
+    border-radius: 100px;
+    z-index: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    backdrop-filter: blur(10px);
+  }
+  .route-pill strong { color: var(--amber); font-family: 'Orbitron', sans-serif; font-size: 13px; }
+  .route-pill button {
+    background: rgba(255,255,255,0.08);
+    color: var(--text);
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    font-size: 12px;
+  }
+
+  .song-embed {
+    width: 100%;
+    border: none;
+    border-radius: 12px;
+    margin-bottom: 14px;
+  }
+
+  .song-pill a { color: var(--pink); }
+
+  .toast {
+    position: absolute;
+    top: calc(90px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    padding: 12px 20px;
+    border-radius: 14px;
+    font-size: 14px;
+    z-index: 900;
+    max-width: 85%;
+    text-align: center;
+    backdrop-filter: blur(10px);
+  }
+
+  /* custom marker */
+  .np-marker {
+    width: 36px; height: 36px;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid rgba(255,255,255,0.65);
+    font-size: 16px;
+  }
+  .np-marker span { transform: rotate(45deg); }
+  .mk-memory { background: linear-gradient(135deg, var(--pink), #c23b85); box-shadow: 0 0 16px rgba(244,114,182,0.6); }
+  .mk-mission-mine { background: linear-gradient(135deg, var(--amber), #d99e00); box-shadow: 0 0 18px rgba(255,210,63,0.7); animation: pulse 1.4s infinite; }
+  .mk-mission-waiting { background: linear-gradient(135deg, #4a5568, #2d3748); box-shadow: 0 0 10px rgba(255,255,255,0.15); opacity: 0.8; }
+  .mk-mission-done { background: linear-gradient(135deg, var(--green), #189a6f); box-shadow: 0 0 14px rgba(52,211,153,0.5); }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 10px rgba(255,210,63,0.5); }
+    50% { box-shadow: 0 0 24px rgba(255,210,63,0.95); }
+  }
+
+  /* bottom sheet */
+  .sheet-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 1000;
+    display: flex;
+    align-items: flex-end;
+    backdrop-filter: blur(2px);
+  }
+
+  .sheet {
+    width: 100%;
+    background: #0a101c;
+    border: 1px solid var(--panel-border);
+    border-bottom: none;
+    border-radius: 22px 22px 0 0;
+    padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
+    max-height: 86vh;
+    overflow-y: auto;
+  }
+
+  .sheet-handle {
+    width: 40px; height: 4px;
+    background: rgba(255,255,255,0.2);
+    border-radius: 10px;
+    margin: 0 auto 16px;
+  }
+
+  .sheet h2 {
+    font-size: 17px;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .sheet .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+
+  .choice-row {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .choice-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    text-align: left;
+  }
+
+  .choice-card .emoji { font-size: 26px; }
+  .choice-card .label { font-size: 15px; font-weight: 700; }
+  .choice-card .desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip {
+    padding: 9px 14px;
+    border-radius: 100px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--panel-border);
+    font-size: 13px;
+    color: var(--text);
+  }
+  .chip.active {
+    background: linear-gradient(135deg, var(--amber), #d99e00);
+    color: #2a1d00;
+    border-color: transparent;
+    font-weight: 700;
+  }
+
+  .photo-pick {
+    width: 100%;
+    height: 150px;
+    border-radius: 14px;
+    border: 1px dashed var(--panel-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 13px;
+    overflow: hidden;
+    background-size: cover;
+    background-position: center;
+    position: relative;
+  }
+  .photo-pick .emoji { font-size: 28px; }
+
+  .place-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(34,211,238,0.1);
+    border: 1px solid rgba(34,211,238,0.3);
+    color: var(--cyan);
+    padding: 7px 12px;
+    border-radius: 100px;
+    font-size: 12px;
+    margin-bottom: 16px;
+  }
+
+  .detail-photo {
+    width: 100%;
+    height: 220px;
+    object-fit: cover;
+    border-radius: 14px;
+    margin-bottom: 16px;
+  }
+
+  .song-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(244,114,182,0.08);
+    border: 1px solid rgba(244,114,182,0.3);
+    padding: 12px 14px;
+    border-radius: 14px;
+    margin-bottom: 14px;
+    font-size: 14px;
+    color: var(--pink);
+    word-break: break-all;
+  }
+
+  .meta-line {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+
+  .btn-row { display: flex; gap: 10px; margin-top: 6px; }
+  .btn-row .big-btn { margin-top: 0; }
+
+  .close-x {
+    position: absolute;
+    top: 16px; right: 16px;
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.06);
+    color: var(--text);
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .settings-row:last-child { border-bottom: none; }
+  .settings-row .label { font-size: 14px; }
+  .settings-row .value { font-size: 13px; color: var(--muted); }
+
+  .toggle {
+    width: 46px; height: 26px;
+    border-radius: 100px;
+    background: rgba(255,255,255,0.1);
+    position: relative;
+    transition: background .2s;
+  }
+  .toggle.on { background: var(--cyan); }
+  .toggle .knob {
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    transition: left .2s;
+  }
+  .toggle.on .knob { left: 23px; }
+
+  .link-plain { color: var(--cyan); font-size: 13px; text-decoration: underline; }
+
+  .spinner {
+    width: 18px; height: 18px;
+    border: 2px solid rgba(255,255,255,0.25);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div id="screen-pairing">
+  <svg class="logo-heart" viewBox="0 0 32 32" fill="none">
+    <path d="M16 28s-11-7-14-14.2C0.3 8.3 3 3 8.3 3c3 0 5.3 1.6 7.7 4.6C18.4 4.6 20.7 3 23.7 3 29 3 31.7 8.3 30 13.8 27 21 16 28 16 28z" fill="#22d3ee"/>
+  </svg>
+  <h1>NUESTRO MAPA</h1>
+  <p>Un mapa secreto para dos. Deja recuerdos en los lugares que visitan juntos y mándense misiones de la vida real.</p>
+
+  <div class="pairing-card">
+    <div id="pair-start">
+      <button class="big-btn btn-primary" id="btn-create-couple">💛 Crear nuestro código</button>
+      <div class="divider-or">o si tu pareja ya lo creó</div>
+      <button class="big-btn btn-ghost" id="btn-show-join">🔑 Ingresar código</button>
+    </div>
+
+    <div id="pair-join" class="hidden">
+      <div class="field" style="margin-top:4px;">
+        <label>Código de pareja</label>
+        <input id="input-join-code" maxlength="6" placeholder="EJ: 8F3KQ1" style="text-transform:uppercase; letter-spacing:0.2em; text-align:center; font-size:20px;">
+      </div>
+      <div class="field">
+        <label>Tu nombre (opcional)</label>
+        <input id="input-join-name" placeholder="Tu nombre">
+      </div>
+      <button class="big-btn btn-primary" id="btn-join-couple">Unirme</button>
+      <button class="big-btn btn-ghost" id="btn-back-join">Volver</button>
+    </div>
+
+    <div id="pair-created" class="hidden">
+      <p style="margin-top:0;">Comparte este código con tu pareja:</p>
+      <div class="code-display" id="created-code">------</div>
+      <div class="field">
+        <label>Tu nombre (opcional)</label>
+        <input id="input-create-name" placeholder="Tu nombre">
+      </div>
+      <button class="big-btn btn-primary" id="btn-continue-created">Ya se lo mandé, continuar</button>
+    </div>
+  </div>
+</div>
+
+<div id="screen-app" class="hidden">
+  <div id="map"></div>
+
+  <div class="topbar">
+    <div class="brand">
+      <img src="./icons/icon-192.png" alt="">
+      <div>
+        <div class="brand-text display">NUESTRO MAPA</div>
+        <div class="brand-sub" id="brand-sub">—</div>
+      </div>
+    </div>
+    <div class="icon-row">
+      <button class="icon-btn" id="btn-missions">🎯<span class="badge hidden" id="badge-missions">0</span></button>
+      <button class="icon-btn" id="btn-settings">⚙️</button>
+    </div>
+  </div>
+
+  <div class="route-pill hidden" id="route-pill">
+    <span id="route-label">Ruta</span>
+    <strong id="route-dist">—</strong>
+    <button id="route-close">✕</button>
+  </div>
+  <button class="icon-btn locate-btn" id="btn-locate">◎</button>
+  <button class="fab" id="fab-add">+</button>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cfg = window.NP_CONFIG;
+const supabase = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+
+const LS = {
+  deviceId: "np_device_id",
+  coupleId: "np_couple_id",
+  role: "np_role",
+  name: "np_name",
+  code: "np_couple_code"
+};
+
+const state = {
+  deviceId: null,
+  coupleId: null,
+  role: null,
+  partnerId: null,
+  partnerName: null,
+  map: null,
+  markers: {},
+  missionsById: {},
+  memoriesById: {},
+  myLatLng: null,
+  playerMarker: null,
+  routeLayer: null,
+  centeredOnce: false
+};
+
+function uid() {
+  return crypto.randomUUID();
+}
+
+function toast(msg, ms = 2600) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add("hidden"), ms);
+}
+
+function openSheet(innerHtml) {
+  closeSheet();
+  const backdrop = document.createElement("div");
+  backdrop.className = "sheet-backdrop";
+  backdrop.id = "active-sheet";
+  backdrop.innerHTML = `<div class="sheet"><div class="sheet-handle"></div>${innerHtml}</div>`;
+  backdrop.addEventListener("click", (e) => {
+    if (e.target === backdrop) closeSheet();
+  });
+  document.body.appendChild(backdrop);
+  return backdrop;
+}
+
+function closeSheet() {
+  const existing = document.getElementById("active-sheet");
+  if (existing) existing.remove();
+}
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " · " +
+    d.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+}
+
+function mapsUrl(lat, lng) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+}
+
+async function reverseGeocode(lat, lng) {
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=16`);
+    const data = await res.json();
+    if (!data || !data.address) return null;
+    const a = data.address;
+    return a.amenity || a.shop || a.road || a.suburb || a.neighbourhood || a.city || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* ---------------- PAIRING ---------------- */
+
+function randomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+document.getElementById("btn-create-couple").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-create-couple");
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>';
+  try {
+    const code = randomCode();
+    const { data: couple, error } = await supabase.from("couples").insert({ code }).select().single();
+    if (error) throw error;
+    const deviceId = uid();
+    const { error: devErr } = await supabase.from("devices").insert({
+      id: deviceId,
+      couple_id: couple.id,
+      role: "a"
+    });
+    if (devErr) throw devErr;
+    localStorage.setItem(LS.deviceId, deviceId);
+    localStorage.setItem(LS.coupleId, couple.id);
+    localStorage.setItem(LS.role, "a");
+    localStorage.setItem(LS.code, code);
+    document.getElementById("created-code").textContent = code;
+    document.getElementById("pair-start").classList.add("hidden");
+    document.getElementById("pair-created").classList.remove("hidden");
+  } catch (e) {
+    toast("No se pudo crear el código. Revisa tu conexión a Supabase.");
+  }
+  btn.disabled = false;
+  btn.innerHTML = "💛 Crear nuestro código";
+});
+
+document.getElementById("btn-continue-created").addEventListener("click", async () => {
+  const name = document.getElementById("input-create-name").value.trim();
+  if (name) {
+    localStorage.setItem(LS.name, name);
+    await supabase.from("devices").update({ name }).eq("id", localStorage.getItem(LS.deviceId));
+  }
+  bootApp();
+});
+
+document.getElementById("btn-show-join").addEventListener("click", () => {
+  document.getElementById("pair-start").classList.add("hidden");
+  document.getElementById("pair-join").classList.remove("hidden");
+});
+
+document.getElementById("btn-back-join").addEventListener("click", () => {
+  document.getElementById("pair-join").classList.add("hidden");
+  document.getElementById("pair-start").classList.remove("hidden");
+});
+
+document.getElementById("btn-join-couple").addEventListener("click", async () => {
+  const code = document.getElementById("input-join-code").value.trim().toUpperCase();
+  const name = document.getElementById("input-join-name").value.trim();
+  if (code.length < 4) {
+    toast("Escribe el código completo");
+    return;
+  }
+  const btn = document.getElementById("btn-join-couple");
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>';
+  try {
+    const { data: couple, error } = await supabase.from("couples").select("*").eq("code", code).maybeSingle();
+    if (error) throw error;
+    if (!couple) {
+      toast("Ese código no existe");
+      btn.disabled = false;
+      btn.innerHTML = "Unirme";
+      return;
+    }
+    const { data: existingDevices } = await supabase.from("devices").select("role").eq("couple_id", couple.id);
+    if (existingDevices && existingDevices.some((d) => d.role === "b")) {
+      toast("Ese código ya tiene dos personas vinculadas");
+      btn.disabled = false;
+      btn.innerHTML = "Unirme";
+      return;
+    }
+    const deviceId = uid();
+    const { error: devErr } = await supabase.from("devices").insert({
+      id: deviceId,
+      couple_id: couple.id,
+      role: "b",
+      name: name || null
+    });
+    if (devErr) throw devErr;
+    localStorage.setItem(LS.deviceId, deviceId);
+    localStorage.setItem(LS.coupleId, couple.id);
+    localStorage.setItem(LS.role, "b");
+    localStorage.setItem(LS.code, code);
+    if (name) localStorage.setItem(LS.name, name);
+    bootApp();
+  } catch (e) {
+    toast("No se pudo unir. Intenta de nuevo.");
+    btn.disabled = false;
+    btn.innerHTML = "Unirme";
+  }
+});
+
+/* ---------------- APP BOOT ---------------- */
+
+function bootApp() {
+  document.getElementById("screen-pairing").classList.add("hidden");
+  document.getElementById("screen-app").classList.remove("hidden");
+  state.deviceId = localStorage.getItem(LS.deviceId);
+  state.coupleId = localStorage.getItem(LS.coupleId);
+  state.role = localStorage.getItem(LS.role);
+  document.getElementById("brand-sub").textContent = localStorage.getItem(LS.name) ? `Hola, ${localStorage.getItem(LS.name)}` : "Mapa compartido";
+  initMap();
+  loadPartner();
+  loadAll();
+  subscribeRealtime();
+  registerServiceWorker();
+}
+
+async function loadPartner() {
+  const { data } = await supabase.from("devices").select("*").eq("couple_id", state.coupleId).neq("id", state.deviceId);
+  if (data && data.length) {
+    state.partnerId = data[0].id;
+    state.partnerName = data[0].name;
+  }
+}
+
+/* ---------------- MAP ---------------- */
+
+function initMap() {
+  state.map = L.map("map", { zoomControl: false, attributionControl: true }).setView([19.4326, -99.1332], 14);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom: 19
+  }).addTo(state.map);
+
+  if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(
+      (pos) => {
+        const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+        state.myLatLng = ll;
+        if (!state.playerMarker) {
+          state.playerMarker = L.marker(ll, {
+            icon: L.divIcon({ className: "", html: '<div class="player-dot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }),
+            interactive: false,
+            zIndexOffset: 1000
+          }).addTo(state.map);
+        } else {
+          state.playerMarker.setLatLng(ll);
+        }
+        if (!state.centeredOnce) {
+          state.centeredOnce = true;
+          state.map.setView(ll, 15);
+        }
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 15000 }
+    );
+  }
+
+  state.map.on("click", (e) => openPlaceSheet(e.latlng));
+}
+
+function formatDistance(m) {
+  return m >= 1000 ? (m / 1000).toFixed(2) + " km" : Math.round(m) + " m";
+}
+
+function clearRoute() {
+  if (state.routeLayer) state.map.removeLayer(state.routeLayer);
+  state.routeLayer = null;
+  document.getElementById("route-pill").classList.add("hidden");
+}
+
+async function drawRoute(row) {
+  if (!state.myLatLng) {
+    toast("Activa tu ubicación para ver la ruta");
+    return;
+  }
+  clearRoute();
+  const from = state.myLatLng;
+  const to = L.latLng(row.lat, row.lng);
+  let coords = [from, to];
+  let meters = from.distanceTo(to);
+  let minutes = null;
+  try {
+    const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`);
+    const data = await res.json();
+    if (data.routes && data.routes[0]) {
+      coords = data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+      meters = data.routes[0].distance;
+      minutes = Math.max(1, Math.round(data.routes[0].duration / 60));
+    }
+  } catch (e) {}
+  state.routeLayer = L.layerGroup([
+    L.polyline(coords, { color: "#ffd23f", weight: 10, opacity: 0.25 }),
+    L.polyline(coords, { color: "#ffd23f", weight: 4, opacity: 0.95 })
+  ]).addTo(state.map);
+  state.map.fitBounds(L.latLngBounds(coords), { padding: [70, 70] });
+  document.getElementById("route-label").textContent = row.title;
+  document.getElementById("route-dist").textContent = formatDistance(meters) + (minutes ? ` · ${minutes} min` : "");
+  document.getElementById("route-pill").classList.remove("hidden");
+}
+
+document.getElementById("route-close").addEventListener("click", clearRoute);
+
+document.getElementById("btn-locate").addEventListener("click", () => {
+  if (state.myLatLng) state.map.setView(state.myLatLng, 16);
+  else toast("Activa el permiso de ubicación en tu navegador");
+});
+
+function makeIcon(cls, emoji) {
+  return L.divIcon({
+    className: "",
+    html: `<div class="np-marker ${cls}"><span>${emoji}</span></div>`,
+    iconSize: [36, 36],
+    iconAnchor: [18, 36]
+  });
+}
+
+async function loadAll() {
+  const [{ data: memories }, { data: missions }] = await Promise.all([
+    supabase.from("memories").select("*").eq("couple_id", state.coupleId),
+    supabase.from("missions").select("*").eq("couple_id", state.coupleId)
+  ]);
+  (memories || []).forEach(addMemoryMarker);
+  (missions || []).forEach((m) => addMissionMarker(m));
+  updateBadge();
+  const deepId = new URLSearchParams(location.search).get("mission");
+  if (deepId && state.missionsById[deepId]) {
+    const m = state.missionsById[deepId];
+    state.map.setView([m.lat, m.lng], 16);
+    openMissionDetail(m);
+    history.replaceState(null, "", location.pathname);
+  }
+}
+
+function addMemoryMarker(row) {
+  if (state.memoriesById[row.id]) return;
+  state.memoriesById[row.id] = row;
+  const marker = L.marker([row.lat, row.lng], { icon: makeIcon("mk-memory", "💌") }).addTo(state.map);
+  marker.on("click", () => openMemoryDetail(row));
+  state.markers["m_" + row.id] = marker;
+}
+
+function missionCls(row) {
+  if (row.status === "completed") return "mk-mission-done";
+  if (row.assigned_to === state.deviceId) return "mk-mission-mine";
+  return "mk-mission-waiting";
+}
+
+function missionEmoji(row) {
+  if (row.status === "completed") return "✅";
+  const map = { coffee: "☕", drink: "🧋", shop: "🛍️", errand: "🧵", custom: "✨" };
+  return map[row.icon] || "🎯";
+}
+
+function addMissionMarker(row, skipExisting = true) {
+  if (skipExisting && state.markers["s_" + row.id]) return;
+  state.missionsById[row.id] = row;
+  if (state.markers["s_" + row.id]) state.map.removeLayer(state.markers["s_" + row.id]);
+  const marker = L.marker([row.lat, row.lng], { icon: makeIcon(missionCls(row), missionEmoji(row)) }).addTo(state.map);
+  marker.on("click", () => openMissionDetail(row));
+  state.markers["s_" + row.id] = marker;
+  updateBadge();
+}
+
+function updateBadge() {
+  const count = Object.values(state.missionsById).filter(
+    (m) => m.assigned_to === state.deviceId && m.status === "pending"
+  ).length;
+  const badge = document.getElementById("badge-missions");
+  if (count > 0) {
+    badge.textContent = count;
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+  }
+}
+
+/* ---------------- REALTIME ---------------- */
+
+function subscribeRealtime() {
+  supabase
+    .channel(`couple-${state.coupleId}`)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "memories", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      addMemoryMarker(payload.new);
+      if (payload.new.author_device !== state.deviceId) toast("💛 Tu pareja dejó un recuerdo nuevo en el mapa");
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "missions", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      addMissionMarker(payload.new, false);
+      if (payload.new.assigned_to === state.deviceId) toast(`🎯 Nueva misión: ${payload.new.title}`);
+    })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "missions", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      addMissionMarker(payload.new, false);
+      if (payload.new.requested_by === state.deviceId && payload.new.status === "completed") {
+        toast(`✅ ¡Tu pareja completó: ${payload.new.title}!`);
+      }
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "devices", filter: `couple_id=eq.${state.coupleId}` }, () => {
+      loadPartner();
+    })
+    .subscribe();
+}
+
+/* ---------------- PLACE SHEET (choose action) ---------------- */
+
+function openPlaceSheet(latlng) {
+  const backdrop = openSheet(`
+    <h2>¿Qué quieres dejar aquí?</h2>
+    <div class="sub">Elige qué hacer en este lugar del mapa</div>
+    <div class="choice-row">
+      <button class="choice-card" id="choice-memory">
+        <div class="emoji">💌</div>
+        <div>
+          <div class="label">Dejar un recuerdo</div>
+          <div class="desc">Foto, nota o canción que marque este momento</div>
+        </div>
+      </button>
+      <button class="choice-card" id="choice-mission">
+        <div class="emoji">🎯</div>
+        <div>
+          <div class="label">Pedir una misión</div>
+          <div class="desc">Mándale un encargo a tu pareja en este lugar</div>
+        </div>
+      </button>
+    </div>
+  `);
+  backdrop.querySelector("#choice-memory").addEventListener("click", () => {
+    closeSheet();
+    openMemoryForm(latlng);
+  });
+  backdrop.querySelector("#choice-mission").addEventListener("click", () => {
+    closeSheet();
+    openMissionForm(latlng);
+  });
+}
+
+/* ---------------- MEMORY FORM ---------------- */
+
+function openMemoryForm(latlng) {
+  let photoFile = null;
+  const backdrop = openSheet(`
+    <h2>Dejar un recuerdo 💌</h2>
+    <div class="sub">Se guardará justo en este punto del mapa</div>
+    <div class="field">
+      <label class="photo-pick" id="photo-pick">
+        <div class="emoji">📷</div>
+        <div>Toca para agregar una foto</div>
+        <input type="file" accept="image/*" capture="environment" id="input-photo" style="display:none;">
+      </label>
+    </div>
+    <div class="field">
+      <label>Nota</label>
+      <textarea id="input-note" placeholder="¿Qué pasó aquí?"></textarea>
+    </div>
+    <div class="field">
+      <label>Canción (nombre o link)</label>
+      <input id="input-song" placeholder="Ej: Perfect - Ed Sheeran">
+    </div>
+    <button class="big-btn btn-pink" id="btn-save-memory">Guardar recuerdo</button>
+  `);
+
+  const pick = backdrop.querySelector("#photo-pick");
+  const fileInput = backdrop.querySelector("#input-photo");
+  pick.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    const f = fileInput.files[0];
+    if (!f) return;
+    photoFile = f;
+    const reader = new FileReader();
+    reader.onload = () => {
+      pick.style.backgroundImage = `url(${reader.result})`;
+      pick.innerHTML = "";
+    };
+    reader.readAsDataURL(f);
+  });
+
+  backdrop.querySelector("#btn-save-memory").addEventListener("click", async (e) => {
+    const note = backdrop.querySelector("#input-note").value.trim();
+    const song = backdrop.querySelector("#input-song").value.trim();
+    if (!note && !song && !photoFile) {
+      toast("Agrega al menos una foto, nota o canción");
+      return;
+    }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>';
+    try {
+      let photoUrl = null;
+      if (photoFile) {
+        const path = `${state.coupleId}/${uid()}.jpg`;
+        const blob = await compressImage(photoFile);
+        const { error: upErr } = await supabase.storage.from("memories").upload(path, blob, {
+          contentType: "image/jpeg"
+        });
+        if (upErr) throw upErr;
+        const { data: pub } = supabase.storage.from("memories").getPublicUrl(path);
+        photoUrl = pub.publicUrl;
+      }
+      const placeName = await reverseGeocode(latlng.lat, latlng.lng);
+      const { data: saved, error } = await supabase.from("memories").insert({
+        couple_id: state.coupleId,
+        author_device: state.deviceId,
+        lat: latlng.lat,
+        lng: latlng.lng,
+        place_name: placeName,
+        note: note || null,
+        song: song || null,
+        photo_url: photoUrl
+      }).select().single();
+      if (error) throw error;
+      addMemoryMarker(saved);
+      closeSheet();
+      toast("Recuerdo guardado en el mapa 💛");
+    } catch (err) {
+      toast("No se pudo guardar. Intenta de nuevo.");
+      btn.disabled = false;
+      btn.innerHTML = "Guardar recuerdo";
+    }
+  });
+}
+
+function openMemoryDetail(row) {
+  const author = row.author_device === state.deviceId ? "Tú" : (state.partnerName || "Tu pareja");
+  const backdrop = openSheet(`
+    <div style="position:relative;">
+      <button class="close-x" id="close-detail">✕</button>
+      <h2>Un recuerdo de ustedes 💌</h2>
+      <div class="meta-line">${row.place_name ? escapeHtml(row.place_name) + " · " : ""}${formatDate(row.created_at)} · dejado por ${escapeHtml(author)}</div>
+      ${row.photo_url && safeUrl(row.photo_url) ? `<img class="detail-photo" src="${escapeHtml(row.photo_url)}" alt="">` : ""}
+      ${row.note ? `<p style="margin-bottom:14px; line-height:1.5;">${escapeHtml(row.note)}</p>` : ""}
+      ${row.song ? songHtml(row.song) : ""}
+      <button class="big-btn btn-ghost" id="btn-directions-memory">📍 Cómo llegar</button>
+    </div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  backdrop.querySelector("#btn-directions-memory").addEventListener("click", () => {
+    window.open(mapsUrl(row.lat, row.lng), "_blank");
+  });
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeUrl(str) {
+  try {
+    const u = new URL(str);
+    return u.protocol === "https:" || u.protocol === "http:" ? u : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function songHtml(song) {
+  const u = safeUrl(song.trim());
+  if (u) {
+    const sp = u.hostname.includes("spotify.com") && u.pathname.match(/\/(track|album|playlist)\/([A-Za-z0-9]+)/);
+    if (sp) {
+      return `<iframe class="song-embed" src="https://open.spotify.com/embed/${sp[1]}/${sp[2]}" height="80" allow="encrypted-media"></iframe>`;
+    }
+    let yt = null;
+    if (u.hostname.includes("youtu.be")) yt = u.pathname.slice(1);
+    else if (u.hostname.includes("youtube.com")) yt = u.searchParams.get("v");
+    if (yt && /^[A-Za-z0-9_-]{6,}$/.test(yt)) {
+      return `<iframe class="song-embed" src="https://www.youtube.com/embed/${yt}" height="200" allow="encrypted-media" allowfullscreen></iframe>`;
+    }
+    return `<div class="song-pill">🎵 <a href="${escapeHtml(u.href)}" target="_blank" rel="noopener">Escuchar la canción</a></div>`;
+  }
+  return `<div class="song-pill">🎵 <span>${escapeHtml(song)}</span> · <a href="https://open.spotify.com/search/${encodeURIComponent(song)}" target="_blank" rel="noopener">Buscar</a></div>`;
+}
+
+function compressImage(file, maxSize = 1600, quality = 0.82) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => resolve(blob || file), "image/jpeg", quality);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+}
+
+/* ---------------- MISSION FORM ---------------- */
+
+const MISSION_PRESETS = [
+  { key: "coffee", emoji: "☕", label: "Un café" },
+  { key: "drink", emoji: "🧋", label: "Algo de tomar" },
+  { key: "shop", emoji: "🛍️", label: "Algo de la tienda" },
+  { key: "errand", emoji: "🧵", label: "Un mandado" },
+  { key: "custom", emoji: "✨", label: "Personalizado" }
+];
+
+function openMissionForm(latlng) {
+  if (!state.partnerId) {
+    toast("Tu pareja todavía no se une con el código. Compártelo primero.");
+    return;
+  }
+  let selected = "coffee";
+  const backdrop = openSheet(`
+    <h2>Pedir una misión 🎯</h2>
+    <div class="sub" id="mission-place">Ubicando el lugar...</div>
+    <div class="chip-row" id="chip-row">
+      ${MISSION_PRESETS.map((p) => `<button class="chip ${p.key === selected ? "active" : ""}" data-key="${p.key}">${p.emoji} ${p.label}</button>`).join("")}
+    </div>
+    <div class="field" id="custom-title-field" style="display:none;">
+      <label>¿Qué necesitas?</label>
+      <input id="input-custom-title" placeholder="Ej: Recoge mi ropa de la tintorería">
+    </div>
+    <div class="field">
+      <label>Nota para tu pareja (opcional)</label>
+      <textarea id="input-mission-note" placeholder="Ej: Un americano con hielo, por favor"></textarea>
+    </div>
+    <button class="big-btn btn-primary" id="btn-send-mission">Enviar misión a mi pareja</button>
+  `);
+
+  reverseGeocode(latlng.lat, latlng.lng).then((name) => {
+    const el = backdrop.querySelector("#mission-place");
+    if (el) el.textContent = name ? `📍 ${name}` : "📍 Ubicación elegida en el mapa";
+  });
+
+  backdrop.querySelectorAll(".chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      selected = chip.dataset.key;
+      backdrop.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      backdrop.querySelector("#custom-title-field").style.display = selected === "custom" ? "block" : "none";
+    });
+  });
+
+  backdrop.querySelector("#btn-send-mission").addEventListener("click", async (e) => {
+    let title;
+    if (selected === "custom") {
+      title = backdrop.querySelector("#input-custom-title").value.trim();
+      if (!title) {
+        toast("Escribe qué necesitas");
+        return;
+      }
+    } else {
+      title = MISSION_PRESETS.find((p) => p.key === selected).label;
+    }
+    const note = backdrop.querySelector("#input-mission-note").value.trim();
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>';
+    try {
+      const placeName = await reverseGeocode(latlng.lat, latlng.lng);
+      const { data: saved, error } = await supabase.from("missions").insert({
+        couple_id: state.coupleId,
+        requested_by: state.deviceId,
+        assigned_to: state.partnerId,
+        lat: latlng.lat,
+        lng: latlng.lng,
+        place_name: placeName,
+        title,
+        note: note || null,
+        icon: selected,
+        status: "pending"
+      }).select().single();
+      if (error) throw error;
+      addMissionMarker(saved, false);
+      closeSheet();
+      toast("Misión enviada 🎯");
+    } catch (err) {
+      toast("No se pudo enviar la misión.");
+      btn.disabled = false;
+      btn.innerHTML = "Enviar misión a mi pareja";
+    }
+  });
+}
+
+function openMissionDetail(row) {
+  const isMine = row.assigned_to === state.deviceId;
+  const isCreator = row.requested_by === state.deviceId;
+  let bodyHtml = `
+    <div class="meta-line">${row.place_name ? escapeHtml(row.place_name) + " · " : ""}${formatDate(row.created_at)}${state.myLatLng ? " · a " + formatDistance(state.myLatLng.distanceTo([row.lat, row.lng])) : ""}</div>
+    <h2>${missionEmoji(row)} ${escapeHtml(row.title)}</h2>
+    ${row.note ? `<p style="margin:10px 0 16px; line-height:1.5;">${escapeHtml(row.note)}</p>` : '<div style="height:10px;"></div>'}
+  `;
+
+  if (row.status === "completed") {
+    bodyHtml += `<div class="place-pill">✅ Misión completada</div>`;
+    bodyHtml += `<button class="big-btn btn-ghost" id="btn-directions">📍 Ver lugar</button>`;
+  } else if (isMine) {
+    bodyHtml += `
+      <button class="big-btn btn-pink" id="btn-route" style="margin-top:0; margin-bottom:10px;">🗺️ Ver ruta en el mapa</button>
+      <div class="btn-row">
+        <button class="big-btn btn-ghost" id="btn-directions" style="flex:1;">🧭 Navegar</button>
+        <button class="big-btn btn-primary" id="btn-complete" style="flex:1;">✅ Completar</button>
+      </div>
+    `;
+  } else if (isCreator) {
+    bodyHtml += `<div class="place-pill">⏳ Esperando a que tu pareja la complete</div>`;
+    bodyHtml += `
+      <div class="btn-row">
+        <button class="big-btn btn-ghost" id="btn-directions" style="flex:1;">📍 Ver lugar</button>
+        <button class="big-btn btn-ghost" id="btn-cancel" style="flex:1; color:#f87171;">Cancelar misión</button>
+      </div>
+    `;
+  }
+
+  const backdrop = openSheet(`<div style="position:relative;"><button class="close-x" id="close-detail">✕</button>${bodyHtml}</div>`);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+
+  const dirBtn = backdrop.querySelector("#btn-directions");
+  if (dirBtn) dirBtn.addEventListener("click", () => window.open(mapsUrl(row.lat, row.lng), "_blank"));
+
+  const routeBtn = backdrop.querySelector("#btn-route");
+  if (routeBtn) {
+    routeBtn.addEventListener("click", () => {
+      closeSheet();
+      drawRoute(row);
+    });
+  }
+
+  const completeBtn = backdrop.querySelector("#btn-complete");
+  if (completeBtn) {
+    completeBtn.addEventListener("click", async () => {
+      completeBtn.disabled = true;
+      completeBtn.innerHTML = '<span class="spinner"></span>';
+      const completedAt = new Date().toISOString();
+      const { error } = await supabase.from("missions").update({ status: "completed", completed_at: completedAt }).eq("id", row.id);
+      if (error) {
+        toast("No se pudo completar la misión");
+        completeBtn.disabled = false;
+        completeBtn.innerHTML = "✅ Completar";
+        return;
+      }
+      addMissionMarker({ ...row, status: "completed", completed_at: completedAt }, false);
+      clearRoute();
+      closeSheet();
+      toast("¡Misión completada! 🎉");
+    });
+  }
+
+  const cancelBtn = backdrop.querySelector("#btn-cancel");
+  if (cancelBtn) {
+    cancelBtn.addEventListener("click", () => {
+      openSheet(`
+        <h2>¿Cancelar esta misión?</h2>
+        <div class="sub">Se eliminará del mapa para los dos.</div>
+        <div class="btn-row">
+          <button class="big-btn btn-ghost" id="btn-keep" style="flex:1;">No, mantener</button>
+          <button class="big-btn btn-primary" id="btn-confirm-cancel" style="flex:1;">Sí, cancelar</button>
+        </div>
+      `);
+      document.getElementById("btn-keep").addEventListener("click", () => openMissionDetail(row));
+      document.getElementById("btn-confirm-cancel").addEventListener("click", async () => {
+        await supabase.from("missions").delete().eq("id", row.id);
+        const marker = state.markers["s_" + row.id];
+        if (marker) state.map.removeLayer(marker);
+        delete state.missionsById[row.id];
+        closeSheet();
+        toast("Misión cancelada");
+        updateBadge();
+      });
+    });
+  }
+}
+
+/* ---------------- MISSIONS LIST ---------------- */
+
+document.getElementById("btn-missions").addEventListener("click", () => {
+  const list = Object.values(state.missionsById).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const rows = list.length
+    ? list.map((m) => {
+        const mine = m.assigned_to === state.deviceId;
+        const statusLabel = m.status === "completed" ? "✅ Completada" : mine ? "🎯 Para ti" : "⏳ Esperando";
+        return `
+          <button class="choice-card mission-row" data-id="${m.id}">
+            <div class="emoji">${missionEmoji(m)}</div>
+            <div>
+              <div class="label">${escapeHtml(m.title)}</div>
+              <div class="desc">${statusLabel}${m.place_name ? " · " + escapeHtml(m.place_name) : ""}</div>
+            </div>
+          </button>
+        `;
+      }).join("")
+    : `<div class="sub">Todavía no hay misiones. Toca el mapa y crea una.</div>`;
+
+  const backdrop = openSheet(`
+    <h2>Misiones 🎯</h2>
+    <div class="sub">Todo lo que se han pedido</div>
+    <div class="choice-row">${rows}</div>
+  `);
+  backdrop.querySelectorAll(".mission-row").forEach((el) => {
+    el.addEventListener("click", () => {
+      const m = state.missionsById[el.dataset.id];
+      closeSheet();
+      state.map.setView([m.lat, m.lng], 16);
+      openMissionDetail(m);
+    });
+  });
+});
+
+/* ---------------- SETTINGS ---------------- */
+
+document.getElementById("btn-settings").addEventListener("click", () => {
+  const code = localStorage.getItem(LS.code) || "—";
+  const name = localStorage.getItem(LS.name) || "";
+  const pushEnabled = "Notification" in window && Notification.permission === "granted";
+  const backdrop = openSheet(`
+    <h2>Ajustes ⚙️</h2>
+    <div class="settings-row">
+      <div class="label">Código de pareja</div>
+      <div class="value" id="settings-code" style="font-family:'Orbitron',sans-serif; letter-spacing:0.15em; color:var(--amber);">${code}</div>
+    </div>
+    <div class="settings-row">
+      <div class="label">Tu pareja</div>
+      <div class="value">${state.partnerName ? escapeHtml(state.partnerName) : (state.partnerId ? "Vinculada" : "Aún no se une")}</div>
+    </div>
+    <div class="settings-row">
+      <div class="label">Notificaciones push</div>
+      <div class="toggle ${pushEnabled ? "on" : ""}" id="toggle-push"><div class="knob"></div></div>
+    </div>
+    <div class="field" style="margin-top:18px;">
+      <label>Tu nombre</label>
+      <input id="settings-name" value="${escapeHtml(name)}" placeholder="Tu nombre">
+    </div>
+    <button class="big-btn btn-primary" id="btn-save-name">Guardar nombre</button>
+  `);
+
+  backdrop.querySelector("#toggle-push").addEventListener("click", async () => {
+    await enablePush();
+    if ("Notification" in window && Notification.permission === "granted") {
+      backdrop.querySelector("#toggle-push").classList.add("on");
+    }
+  });
+
+  backdrop.querySelector("#btn-save-name").addEventListener("click", async () => {
+    const newName = backdrop.querySelector("#settings-name").value.trim();
+    localStorage.setItem(LS.name, newName);
+    await supabase.from("devices").update({ name: newName || null }).eq("id", state.deviceId);
+    document.getElementById("brand-sub").textContent = newName ? `Hola, ${newName}` : "Mapa compartido";
+    toast("Nombre guardado");
+  });
+});
+
+/* ---------------- FAB ---------------- */
+
+document.getElementById("fab-add").addEventListener("click", () => {
+  openPlaceSheet(state.myLatLng || state.map.getCenter());
+});
+
+/* ---------------- PUSH ---------------- */
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
+async function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    await navigator.serviceWorker.register("./sw.js");
+  } catch (e) {}
+}
+
+async function enablePush() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    toast("En iPhone, primero agrega la app a tu pantalla de inicio");
+    return;
+  }
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      toast("No se activaron las notificaciones");
+      return;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(cfg.VAPID_PUBLIC_KEY)
+      });
+    }
+    await supabase.from("devices").update({ push_subscription: sub.toJSON() }).eq("id", state.deviceId);
+    toast("Notificaciones activadas 🔔");
+  } catch (e) {
+    toast("No se pudieron activar las notificaciones");
+  }
+}
+
+/* ---------------- INIT ---------------- */
+
+(function init() {
+  if (localStorage.getItem(LS.coupleId) && localStorage.getItem(LS.deviceId)) {
+    bootApp();
+  }
+})();
+</script>
+</body>
+</html>

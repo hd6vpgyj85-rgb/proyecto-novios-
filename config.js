@@ -1,5 +1,5 @@
 window.NP_CONFIG = {
-  SUPABASE_URL: "https://TU-PROYECTO.supabase.co",
-  SUPABASE_ANON_KEY: "TU-ANON-KEY-AQUI",
+  SUPABASE_URL: "https://kjennjqfusieqgiomlrw.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_ApGmf2TUlvkiCRRzbSZrRA_YxT5xkZI",
   VAPID_PUBLIC_KEY: "BFuo71h7dAYncMYCXrrJbIfBLU37CBQ8pPlR6nFn6jdf5dk95zncDitHdKDBqVJWQmRLWb5KO2Jf0WG0unhAqWo"
 };

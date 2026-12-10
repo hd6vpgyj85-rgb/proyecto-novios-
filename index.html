@@ -3067,6 +3067,7 @@ function bootApp() {
   registerServiceWorker();
   startPresence();
   checkStillLinked();
+  checkVersion();
 }
 
 async function checkStillLinked() {
@@ -4237,8 +4238,15 @@ document.getElementById("btn-globe").addEventListener("click", () => {
 });
 
 function subscribeRealtime() {
-  supabase
-    .channel(`couple-${state.coupleId}`)
+  const ch = supabase.channel(`couple-${state.coupleId}`);
+  const on = ch.on.bind(ch);
+  state.rt = {};
+  ch.on = (type, opts, fn) => {
+    state.rt[`${opts.table}:${opts.event}`] = fn;
+    return on(type, opts, fn);
+  };
+  state.channel = ch;
+  ch
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "memories", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
       addMemoryMarker(payload.new);
       if (payload.new.author_device !== state.deviceId) {
@@ -4389,8 +4397,150 @@ function subscribeRealtime() {
       if (old.id === state.deviceId) leaveLocally("partner");
       else if (old.id === state.partnerId) checkStillLinked();
     })
-    .subscribe();
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        if (sync.joinedOnce) resync();
+        sync.joinedOnce = true;
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        sync.broken = true;
+      }
+    });
 }
+
+const sync = { busy: false, last: 0, joinedOnce: false, broken: false, etag: null, notified: false, checking: false };
+
+function rtFire(key, payload) {
+  const fn = state.rt && state.rt[key];
+  if (!fn) return;
+  try {
+    fn(payload);
+  } catch (e) {}
+}
+
+function rowChanged(row, prev) {
+  return Object.keys(row).some((k) => JSON.stringify(row[k]) !== JSON.stringify(prev[k]));
+}
+
+function diffTable(table, rows, byId, onGone) {
+  const seen = new Set();
+  rows.forEach((row) => {
+    seen.add(row.id);
+    const prev = byId[row.id];
+    if (!prev) rtFire(`${table}:INSERT`, { new: row, old: {} });
+    else if (rowChanged(row, prev)) rtFire(`${table}:UPDATE`, { new: row, old: prev });
+  });
+  Object.keys(byId).forEach((id) => {
+    if (!seen.has(id)) onGone(id);
+  });
+}
+
+function removeMissionLocal(id) {
+  const marker = state.markers["s_" + id];
+  if (marker) marker.remove();
+  delete state.markers["s_" + id];
+  delete state.missionsById[id];
+  updateBadge();
+}
+
+function reconnectRealtime() {
+  const ch = state.channel;
+  const st = ch && ch.state;
+  if (!sync.broken && (!st || st === "joined" || st === "joining")) return;
+  sync.broken = false;
+  sync.joinedOnce = false;
+  try {
+    if (ch) supabase.removeChannel(ch);
+  } catch (e) {}
+  subscribeRealtime();
+}
+
+async function resync() {
+  if (!state.loaded || sync.busy || state.leaving || state.unlinking || !state.coupleId) return;
+  if (Date.now() - sync.last < 3000) return;
+  sync.busy = true;
+  sync.last = Date.now();
+  try {
+    const byCouple = (t) => supabase.from(t).select("*").eq("couple_id", state.coupleId);
+    const res = await Promise.all([
+      byCouple("memories"),
+      byCouple("missions"),
+      byCouple("dates"),
+      byCouple("wishes"),
+      supabase.from("couples").select("*").eq("id", state.coupleId).maybeSingle(),
+      supabase.from("streak_days").select("day, device_id").eq("couple_id", state.coupleId).order("day", { ascending: false }).limit(1000),
+      supabase.from("snaps").select("*").eq("couple_id", state.coupleId).order("created_at", { ascending: false }).limit(60)
+    ]);
+    if (res.some((r) => r.error)) return;
+    const [memories, missions, dates, wishes, couple, days, snaps] = res.map((r) => r.data);
+    if (!couple) {
+      checkStillLinked();
+      return;
+    }
+    if (state.couple && rowChanged(couple, state.couple)) rtFire("couples:UPDATE", { new: couple, old: state.couple });
+    diffTable("memories", memories || [], state.memoriesById, () => {});
+    diffTable("missions", missions || [], state.missionsById, removeMissionLocal);
+    diffTable("dates", dates || [], state.datesById, (id) => removeDateMarker(id));
+    diffTable("wishes", wishes || [], state.wishesById, (id) => removeWish(id));
+    (days || []).forEach((r) => {
+      const set = state.streakDays && state.streakDays.get(r.day);
+      if (!set || !set.has(r.device_id)) rtFire("streak_days:INSERT", { new: r, old: {} });
+    });
+    const snapRows = snaps || [];
+    const oldest = snapRows.length ? snapRows[snapRows.length - 1].created_at : null;
+    diffTable("snaps", snapRows, state.snapsById, (id) => {
+      const prev = state.snapsById[id];
+      if (snapRows.length >= 60 && prev && oldest && prev.created_at < oldest) return;
+      rtFire("snaps:DELETE", { new: {}, old: { id } });
+    });
+    loadPartner();
+    loadLocations();
+    checkAchievements();
+  } catch (e) {
+  } finally {
+    sync.busy = false;
+  }
+}
+
+async function readVersion() {
+  try {
+    const r = await fetch(location.pathname, { method: "HEAD", cache: "no-store" });
+    if (!r.ok) return null;
+    return r.headers.get("etag") || r.headers.get("last-modified");
+  } catch (e) {
+    return null;
+  }
+}
+
+async function checkVersion() {
+  if (sync.notified || sync.checking) return;
+  sync.checking = true;
+  const v = await readVersion();
+  sync.checking = false;
+  if (!v) return;
+  if (!sync.etag) {
+    sync.etag = v;
+    return;
+  }
+  if (v === sync.etag) return;
+  sync.notified = true;
+  toast("Hay una versión nueva de la app. Toca para actualizar", "sparkles", 8000);
+  const t = document.getElementById("toast");
+  t.onclick = () => location.reload();
+}
+
+function onResume() {
+  if (document.visibilityState !== "visible" || !state.coupleId) return;
+  reconnectRealtime();
+  resync();
+  checkVersion();
+}
+
+document.addEventListener("visibilitychange", onResume);
+window.addEventListener("online", onResume);
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) onResume();
+});
+window.addEventListener("focus", onResume);
 
 function openPlaceSheet(latlng, headHtml = null) {
   const backdrop = openSheet(`
@@ -4533,7 +4683,7 @@ function openMemoryForm(latlng) {
       heartBurst(pt.x, pt.y - 20, 18);
       vibrate(40);
     } catch (err) {
-      toast("No se pudo guardar. Intenta de nuevo.", "alert");
+      toast(saveErrorText(err, "No se pudo guardar. Intenta de nuevo."), "alert", 5000);
       btn.disabled = false;
       btn.innerHTML = `${icon("heart")}<span>Guardar recuerdo</span>`;
     }
@@ -5265,7 +5415,7 @@ async function sendChatSnap(kind, payload, pendingHtml) {
   } catch (err) {
     drop();
     refreshChatFeed();
-    toast("No se pudo enviar. Intenta de nuevo.", "alert");
+    toast(saveErrorText(err, "No se pudo enviar. Intenta de nuevo."), "alert", 5000);
     return false;
   }
 }
@@ -7877,6 +8027,18 @@ function createRecorder(box, maxSec = 60, opts = {}) {
       if (voice.url && voice.url === blobUrl) stopVoice();
     }
   };
+}
+
+function saveErrorText(err, fallback) {
+  const msg = String((err && (err.message || err.error || err.details)) || "").toLowerCase();
+  const code = String((err && (err.code || err.statusCode)) || "");
+  if (msg.includes("mime")) return "Supabase no acepta audio en el bucket memories. Quita la restricción de tipos de archivo";
+  if (msg.includes("maximum allowed size") || msg.includes("too large") || code === "413") return "El archivo es muy pesado para subirlo";
+  if (code === "PGRST204" || code === "42703" || (msg.includes("column") && (msg.includes("could not find") || msg.includes("does not exist")))) return "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase";
+  if (msg.includes("bucket not found")) return "No existe el bucket memories en Supabase";
+  if (msg.includes("row-level security") || msg.includes("policy")) return "Supabase bloqueó la subida por permisos: corre de nuevo schema.sql";
+  if (msg.includes("failed to fetch") || msg.includes("network")) return "Sin conexión. Intenta de nuevo";
+  return fallback;
 }
 
 async function uploadVoice(blob) {

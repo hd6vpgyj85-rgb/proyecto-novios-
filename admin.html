@@ -58,7 +58,7 @@
   .btn-ghost { background: var(--panel-2); border: 1px solid var(--line); }
   .btn-icon { width: 42px; height: 42px; padding: 0; border-radius: 13px; font-size: 18px; }
   .login .btn { width: 100%; margin-top: 16px; height: 50px; }
-  .login .err { color: #ff8c95; font-size: 14px; margin-top: 12px; min-height: 20px; text-align: center; }
+  .login .err { color: #ff8c95; font-size: 14px; margin-top: 12px; min-height: 20px; text-align: center; line-height: 1.45; }
   .shake { animation: shake .4s ease; }
 
   .app { max-width: 1120px; margin: 0 auto; padding: calc(18px + env(safe-area-inset-top)) 18px calc(40px + env(safe-area-inset-bottom)); }
@@ -355,19 +355,29 @@
   }
 
   async function call(action, extra = {}) {
-    const res = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY || "" },
-      body: JSON.stringify({ action, token: S.token, name: S.name, ...extra })
-    });
+    let res;
+    try {
+      res = await fetch(ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY || "" },
+        body: JSON.stringify({ action, token: S.token, name: S.name, ...extra })
+      });
+    } catch (err) {
+      const e = new Error("network");
+      e.code = 0;
+      throw e;
+    }
     if (res.status === 401) {
       const e = new Error("unauthorized");
       e.code = 401;
       throw e;
     }
     if (!res.ok) {
+      let detail = "";
+      try { detail = (await res.json()).error || ""; } catch (_) {}
       const e = new Error("http " + res.status);
       e.code = res.status;
+      e.detail = detail;
       throw e;
     }
     return res.json();
@@ -727,6 +737,14 @@
     placeTip._t = setTimeout(() => tip.classList.remove("show"), 2200);
   });
 
+  function errorText(e) {
+    if (!e || e.code === 0) return "No hubo respuesta de la función admin. Revisa en Supabase que exista una función llamada exactamente admin y que tenga Verify JWT apagado.";
+    if (e.code === 404) return "La función admin no existe en Supabase (o tiene otro nombre).";
+    if (e.code === 500) return "La función admin falló al leer los datos. Revisa sus Logs en Supabase.";
+    if (e.code === 503 || e.code === 502 || e.code === 504) return "La función admin no arrancó. Vuelve a desplegarla en Supabase.";
+    return `La función admin respondió con error ${e.code}${e.detail ? ` (${e.detail})` : ""}.`;
+  }
+
   function handleError(e, retry) {
     if (e && e.code === 401) {
       sessionStorage.removeItem(K_NAME);
@@ -734,7 +752,7 @@
       showLogin("Tu sesión ya no es válida. Entra de nuevo.");
       return;
     }
-    app.innerHTML = `${S.data ? topbar() : ""}<div class="empty-state" style="margin-top:20px">${icon("alert")}<p style="margin:10px 0 16px">No se pudo conectar con la función <b>admin</b> de Supabase.<br>Revisa que esté desplegada y con sus secretos configurados.</p><button class="btn btn-primary" id="btn-retry">Reintentar</button></div>`;
+    app.innerHTML = `${S.data ? topbar() : ""}<div class="empty-state" style="margin-top:20px">${icon("alert")}<p style="margin:10px 0 16px">${esc(errorText(e))}</p><button class="btn btn-primary" id="btn-retry">Reintentar</button></div>`;
     if (S.data) bindTop();
     $("btn-retry").addEventListener("click", retry);
   }
@@ -800,7 +818,7 @@
       form.classList.remove("shake");
       void form.offsetWidth;
       form.classList.add("shake");
-      $("login-err").textContent = err && err.code === 401 ? "Acceso denegado" : "No se pudo conectar. Intenta de nuevo.";
+      $("login-err").textContent = err && err.code === 401 ? "Acceso denegado" : errorText(err);
     } finally {
       btn.disabled = false;
       btn.textContent = "Entrar";

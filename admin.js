@@ -408,7 +408,7 @@
       ? `<div class="audio">${icon("mic")}${f.url ? `<audio controls preload="metadata" src="${esc(f.url)}"></audio>` : ""}</div>`
       : f.url ? `<img src="${esc(f.url)}" alt="" id="lb-img">` : "";
     const ref = f.ref
-      ? `<div class="ref"><div class="k">${f.ref.type === "memory" ? "Recuerdo" : "Chat"}</div><div>${esc(f.ref.label)}${f.ref.by ? ` · ${esc(f.ref.by)}` : ""}</div>${f.ref.detail ? `<div class="d">${esc(f.ref.detail)}</div>` : ""}</div>`
+      ? `<div class="ref"><div class="k">${f.ref.type === "memory" ? "Recuerdo" : f.ref.type === "capsule" ? "Cápsula del tiempo" : "Chat"}</div><div>${esc(f.ref.label)}${f.ref.by ? ` · ${esc(f.ref.by)}` : ""}</div>${f.ref.detail ? `<div class="d">${esc(f.ref.detail)}</div>` : ""}</div>`
       : `<div class="ref"><div class="k">Sin usar</div><div class="d">Ningún recuerdo ni mensaje usa este archivo.</div></div>`;
     const wrap = document.createElement("div");
     wrap.className = "lb-wrap";

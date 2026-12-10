@@ -194,6 +194,37 @@ async function specialDays(coupleId, list, today) {
   }
 }
 
+async function capsulesTick(coupleId, list, today, tz) {
+  const { data: rows, error } = await supabase
+    .from("capsules")
+    .select("id, title, created_by, open_at, announced, notified, created_at")
+    .eq("couple_id", coupleId)
+    .or("announced.eq.false,notified.eq.false");
+  if (error || !rows || !rows.length) return;
+  const now = Date.now();
+  for (const c of rows) {
+    const openMs = new Date(c.open_at).getTime();
+    if (!c.announced && now - new Date(c.created_at).getTime() > 60 * 1000) {
+      await supabase.from("capsules").update({ announced: true }).eq("id", c.id);
+      if (openMs > now) {
+        const when = localParts(tz, new Date(c.open_at));
+        const author = list.find((d) => d.id === c.created_by);
+        const who = (author && author.name) || "Tu pareja";
+        for (const d of list) {
+          if (d.id === c.created_by) continue;
+          await sendSub(d.id, d.push_subscription, "Cápsula del tiempo sellada", `${who} selló “${c.title}”. Se abre el ${when.d} de ${MONTHS_ES[when.m - 1]} de ${when.y}.`, "./?capsule=" + c.id, "np-cap-" + c.id);
+        }
+      }
+    }
+    if (!c.notified && openMs <= now && (today.minutes >= 8 * 60 || now - openMs > 86400000)) {
+      await supabase.from("capsules").update({ notified: true, announced: true }).eq("id", c.id);
+      for (const d of list) {
+        await sendSub(d.id, d.push_subscription, "¡Ya pueden abrir su cápsula!", `“${c.title}” estaba esperando este día. Ábranla juntos.`, "./?capsule=" + c.id, "np-cap-" + c.id);
+      }
+    }
+  }
+}
+
 async function tick() {
   const { data: devices } = await supabase
     .from("devices")
@@ -247,6 +278,11 @@ async function tick() {
       } catch (e) {
         console.error("special days", coupleId, e);
       }
+    }
+    try {
+      await capsulesTick(coupleId, list, today, tz);
+    } catch (e) {
+      console.error("capsules", coupleId, e);
     }
     if (today.minutes < 10 * 60) continue;
     const { data: couple } = await supabase.from("couples").select("last_onthisday").eq("id", coupleId).maybeSingle();

@@ -1356,8 +1356,12 @@ async function loadAll() {
   const deepGreet = params.get("greet");
   const deepOtd = params.get("otd");
   const deepDays = params.get("days");
-  const hadDeep = !!(deepMission || deepDate || deepStreak || deepMemory || deepGreet || deepDays);
-  if (deepDays) {
+  const deepCapsule = params.get("capsule");
+  const hadDeep = !!(deepMission || deepDate || deepStreak || deepMemory || deepGreet || deepDays || deepCapsule);
+  if (deepCapsule) {
+    extras.capsGreeted = true;
+    extrasP.then(() => (extras.caps[deepCapsule] ? openCapsule(extras.caps[deepCapsule]) : openCapsules()));
+  } else if (deepDays) {
     extrasP.then(() => openSpecialDays());
   } else if (deepGreet === "morning" || deepGreet === "night") {
     openGreetSheet(deepGreet);
@@ -2178,7 +2182,7 @@ async function resync() {
     });
     loadPartner();
     loadLocations();
-    loadExtras().then(refreshDaysSheet);
+    loadExtras().then(() => { refreshDaysSheet(); refreshCapsSheet(); });
     checkAchievements();
   } catch (e) {
   } finally {
@@ -6610,7 +6614,7 @@ function openRoulette() {
   spinBtn.addEventListener("click", spin);
 }
 
-const extras = { days: {}, missing: new Set(), channel: null };
+const extras = { days: {}, caps: {}, missing: new Set(), channel: null, capsGreeted: false };
 
 function myName() {
   const n = (state.me && state.me.name) || localStorage.getItem(LS.name) || "";
@@ -6729,15 +6733,39 @@ function hubDaysMeta() {
 
 async function loadExtras() {
   if (!state.coupleId) return;
-  const { data, error } = await supabase.from("special_days").select("*").eq("couple_id", state.coupleId);
-  if (error) {
+  const [days, caps] = await Promise.all([
+    supabase.from("special_days").select("*").eq("couple_id", state.coupleId),
+    supabase.from("capsules").select("*").eq("couple_id", state.coupleId)
+  ]);
+  if (days.error) {
     extras.missing.add("special_days");
-    return;
+  } else {
+    extras.missing.delete("special_days");
+    extras.days = {};
+    (days.data || []).forEach((r) => { extras.days[r.id] = r; });
+    greetSpecialDay();
   }
-  extras.missing.delete("special_days");
-  extras.days = {};
-  (data || []).forEach((r) => { extras.days[r.id] = r; });
-  greetSpecialDay();
+  if (caps.error) {
+    extras.missing.add("capsules");
+  } else {
+    extras.missing.delete("capsules");
+    extras.caps = {};
+    (caps.data || []).forEach((r) => { extras.caps[r.id] = r; });
+    greetCapsules();
+  }
+}
+
+function greetCapsules() {
+  if (extras.capsGreeted) return;
+  const unread = capsulesUnread();
+  if (!unread.length) return;
+  extras.capsGreeted = true;
+  setTimeout(() => {
+    if (document.querySelector("#active-sheet .caps-sheet, #active-sheet .cap-open")) return;
+    toast(unread.length === 1 ? `Su cápsula “${unread[0].title}” ya se puede abrir. Toca aquí` : `${unread.length} cápsulas del tiempo ya se pueden abrir. Toca aquí`, "sparkles", 6000);
+    const el = document.getElementById("toast");
+    if (el) el.onclick = () => openCapsules();
+  }, 3200);
 }
 
 function subscribeExtras() {
@@ -6756,6 +6784,22 @@ function subscribeExtras() {
         if (isNew && row.created_by !== state.deviceId) toast(`${partnerLabel(true)} agregó una fecha: ${dayTitle(row)}`, "calendarHeart", 3400);
       }
       refreshDaysSheet();
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "capsules", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      if (payload.eventType === "DELETE") return;
+      const row = payload.new && payload.new.id ? payload.new : null;
+      if (!row) return;
+      const isNew = !extras.caps[row.id];
+      extras.caps[row.id] = row;
+      if (isNew && row.created_by !== state.deviceId) toast(`${partnerLabel(true)} selló una cápsula del tiempo. Se abre el ${capsuleWhen(row)}`, "lock", 4200);
+      refreshCapsSheet();
+    })
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "capsules" }, (payload) => {
+      const id = payload.old && payload.old.id;
+      if (id && extras.caps[id]) {
+        delete extras.caps[id];
+        refreshCapsSheet();
+      }
     })
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "special_days" }, (payload) => {
       const id = payload.old && payload.old.id;
@@ -6988,6 +7032,339 @@ function openDayForm(row) {
   });
 }
 
+function capsuleList() {
+  return Object.values(extras.caps).sort((a, b) => new Date(a.open_at) - new Date(b.open_at));
+}
+
+function capsuleReady(c) {
+  return new Date(c.open_at).getTime() <= Date.now();
+}
+
+function capsulesUnread() {
+  return capsuleList().filter((c) => capsuleReady(c) && !c.opened_at);
+}
+
+function capsuleWhen(c) {
+  return new Date(c.open_at).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function capsuleCountdown(c) {
+  const ms = new Date(c.open_at).getTime() - Date.now();
+  if (ms <= 0) return "Lista para abrir";
+  const days = Math.ceil(ms / 86400000);
+  if (days <= 1) {
+    const h = Math.max(1, Math.ceil(ms / 3600000));
+    return `Se abre en ${h} ${h === 1 ? "hora" : "horas"}`;
+  }
+  if (days < 60) return `Faltan ${days} días`;
+  const months = Math.round(days / 30.4);
+  if (months < 24) return `Faltan ${months} meses`;
+  return `Faltan ${Math.round(days / 365)} años`;
+}
+
+function hubCapsMeta() {
+  const unread = capsulesUnread();
+  if (unread.length) return { meta: unread.length === 1 ? "Una está lista para abrir" : `${unread.length} listas para abrir`, dot: unread.length };
+  const sealed = capsuleList().filter((c) => !capsuleReady(c));
+  if (sealed.length) return { meta: `${sealed.length} ${sealed.length === 1 ? "sellada" : "selladas"} · ${capsuleCountdown(sealed[0]).toLowerCase()}`, dot: 0 };
+  return { meta: "Cartas para el futuro", dot: 0 };
+}
+
+function byWho(deviceId) {
+  return deviceId === state.deviceId ? "ti" : partnerLabel();
+}
+
+function openCapsules() {
+  if (extras.missing.has("capsules")) {
+    openSheet(`
+      <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+      <h2>${icon("lock")} Cápsulas del tiempo</h2>
+      <div class="sub">Esta función necesita una actualización de la base de datos. Pídele a quien administra la app que vuelva a correr schema.sql en Supabase.</div>
+    `).querySelector("#close-detail").addEventListener("click", closeSheet);
+    return;
+  }
+  const all = capsuleList();
+  const ready = all.filter((c) => capsuleReady(c) && !c.opened_at);
+  const sealed = all.filter((c) => !capsuleReady(c));
+  const opened = all.filter((c) => capsuleReady(c) && c.opened_at).sort((a, b) => new Date(b.open_at) - new Date(a.open_at));
+  const card = (c, i, kind) => `
+    <button type="button" class="cap-card ${kind}" data-cap="${c.id}" style="animation-delay:${0.06 + Math.min(i, 10) * 0.05}s">
+      <span class="cap-seal">${icon(kind === "sealed" ? "lock" : kind === "ready" ? "sparkles" : "letter")}</span>
+      <span class="cap-main">
+        <span class="cap-t">${escapeHtml(c.title)}</span>
+        <span class="cap-d">${kind === "opened" ? `Se abrió el ${escapeHtml(capsuleWhen(c))}` : `Se abre el ${escapeHtml(capsuleWhen(c))}`} · de ${escapeHtml(byWho(c.created_by))}</span>
+      </span>
+      <span class="cap-pill">${kind === "opened" ? "Leer" : escapeHtml(capsuleCountdown(c))}</span>
+    </button>`;
+  let i = 0;
+  const section = (title, list, kind) => list.length ? `<div class="list-title">${title}</div><div class="cap-list">${list.map((c) => card(c, i++, kind)).join("")}</div>` : "";
+  const body = all.length
+    ? `${section("Listas para abrir", ready, "ready")}${section("Selladas", sealed, "sealed")}${section("Abiertas", opened, "opened")}`
+    : `<div class="cap-empty">
+        <div class="cap-env">${icon("letter")}</div>
+        <p>Escríbanse una carta, guarden una foto y elijan cuándo se abre. Hasta ese día nadie puede verla, ni quien la escribió.</p>
+      </div>`;
+  const backdrop = openSheet(`
+    <div class="caps-sheet">
+      <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+      <h2>${icon("lock")} Cápsulas del tiempo</h2>
+      <div class="sub">Mensajes que se abren en una fecha futura</div>
+      ${body}
+      <button type="button" class="big-btn btn-primary" id="cap-new">${icon("plus")}<span>Sellar una cápsula</span></button>
+    </div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  backdrop.querySelector("#cap-new").addEventListener("click", () => openCapsuleForm());
+  backdrop.querySelectorAll("[data-cap]").forEach((el) => el.addEventListener("click", () => openCapsule(extras.caps[el.dataset.cap])));
+}
+
+function refreshCapsSheet() {
+  if (document.querySelector("#active-sheet .caps-sheet")) openCapsules();
+}
+
+function capsuleQuickDates() {
+  const now = new Date();
+  const add = (months) => {
+    const d = new Date(now.getFullYear(), now.getMonth() + months, now.getDate());
+    return localDateValue(d);
+  };
+  const out = [
+    { label: "En 1 mes", value: add(1) },
+    { label: "En 6 meses", value: add(6) },
+    { label: "En 1 año", value: add(12) }
+  ];
+  const t = togetherDay();
+  const n = t && nextOccurrence(t.day);
+  if (n && n.until > 0) out.push({ label: "Próximo aniversario", value: `${n.date.y}-${pad2(n.date.m)}-${pad2(n.date.d)}` });
+  let v = new Date(now.getFullYear(), 1, 14);
+  if (v <= now) v = new Date(now.getFullYear() + 1, 1, 14);
+  out.push({ label: "14 de febrero", value: localDateValue(v) });
+  return out;
+}
+
+function openCapsuleForm() {
+  let photoFile = null;
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const quick = capsuleQuickDates();
+  const backdrop = openSheet(`
+    <h2>${icon("lock")} Nueva cápsula</h2>
+    <div class="sub">Nadie podrá verla hasta el día que elijan</div>
+    <div class="field">
+      <label>¿Para cuándo es?</label>
+      <input type="text" id="cap-title" maxlength="80" placeholder="Ej. Para nuestro aniversario" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>Tu carta</label>
+      <textarea id="cap-body" class="cap-letter" maxlength="4000" placeholder="Querido yo del futuro…"></textarea>
+    </div>
+    <div class="field">
+      <div class="photo-pick" id="cap-photo">
+        <span class="big-ico">${icon("camera")}</span>
+        <div>Agregar una foto (opcional)</div>
+      </div>
+      <input type="file" accept="image/*" id="cap-file" style="display:none;">
+    </div>
+    <div class="field">
+      <label>Se abre el</label>
+      <div class="chip-row cap-quick">${quick.map((q) => `<button type="button" class="chip" data-q="${q.value}">${escapeHtml(q.label)}</button>`).join("")}</div>
+      <input type="date" id="cap-date" min="${localDateValue(tomorrow)}" value="${quick[2].value}">
+    </div>
+    <div class="form-err" id="cap-err"></div>
+    <button type="button" class="big-btn btn-primary" id="cap-save">${icon("lock")}<span>Sellar cápsula</span></button>
+    <button type="button" class="big-btn btn-ghost" id="cap-back">Volver</button>
+  `);
+  const $b = (sel) => backdrop.querySelector(sel);
+  const dateEl = $b("#cap-date");
+  const paintQuick = () => backdrop.querySelectorAll("[data-q]").forEach((b) => b.classList.toggle("active", b.dataset.q === dateEl.value));
+  backdrop.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => { dateEl.value = b.dataset.q; paintQuick(); }));
+  dateEl.addEventListener("input", paintQuick);
+  paintQuick();
+  backdrop.querySelectorAll("input, textarea").forEach((el) => el.addEventListener("input", () => { $b("#cap-err").textContent = ""; }));
+  const pick = $b("#cap-photo");
+  const fileInput = $b("#cap-file");
+  pick.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    const f = fileInput.files[0];
+    if (!f) return;
+    photoFile = f;
+    const reader = new FileReader();
+    reader.onload = () => {
+      pick.style.backgroundImage = `url(${reader.result})`;
+      pick.innerHTML = "";
+      pick.classList.add("has-photo");
+    };
+    reader.readAsDataURL(f);
+  });
+  $b("#cap-back").addEventListener("click", openCapsules);
+  $b("#cap-save").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const err = $b("#cap-err");
+    const title = $b("#cap-title").value.replace(/[<>]/g, "").trim().slice(0, 80);
+    const body = $b("#cap-body").value.trim().slice(0, 4000);
+    const day = dateEl.value;
+    const p = ymdParts(day);
+    if (!title) {
+      err.textContent = "Ponle un nombre a la cápsula";
+      return;
+    }
+    if (!body && !photoFile) {
+      err.textContent = "Escribe una carta o agrega una foto";
+      return;
+    }
+    if (!p) {
+      err.textContent = "Elige cuándo se abre";
+      return;
+    }
+    const openAt = new Date(p.y, p.m - 1, p.d, 0, 0, 0);
+    if (openAt.getTime() <= Date.now() + 3600000) {
+      err.textContent = "La fecha tiene que ser a partir de mañana";
+      return;
+    }
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    let capId = null;
+    try {
+      const { data: cap, error } = await supabase.from("capsules").insert({
+        couple_id: state.coupleId,
+        created_by: state.deviceId,
+        title,
+        open_at: openAt.toISOString(),
+        has_photo: !!photoFile
+      }).select().single();
+      if (error || !cap) throw error || new Error("insert");
+      capId = cap.id;
+      let photoUrl = null;
+      if (photoFile) {
+        const path = `${state.coupleId}/cap-${cap.id}-${uid()}.jpg`;
+        const blob = await compressImage(photoFile);
+        const { error: upErr } = await supabase.storage.from("memories").upload(path, blob, { contentType: "image/jpeg" });
+        if (upErr) throw upErr;
+        photoUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+      }
+      const { error: cErr } = await supabase.from("capsule_contents").insert({ capsule_id: cap.id, body: body || null, photo_url: photoUrl });
+      if (cErr) throw cErr;
+      extras.caps[cap.id] = cap;
+      vibrate([30, 40, 60]);
+      sealAnimation(title, capsuleWhen(cap));
+    } catch (ex) {
+      if (capId) {
+        try { await supabase.from("capsules").delete().eq("id", capId); } catch (e2) {}
+      }
+      btn.disabled = false;
+      btn.innerHTML = `${icon("lock")}<span>Sellar cápsula</span>`;
+      err.textContent = saveErrorText(ex, "No se pudo sellar. Intenta de nuevo");
+    }
+  });
+}
+
+function sealAnimation(title, when) {
+  const backdrop = openSheet(`
+    <div class="cap-sealing">
+      <div class="cap-env big">${icon("letter")}<span class="wax">${icon("heart", true)}</span></div>
+      <h2 class="center">Cápsula sellada</h2>
+      <div class="sub center">“${escapeHtml(title)}” se abrirá el ${escapeHtml(when)}. Les avisaremos ese día.</div>
+      <button type="button" class="big-btn btn-primary" id="cap-done">${icon("check")}<span>Listo</span></button>
+    </div>
+  `);
+  backdrop.querySelector("#cap-done").addEventListener("click", openCapsules);
+}
+
+async function openCapsule(c) {
+  if (!c) return;
+  if (!capsuleReady(c)) {
+    const mine = c.created_by === state.deviceId;
+    const backdrop = openSheet(`
+      <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+      <div class="cap-locked">
+        <div class="cap-env big locked">${icon("letter")}<span class="wax">${icon("lock")}</span></div>
+        <h2 class="center">${escapeHtml(c.title)}</h2>
+        <div class="sub center">${c.created_by === state.deviceId ? "La sellaste" : `La selló ${escapeHtml(partnerLabel())}`} el ${escapeHtml(capsuleWhen({ open_at: c.created_at }))}. Se abre el ${escapeHtml(capsuleWhen(c))}.</div>
+        <div class="cap-count">${escapeHtml(capsuleCountdown(c))}</div>
+      </div>
+      ${mine ? `<button type="button" class="big-btn btn-ghost btn-danger" id="cap-del">${icon("trash")}<span>Romper cápsula</span></button>` : ""}
+      <button type="button" class="big-btn btn-ghost" id="cap-back">Volver</button>
+    `);
+    backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+    backdrop.querySelector("#cap-back").addEventListener("click", openCapsules);
+    const del = backdrop.querySelector("#cap-del");
+    if (del) del.addEventListener("click", () => confirmBreakCapsule(c));
+    return;
+  }
+  const first = !c.opened_at;
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <div class="cap-open${first ? " first" : ""}" id="cap-open">
+      <div class="cap-env big">${icon("letter")}<span class="wax">${icon("heart", true)}</span></div>
+      <div class="loading-line">${spinner()}</div>
+    </div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  const { data, error } = await supabase.from("capsule_contents").select("*").eq("capsule_id", c.id).maybeSingle();
+  const box = backdrop.querySelector("#cap-open");
+  if (!box || !box.isConnected) return;
+  if (error || !data) {
+    box.innerHTML = `<h2 class="center">${escapeHtml(c.title)}</h2><div class="sub center">${error ? "No se pudo abrir. Revisa tu conexión e intenta de nuevo." : "Todavía no se puede abrir. Intenta en unos minutos."}</div>`;
+    return;
+  }
+  const reveal = () => {
+    box.innerHTML = `
+      <div class="cap-paper">
+        <div class="cap-k">${icon("lock")}Sellada el ${escapeHtml(capsuleWhen({ open_at: c.created_at }))} por ${escapeHtml(byWho(c.created_by))}</div>
+        <h2 class="cap-title">${escapeHtml(c.title)}</h2>
+        ${data.photo_url && safeUrl(data.photo_url) ? `<button type="button" class="cap-photo" id="cap-photo-open"><img data-media="${escapeHtml(data.photo_url)}" alt=""></button>` : ""}
+        ${data.body ? `<div class="cap-text">${escapeHtml(data.body)}</div>` : ""}
+        <div class="cap-sign">— ${escapeHtml(c.created_by === state.deviceId ? myName() || "Tú" : partnerLabel(true))}</div>
+      </div>
+      <button type="button" class="big-btn btn-ghost" id="cap-back">Volver a las cápsulas</button>
+    `;
+    box.querySelector("#cap-back").addEventListener("click", openCapsules);
+    const ph = box.querySelector("#cap-photo-open");
+    if (ph) ph.addEventListener("click", () => openLightbox(data.photo_url, ph.querySelector("img"), `<div class="meta">${escapeHtml(c.title)}</div>`));
+  };
+  if (first) {
+    box.classList.add("breaking");
+    vibrate([40, 60, 40, 60, 120]);
+    setTimeout(() => {
+      reveal();
+      confetti(90);
+      heartBurst();
+    }, 1300);
+    const at = new Date().toISOString();
+    extras.caps[c.id] = { ...c, opened_at: at };
+    supabase.from("capsules").update({ opened_at: at }).eq("id", c.id).then(() => {});
+  } else {
+    reveal();
+  }
+}
+
+function confirmBreakCapsule(c) {
+  const backdrop = openSheet(`
+    <h2>¿Romper la cápsula?</h2>
+    <div class="sub">Se borrará “${escapeHtml(c.title)}” sin abrirse. No se puede deshacer.</div>
+    <div class="btn-row">
+      <button class="big-btn btn-ghost" id="cap-keep">No, dejarla</button>
+      <button class="big-btn btn-primary" id="cap-break">Sí, romper</button>
+    </div>
+  `);
+  backdrop.querySelector("#cap-keep").addEventListener("click", () => openCapsule(c));
+  backdrop.querySelector("#cap-break").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    b.innerHTML = spinner();
+    const { error } = await supabase.from("capsules").delete().eq("id", c.id);
+    if (error) {
+      toast("No se pudo borrar", "alert");
+      b.disabled = false;
+      b.textContent = "Sí, romper";
+      return;
+    }
+    delete extras.caps[c.id];
+    toast("Cápsula borrada", "trash");
+    openCapsules();
+  });
+}
+
 function openHub() {
   const photos = memoriesWithPhotos().length;
   const unlocked = unlockedIds();
@@ -6996,6 +7373,7 @@ function openHub() {
   const pendingWishes = Object.values(state.wishesById).filter((w) => !w.done_at).length;
   const otd = todaysMemories();
   const daysMeta = hubDaysMeta();
+  const capsMeta = hubCapsMeta();
   const ex = state.explore || { pct: 0, cells: 0, km2: 0 };
   const exploreHtml = fog.on ? `
     <button class="explore-card" id="hub-explore" style="width:100%; text-align:left; color:var(--text);">
@@ -7026,6 +7404,7 @@ function openHub() {
       ${tile("hub-ach", "award", "alt", "Logros", `${unlocked.length} de ${visibleAchievements().length}`, newAch)}
       ${tile("hub-wish", "star", "wish", "Wishlist", pendingWishes ? `${pendingWishes} por visitar` : "Lugares soñados")}
       ${tile("hub-days", "calendarHeart", "date", "Fechas importantes", escapeHtml(daysMeta.meta), daysMeta.dot)}
+      ${tile("hub-caps", "lock", "dim", "Cápsulas del tiempo", escapeHtml(capsMeta.meta), capsMeta.dot)}
       ${tile("hub-roulette", "dice", "date", "Ruleta de cita", "Que decida la suerte", 0, true)}
       ${otd.length ? tile("hub-otd", "history", "done", "Un día como hoy", otd[0].a.label, 0, true) : ""}
       ${tile("hub-settings", "sliders", "dim", "Ajustes", "Mapa, recordatorios y más", 0, true)}
@@ -7046,6 +7425,7 @@ function openHub() {
   backdrop.querySelector("#hub-ach").addEventListener("click", openAchievements);
   backdrop.querySelector("#hub-wish").addEventListener("click", openWishList);
   backdrop.querySelector("#hub-days").addEventListener("click", () => openSpecialDays());
+  backdrop.querySelector("#hub-caps").addEventListener("click", () => openCapsules());
   backdrop.querySelector("#hub-roulette").addEventListener("click", openRoulette);
   backdrop.querySelector("#hub-settings").addEventListener("click", openSettings);
   const otdBtn = backdrop.querySelector("#hub-otd");

@@ -147,6 +147,21 @@ alter table wishes enable row level security;
 alter table locations enable row level security;
 alter table presence enable row level security;
 
+create table if not exists special_days (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid references couples(id) on delete cascade,
+  created_by uuid references devices(id) on delete set null,
+  kind text not null check (kind in ('together','birthday','custom')),
+  title text check (title is null or char_length(title) <= 60),
+  person uuid references devices(id) on delete set null,
+  day date not null,
+  last_notice text,
+  created_at timestamptz default now()
+);
+create unique index if not exists special_days_together_idx on special_days(couple_id) where kind = 'together';
+create index if not exists special_days_couple_idx on special_days(couple_id);
+alter table special_days enable row level security;
+
 alter table devices add column if not exists user_id uuid references auth.users(id) on delete set null;
 create index if not exists devices_user_id_idx on devices(user_id);
 create index if not exists devices_couple_id_idx on devices(couple_id);
@@ -280,6 +295,8 @@ revoke update on couples from anon, authenticated;
 grant update (explore_mode) on couples to authenticated;
 revoke update on devices from anon, authenticated;
 grant update (name, tz, morning_at, night_at, push_subscription) on devices to authenticated;
+revoke update on special_days from anon, authenticated;
+grant update (kind, title, person, day) on special_days to authenticated;
 
 do $$
 declare pol record;
@@ -287,7 +304,7 @@ begin
   for pol in
     select policyname, tablename from pg_policies
     where schemaname = 'public'
-      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts')
+      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts','special_days')
   loop
     execute format('drop policy if exists %I on public.%I', pol.policyname, pol.tablename);
   end loop;
@@ -348,6 +365,15 @@ create policy "wishes update" on wishes for update to authenticated
 create policy "wishes delete" on wishes for delete to authenticated
   using (couple_id in (select public.my_couple_ids()));
 
+create policy "special days read" on special_days for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "special days insert" on special_days for insert to authenticated
+  with check (couple_id in (select public.my_couple_ids()) and created_by in (select public.my_device_ids()));
+create policy "special days update" on special_days for update to authenticated
+  using (couple_id in (select public.my_couple_ids())) with check (couple_id in (select public.my_couple_ids()));
+create policy "special days delete" on special_days for delete to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+
 create policy "streak read" on streak_days for select to authenticated
   using (couple_id in (select public.my_couple_ids()));
 create policy "streak insert" on streak_days for insert to authenticated
@@ -370,7 +396,7 @@ create policy "presence own" on presence for all to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations'] loop
+  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations','special_days'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

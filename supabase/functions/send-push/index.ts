@@ -102,6 +102,98 @@ function anniversary(createdAt, tz, today) {
   return null;
 }
 
+function ymd(str) {
+  const [y, m, d] = String(str || "").slice(0, 10).split("-").map(Number);
+  return y && m && d ? { y, m, d } : null;
+}
+
+function dayNum(p) {
+  return Math.round(Date.UTC(p.y, p.m - 1, p.d) / 86400000);
+}
+
+function clampDay(y, m, d) {
+  return Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate());
+}
+
+function nextOcc(dateStr, today) {
+  const o = ymd(dateStr);
+  if (!o) return null;
+  let y = today.y;
+  let occ = { y, m: o.m, d: clampDay(y, o.m, o.d) };
+  if (dayNum(occ) < dayNum(today)) {
+    y += 1;
+    occ = { y, m: o.m, d: clampDay(y, o.m, o.d) };
+  }
+  return { key: `${occ.y}-${String(occ.m).padStart(2, "0")}-${String(occ.d).padStart(2, "0")}`, until: dayNum(occ) - dayNum(today), years: occ.y - o.y, occ };
+}
+
+const MONTHS_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function specialMessages(row, n, names) {
+  const when = `el ${n.occ.d} de ${MONTHS_ES[n.occ.m - 1]}`;
+  const yrs = n.years;
+  if (row.kind === "together") {
+    if (yrs < 1) return null;
+    if (n.until === 7) return { all: ["Su aniversario es en una semana", `${when[0].toUpperCase() + when.slice(1)} cumplen ${plural(yrs, "año", "años")} juntos. Vayan planeando algo especial.`] };
+    if (n.until === 1) return { all: ["Mañana es su aniversario", `Mañana cumplen ${plural(yrs, "año", "años")} juntos.`] };
+    if (n.until === 0) return { all: ["¡Feliz aniversario!", `Hoy cumplen ${plural(yrs, "año", "años")} juntos.`] };
+    return null;
+  }
+  if (row.kind === "birthday") {
+    const owner = row.person && names.has(row.person) ? row.person : null;
+    const who = owner ? names.get(owner) || "tu pareja" : row.title || "alguien especial";
+    const age = yrs > 0 && yrs < 120 ? ` Cumple ${yrs}.` : "";
+    const others = {
+      7: [`Se acerca el cumpleaños de ${who}`, `Es ${when}. Todavía hay tiempo para preparar una sorpresa.`],
+      1: [`Mañana es el cumpleaños de ${who}`, `No se te olvide.${age}`],
+      0: [`Hoy es el cumpleaños de ${who}`, `Que se sienta especial hoy.${age}`]
+    }[n.until];
+    if (!others) return null;
+    const res = { others, owner };
+    if (owner && n.until === 0) res.self = ["¡Feliz cumpleaños!", "Que tengas un día precioso."];
+    return res;
+  }
+  const t = row.title || "Fecha especial";
+  const extra = yrs > 0 ? ` Se ${yrs === 1 ? "cumple" : "cumplen"} ${plural(yrs, "año", "años")}.` : "";
+  if (n.until === 7) return { all: [`${t} es en una semana`, `Es ${when}.${extra}`] };
+  if (n.until === 1) return { all: [`Mañana: ${t}`, `Ya casi.${extra}`] };
+  if (n.until === 0) return { all: [`Hoy: ${t}`, `Hoy es el día.${extra}`] };
+  return null;
+}
+
+async function specialDays(coupleId, list, today) {
+  const { data: rows, error } = await supabase.from("special_days").select("id, kind, title, person, day, last_notice").eq("couple_id", coupleId);
+  if (error || !rows || !rows.length) return;
+  const names = new Map(list.map((d) => [d.id, d.name || null]));
+  for (const row of rows) {
+    const n = nextOcc(row.day, today);
+    if (!n) continue;
+    let msg = null;
+    let key = `${n.key}:${n.until}`;
+    if ([0, 1, 7].includes(n.until)) msg = specialMessages(row, n, names);
+    if (!msg && row.kind === "together") {
+      const s = ymd(row.day);
+      const months = (today.y - s.y) * 12 + (today.m - s.m);
+      if (months > 0 && months % 12 !== 0 && today.d === clampDay(today.y, today.m, s.d)) {
+        key = `${today.day}:m`;
+        msg = { all: ["Feliz mesiversario", `Hoy cumplen ${plural(months, "mes", "meses")} juntos.`] };
+      }
+    }
+    if (!msg || row.last_notice === key) continue;
+    await supabase.from("special_days").update({ last_notice: key }).eq("id", row.id);
+    for (const d of list) {
+      let pair = msg.all;
+      if (!pair) pair = d.id === msg.owner ? msg.self : msg.others;
+      if (!pair) continue;
+      await sendSub(d.id, d.push_subscription, pair[0], pair[1], "./?days=1", `np-day-${row.id}`);
+    }
+  }
+}
+
 async function tick() {
   const { data: devices } = await supabase
     .from("devices")
@@ -149,6 +241,13 @@ async function tick() {
 
     const tz = (list.find((x) => x.tz) || {}).tz || DEFAULT_TZ;
     const today = localParts(tz);
+    if (today.minutes >= 9 * 60) {
+      try {
+        await specialDays(coupleId, list, today);
+      } catch (e) {
+        console.error("special days", coupleId, e);
+      }
+    }
     if (today.minutes < 10 * 60) continue;
     const { data: couple } = await supabase.from("couples").select("last_onthisday").eq("id", coupleId).maybeSingle();
     if (!couple || couple.last_onthisday === today.day) continue;

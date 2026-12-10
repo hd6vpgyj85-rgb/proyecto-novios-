@@ -229,7 +229,8 @@ const ICONS = {
   rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
   book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
   chevronLeft: '<path d="m15 18-6-6 6-6"/>',
-  chevronRight: '<path d="m9 18 6-6-6-6"/>'
+  chevronRight: '<path d="m9 18 6-6-6-6"/>',
+  cake: '<path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3"/><path d="M12 8v3"/><path d="M17 8v3"/><path d="M7 4h.01"/><path d="M12 4h.01"/><path d="M17 4h.01"/>'
 };
 
 function icon(name, fill = false) {
@@ -689,6 +690,7 @@ async function bootApp() {
   }
   loadPartner().then(syncTimezone);
   subscribeRealtime();
+  subscribeExtras();
   registerServiceWorker();
   startPresence();
   if (claim === "skip") checkStillLinked();
@@ -1335,6 +1337,7 @@ async function loadAll() {
   ]);
   state.couple = couple || null;
   applyExploreMode();
+  const extrasP = loadExtras();
   await loadStreak();
   (memories || []).forEach(addMemoryMarker);
   (missions || []).forEach((m) => addMissionMarker(m));
@@ -1352,8 +1355,11 @@ async function loadAll() {
   const deepMemory = params.get("memory");
   const deepGreet = params.get("greet");
   const deepOtd = params.get("otd");
-  const hadDeep = !!(deepMission || deepDate || deepStreak || deepMemory || deepGreet);
-  if (deepGreet === "morning" || deepGreet === "night") {
+  const deepDays = params.get("days");
+  const hadDeep = !!(deepMission || deepDate || deepStreak || deepMemory || deepGreet || deepDays);
+  if (deepDays) {
+    extrasP.then(() => openSpecialDays());
+  } else if (deepGreet === "morning" || deepGreet === "night") {
     openGreetSheet(deepGreet);
   } else if (deepMemory && state.memoriesById[deepMemory]) {
     const m = state.memoriesById[deepMemory];
@@ -2129,6 +2135,7 @@ function reconnectRealtime() {
     if (ch) supabase.removeChannel(ch);
   } catch (e) {}
   subscribeRealtime();
+  subscribeExtras();
 }
 
 async function resync() {
@@ -2171,6 +2178,7 @@ async function resync() {
     });
     loadPartner();
     loadLocations();
+    loadExtras().then(refreshDaysSheet);
     checkAchievements();
   } catch (e) {
   } finally {
@@ -6602,6 +6610,384 @@ function openRoulette() {
   spinBtn.addEventListener("click", spin);
 }
 
+const extras = { days: {}, missing: new Set(), channel: null };
+
+function myName() {
+  const n = (state.me && state.me.name) || localStorage.getItem(LS.name) || "";
+  return String(n).replace(/[<>&"'`]/g, "").trim().slice(0, 40);
+}
+
+function ymdParts(str) {
+  const [y, m, d] = String(str || "").slice(0, 10).split("-").map(Number);
+  return y && m && d ? { y, m, d } : null;
+}
+
+function todayYmd() {
+  const n = new Date();
+  return { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() };
+}
+
+function utcDays(p) {
+  return Math.round(Date.UTC(p.y, p.m - 1, p.d) / 86400000);
+}
+
+function clampDay(y, m, d) {
+  return Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate());
+}
+
+function nextOccurrence(dateStr, today = todayYmd()) {
+  const o = ymdParts(dateStr);
+  if (!o) return null;
+  let y = today.y;
+  let occ = { y, m: o.m, d: clampDay(y, o.m, o.d) };
+  if (utcDays(occ) < utcDays(today)) {
+    y += 1;
+    occ = { y, m: o.m, d: clampDay(y, o.m, o.d) };
+  }
+  return { date: occ, until: utcDays(occ) - utcDays(today), years: occ.y - o.y };
+}
+
+function togetherSpan(dateStr, today = todayYmd()) {
+  const s = ymdParts(dateStr);
+  if (!s) return null;
+  const days = utcDays(today) - utcDays(s);
+  let months = (today.y - s.y) * 12 + (today.m - s.m);
+  if (today.d < s.d && today.d !== new Date(Date.UTC(today.y, today.m, 0)).getUTCDate()) months -= 1;
+  months = Math.max(0, months);
+  const anchorY = s.y + Math.floor((s.m - 1 + months) / 12);
+  const anchorM = ((s.m - 1 + months) % 12) + 1;
+  const anchor = { y: anchorY, m: anchorM, d: clampDay(anchorY, anchorM, s.d) };
+  return { days, years: Math.floor(months / 12), months: months % 12, rest: Math.max(0, utcDays(today) - utcDays(anchor)), totalMonths: months };
+}
+
+function spanText(sp) {
+  const parts = [];
+  if (sp.years) parts.push(`${sp.years} ${sp.years === 1 ? "año" : "años"}`);
+  if (sp.months) parts.push(`${sp.months} ${sp.months === 1 ? "mes" : "meses"}`);
+  if (sp.rest || !parts.length) parts.push(`${sp.rest} ${sp.rest === 1 ? "día" : "días"}`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} y ${parts[parts.length - 1]}` : parts[0];
+}
+
+function longDate(p, withYear = true) {
+  return new Date(p.y, p.m - 1, p.d).toLocaleDateString("es-MX", withYear ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "long" });
+}
+
+function untilText(n) {
+  if (n === 0) return "Hoy";
+  if (n === 1) return "Mañana";
+  if (n < 7) return `En ${n} días`;
+  if (n < 14) return "En 1 semana";
+  if (n < 60) return `En ${Math.round(n / 7)} semanas`;
+  return `En ${Math.round(n / 30)} meses`;
+}
+
+function togetherDay() {
+  return Object.values(extras.days).find((d) => d.kind === "together") || null;
+}
+
+function dayTitle(d) {
+  if (d.kind === "together") return "Su aniversario";
+  if (d.kind === "birthday") {
+    if (d.person && d.person === state.deviceId) return "Tu cumpleaños";
+    if (d.person && d.person === state.partnerId) return `Cumpleaños de ${partnerLabel()}`;
+    return `Cumpleaños de ${d.title || "alguien especial"}`;
+  }
+  return d.title || "Fecha especial";
+}
+
+function dayIcon(d) {
+  return d.kind === "together" ? "heart" : d.kind === "birthday" ? "cake" : "calendarHeart";
+}
+
+function upcomingDays() {
+  return Object.values(extras.days)
+    .map((d) => ({ d, n: nextOccurrence(d.day) }))
+    .filter((x) => x.n)
+    .sort((a, b) => a.n.until - b.n.until || dayTitle(a.d).localeCompare(dayTitle(b.d)));
+}
+
+function daySubtitle(x) {
+  const { d, n } = x;
+  const when = longDate(n.date, false);
+  if (d.kind === "together") return n.years > 0 ? `${when} · cumplen ${n.years} ${n.years === 1 ? "año" : "años"}` : when;
+  if (d.kind === "birthday") return n.years > 0 && n.years < 120 ? `${when} · cumple ${n.years}` : when;
+  return n.years > 0 ? `${when} · ${n.years} ${n.years === 1 ? "año" : "años"}` : when;
+}
+
+function daysToday() {
+  return upcomingDays().filter((x) => x.n.until === 0);
+}
+
+function hubDaysMeta() {
+  const t = togetherDay();
+  const sp = t && togetherSpan(t.day);
+  const today = daysToday();
+  if (today.length) return { meta: `Hoy: ${dayTitle(today[0].d)}`, dot: today.length };
+  if (sp && sp.days >= 0) return { meta: `${sp.days.toLocaleString("es-MX")} ${sp.days === 1 ? "día" : "días"} juntos`, dot: 0 };
+  return { meta: "Aniversario y cumpleaños", dot: 0 };
+}
+
+async function loadExtras() {
+  if (!state.coupleId) return;
+  const { data, error } = await supabase.from("special_days").select("*").eq("couple_id", state.coupleId);
+  if (error) {
+    extras.missing.add("special_days");
+    return;
+  }
+  extras.missing.delete("special_days");
+  extras.days = {};
+  (data || []).forEach((r) => { extras.days[r.id] = r; });
+  greetSpecialDay();
+}
+
+function subscribeExtras() {
+  if (extras.channel) {
+    try { supabase.removeChannel(extras.channel); } catch (e) {}
+  }
+  const ch = supabase.channel(`extras-${state.coupleId}`);
+  extras.channel = ch;
+  ch
+    .on("postgres_changes", { event: "*", schema: "public", table: "special_days", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      const row = payload.new && payload.new.id ? payload.new : null;
+      if (payload.eventType === "DELETE") return;
+      if (row) {
+        const isNew = !extras.days[row.id];
+        extras.days[row.id] = row;
+        if (isNew && row.created_by !== state.deviceId) toast(`${partnerLabel(true)} agregó una fecha: ${dayTitle(row)}`, "calendarHeart", 3400);
+      }
+      refreshDaysSheet();
+    })
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "special_days" }, (payload) => {
+      const id = payload.old && payload.old.id;
+      if (id && extras.days[id]) {
+        delete extras.days[id];
+        refreshDaysSheet();
+      }
+    })
+    .subscribe();
+}
+
+function refreshDaysSheet() {
+  const open = document.querySelector("#active-sheet .days-sheet");
+  if (open && !document.querySelector("#active-sheet .days-form")) openSpecialDays(true);
+}
+
+function greetSpecialDay() {
+  const today = daysToday();
+  if (!today.length) return;
+  const key = `np_days_greet_${localDateValue(new Date())}`;
+  if (localStorage.getItem(key)) return;
+  localStorage.setItem(key, "1");
+  const x = today[0];
+  const msg = x.d.kind === "together"
+    ? `¡Feliz aniversario! Hoy cumplen ${x.n.years} ${x.n.years === 1 ? "año" : "años"} juntos`
+    : x.d.kind === "birthday" && x.d.person === state.deviceId
+      ? "¡Feliz cumpleaños! Que tengas un día precioso"
+      : `Hoy: ${dayTitle(x.d)}`;
+  setTimeout(() => {
+    toast(msg, x.d.kind === "birthday" ? "cake" : "heart", 5000);
+    confetti(70);
+  }, 1800);
+}
+
+function openSpecialDays(quiet = false) {
+  if (extras.missing.has("special_days")) {
+    openSheet(`
+      <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+      <h2>${icon("calendarHeart")} Fechas importantes</h2>
+      <div class="sub">Esta función necesita una actualización de la base de datos. Pídele a quien administra la app que vuelva a correr schema.sql en Supabase.</div>
+    `).querySelector("#close-detail").addEventListener("click", closeSheet);
+    return;
+  }
+  const t = togetherDay();
+  const sp = t && togetherSpan(t.day);
+  const list = upcomingDays();
+  const nextAnniv = t ? nextOccurrence(t.day) : null;
+  const hero = t && sp && sp.days >= 0
+    ? `<div class="days-hero">
+        <div class="dh-k">Llevan juntos</div>
+        <div class="dh-n" data-count="${sp.days}">${quiet ? sp.days.toLocaleString("es-MX") : "0"}</div>
+        <div class="dh-u">${sp.days === 1 ? "día" : "días"}</div>
+        <div class="dh-s">${escapeHtml(spanText(sp))}</div>
+        <div class="dh-f">Desde el ${escapeHtml(longDate(ymdParts(t.day)))}</div>
+        ${nextAnniv && nextAnniv.years > 0 ? `<div class="dh-next">${icon("heart", true)}${nextAnniv.until === 0 ? `Hoy cumplen ${nextAnniv.years} ${nextAnniv.years === 1 ? "año" : "años"}` : `${nextAnniv.years}° aniversario ${untilText(nextAnniv.until).toLowerCase()}`}</div>` : ""}
+        <button type="button" class="dh-edit" id="days-edit-together" aria-label="Cambiar fecha">${icon("sliders")}</button>
+      </div>`
+    : `<div class="days-hero empty">
+        <div class="dh-k">¿Desde cuándo están juntos?</div>
+        <div class="dh-s">Pongan la fecha en que empezaron y verán cuántos días llevan, con aviso antes de cada aniversario.</div>
+        <button type="button" class="big-btn btn-primary" id="days-set-together">${icon("heart")}<span>Poner nuestra fecha</span></button>
+      </div>`;
+  const rows = list.filter((x) => x.d.kind !== "together" || (x.n.years > 0)).map((x, i) => `
+    <button type="button" class="day-row${x.n.until === 0 ? " today" : ""}" data-day="${x.d.id}" style="animation-delay:${0.06 + Math.min(i, 10) * 0.04}s">
+      <div class="ico-box ${x.d.kind === "birthday" ? "instant" : x.d.kind === "together" ? "" : "date"}">${icon(dayIcon(x.d), x.d.kind === "together")}</div>
+      <div class="dr-main">
+        <div class="label">${escapeHtml(dayTitle(x.d))}</div>
+        <div class="desc">${escapeHtml(daySubtitle(x))}</div>
+      </div>
+      <span class="dr-pill${x.n.until <= 7 ? " soon" : ""}">${escapeHtml(untilText(x.n.until))}</span>
+    </button>`).join("");
+  const backdrop = openSheet(`
+    <div class="days-sheet">
+      <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+      <h2>${icon("calendarHeart")} Fechas importantes</h2>
+      <div class="sub">Les avisamos una semana antes, un día antes y el mismo día</div>
+      ${hero}
+      ${rows ? `<div class="list-title">Próximas fechas</div><div class="day-list">${rows}</div>` : ""}
+      <button type="button" class="big-btn btn-ghost" id="days-add">${icon("plus")}<span>Agregar cumpleaños o fecha</span></button>
+    </div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  const setT = backdrop.querySelector("#days-set-together") || backdrop.querySelector("#days-edit-together");
+  if (setT) setT.addEventListener("click", () => openDayForm(t || { kind: "together" }));
+  backdrop.querySelector("#days-add").addEventListener("click", () => openDayForm({ kind: "birthday" }));
+  backdrop.querySelectorAll("[data-day]").forEach((el) => el.addEventListener("click", () => openDayForm(extras.days[el.dataset.day])));
+  const num = backdrop.querySelector(".dh-n");
+  if (num && !quiet) {
+    const target = Number(num.dataset.count) || 0;
+    const t0 = performance.now();
+    const dur = Math.min(1600, 500 + target / 4);
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      num.textContent = Math.round(target * e).toLocaleString("es-MX");
+      if (k < 1 && num.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+}
+
+function openDayForm(row) {
+  const editing = !!row.id;
+  let kind = row.kind || "birthday";
+  let person = row.person === state.deviceId ? "me" : row.person && row.person === state.partnerId ? "partner" : row.kind === "birthday" && editing ? "other" : "me";
+  const partner = partnerLabel();
+  const todayStr = localDateValue(new Date());
+  const backdrop = openSheet(`
+    <div class="days-form">
+      <h2>${icon(kind === "together" ? "heart" : "calendarHeart", kind === "together")} ${kind === "together" ? "Nuestra fecha" : editing ? "Editar fecha" : "Nueva fecha"}</h2>
+      <div class="sub">${kind === "together" ? "El día en que empezó su historia" : "Les avisaremos a los dos antes de que llegue"}</div>
+      ${kind === "together" ? "" : `
+      <div class="chip-row" id="day-kind">
+        <button type="button" class="chip" data-kind="birthday">${icon("cake")}Cumpleaños</button>
+        <button type="button" class="chip" data-kind="custom">${icon("calendarHeart")}Otra fecha</button>
+      </div>
+      <div id="day-person-box">
+        <div class="field"><label>¿De quién?</label>
+          <div class="chip-row" id="day-person">
+            <button type="button" class="chip" data-person="me">Mío</button>
+            <button type="button" class="chip" data-person="partner">De ${escapeHtml(partner)}</button>
+            <button type="button" class="chip" data-person="other">Otra persona</button>
+          </div>
+        </div>
+      </div>
+      <div class="field" id="day-title-box">
+        <label id="day-title-label">Nombre</label>
+        <input type="text" id="day-title" maxlength="50" value="${escapeHtml(row.kind !== "together" && !(row.person) ? row.title || "" : "")}" autocomplete="off">
+      </div>`}
+      <div class="field">
+        <label>${kind === "together" ? "¿Desde cuándo están juntos?" : "Fecha"}</label>
+        <input type="date" id="day-date" value="${escapeHtml(String(row.day || "").slice(0, 10))}" max="${kind === "together" ? todayStr : ""}">
+      </div>
+      <div class="form-err" id="day-err"></div>
+      <button type="button" class="big-btn btn-primary" id="day-save">${icon("check")}<span>Guardar</span></button>
+      ${editing ? `<button type="button" class="big-btn btn-ghost btn-danger" id="day-del">${icon("trash")}<span>Quitar fecha</span></button>` : ""}
+      <button type="button" class="big-btn btn-ghost" id="day-back">Volver</button>
+    </div>
+  `);
+  const $b = (sel) => backdrop.querySelector(sel);
+  const paint = () => {
+    if (kind === "together") return;
+    backdrop.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("active", b.dataset.kind === kind));
+    backdrop.querySelectorAll("[data-person]").forEach((b) => b.classList.toggle("active", b.dataset.person === person));
+    $b("#day-person-box").style.display = kind === "birthday" ? "" : "none";
+    const showTitle = kind === "custom" || person === "other";
+    $b("#day-title-box").style.display = showTitle ? "" : "none";
+    $b("#day-title-label").textContent = kind === "custom" ? "¿Qué celebran?" : "Nombre";
+    $b("#day-title").placeholder = kind === "custom" ? "Ej. Nuestra primera cita, el día que nos mudamos" : "Ej. Mamá, Sofi";
+  };
+  backdrop.querySelectorAll("input").forEach((el) => el.addEventListener("input", () => { $b("#day-err").textContent = ""; }));
+  backdrop.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => { kind = b.dataset.kind; paint(); }));
+  backdrop.querySelectorAll("[data-person]").forEach((b) => b.addEventListener("click", () => { person = b.dataset.person; paint(); }));
+  paint();
+  $b("#day-back").addEventListener("click", () => openSpecialDays(true));
+  $b("#day-save").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const err = $b("#day-err");
+    err.textContent = "";
+    const day = $b("#day-date").value;
+    if (!ymdParts(day)) {
+      err.textContent = "Elige la fecha";
+      return;
+    }
+    if (kind === "together" && day > todayStr) {
+      err.textContent = "La fecha no puede ser en el futuro";
+      return;
+    }
+    const titleEl = $b("#day-title");
+    const title = titleEl ? titleEl.value.replace(/[<>]/g, "").trim().slice(0, 50) : "";
+    const payload = { kind, day, title: null, person: null };
+    if (kind === "birthday") {
+      if (person === "me") payload.person = state.deviceId;
+      else if (person === "partner") {
+        if (!state.partnerId) {
+          err.textContent = "Tu pareja todavía no se une al mapa";
+          return;
+        }
+        payload.person = state.partnerId;
+      } else {
+        if (!title) {
+          err.textContent = "Escribe de quién es el cumpleaños";
+          return;
+        }
+        payload.title = title;
+      }
+    } else if (kind === "custom") {
+      if (!title) {
+        err.textContent = "Escribe qué celebran";
+        return;
+      }
+      payload.title = title;
+    }
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    const q = editing
+      ? supabase.from("special_days").update(payload).eq("id", row.id).select().single()
+      : supabase.from("special_days").insert({ ...payload, couple_id: state.coupleId, created_by: state.deviceId }).select().single();
+    const { data, error } = await q;
+    if (error || !data) {
+      btn.disabled = false;
+      btn.innerHTML = `${icon("check")}<span>Guardar</span>`;
+      err.textContent = error && String(error.code) === "23505" ? "Ya tienen su fecha de inicio, edítala desde arriba" : saveErrorText(error, "No se pudo guardar. Intenta de nuevo");
+      return;
+    }
+    extras.days[data.id] = data;
+    vibrate(30);
+    if (kind === "together" && !editing) {
+      confetti(80);
+      toast("¡Listo! Ahora cuentan sus días juntos", "heart", 3200);
+    } else {
+      toast("Fecha guardada", "calendarHeart");
+    }
+    openSpecialDays(kind !== "together");
+  });
+  const del = $b("#day-del");
+  if (del) del.addEventListener("click", async () => {
+    del.disabled = true;
+    del.innerHTML = spinner();
+    const { error } = await supabase.from("special_days").delete().eq("id", row.id);
+    if (error) {
+      del.disabled = false;
+      del.innerHTML = `${icon("trash")}<span>Quitar fecha</span>`;
+      toast("No se pudo quitar", "alert");
+      return;
+    }
+    delete extras.days[row.id];
+    toast("Fecha quitada", "trash");
+    openSpecialDays(true);
+  });
+}
+
 function openHub() {
   const photos = memoriesWithPhotos().length;
   const unlocked = unlockedIds();
@@ -6609,6 +6995,7 @@ function openHub() {
   const newAch = unlocked.filter((id) => !viewed.has(id)).length;
   const pendingWishes = Object.values(state.wishesById).filter((w) => !w.done_at).length;
   const otd = todaysMemories();
+  const daysMeta = hubDaysMeta();
   const ex = state.explore || { pct: 0, cells: 0, km2: 0 };
   const exploreHtml = fog.on ? `
     <button class="explore-card" id="hub-explore" style="width:100%; text-align:left; color:var(--text);">
@@ -6638,6 +7025,7 @@ function openHub() {
       ${tile("hub-instants", "camera", "instant", "Instantáneas", "Tu archivo y recap", unseenInstants().length)}
       ${tile("hub-ach", "award", "alt", "Logros", `${unlocked.length} de ${visibleAchievements().length}`, newAch)}
       ${tile("hub-wish", "star", "wish", "Wishlist", pendingWishes ? `${pendingWishes} por visitar` : "Lugares soñados")}
+      ${tile("hub-days", "calendarHeart", "date", "Fechas importantes", escapeHtml(daysMeta.meta), daysMeta.dot)}
       ${tile("hub-roulette", "dice", "date", "Ruleta de cita", "Que decida la suerte", 0, true)}
       ${otd.length ? tile("hub-otd", "history", "done", "Un día como hoy", otd[0].a.label, 0, true) : ""}
       ${tile("hub-settings", "sliders", "dim", "Ajustes", "Mapa, recordatorios y más", 0, true)}
@@ -6657,6 +7045,7 @@ function openHub() {
   });
   backdrop.querySelector("#hub-ach").addEventListener("click", openAchievements);
   backdrop.querySelector("#hub-wish").addEventListener("click", openWishList);
+  backdrop.querySelector("#hub-days").addEventListener("click", () => openSpecialDays());
   backdrop.querySelector("#hub-roulette").addEventListener("click", openRoulette);
   backdrop.querySelector("#hub-settings").addEventListener("click", openSettings);
   const otdBtn = backdrop.querySelector("#hub-otd");

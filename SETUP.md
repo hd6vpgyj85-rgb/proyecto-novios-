@@ -166,6 +166,12 @@ Sin el token la página solo muestra "404". El token va después de `#`, así qu
 
 En el panel ves por pareja: nombres, código, fecha de creación, última actividad, notificaciones, recordatorios, si comparten ubicación, cuántos recuerdos, instantáneas, misiones, citas y wishlist, y el almacenamiento por tipo (fotos de recuerdos, instantáneas y chat, notas de voz y archivos sin usar). Toca una pareja para ver todos sus archivos ordenados por peso o por fecha; al abrir uno ves su peso, formato, dimensiones, fecha y a qué recuerdo o mensaje pertenece. Los textos del chat no se muestran.
 
+**Eliminar una pareja:** entra a la pareja y hasta abajo toca **Eliminar pareja**. Para confirmar escribe su código. Se borran sus fotos y audios del bucket, todos sus datos (recuerdos, chat, misiones, citas, wishlist, ubicaciones y dispositivos) y sus usuarios anónimos de Authentication. En sus teléfonos el mapa se cierra y vuelven a la pantalla para vincularse.
+
+**Liberar espacio:** si hay archivos sin usar, en la tarjeta de almacenamiento aparece **Liberar espacio**. Borra los archivos que ya no usa ningún recuerdo ni mensaje y las carpetas de parejas que ya no existen. Lo subido en la última hora se conserva.
+
+Si ya tenías la función `admin` desplegada, vuelve a pegar `supabase/functions/admin/index.ts` y dale **Deploy** para que funcionen estos dos botones.
+
 ## Servicios externos (todos gratis y sin llave)
 
 - **Mapa:** MapLibre GL con mapa vectorial de OpenFreeMap (datos de OpenStreetMap) y estilo oscuro propio: vegetación, zonas urbanas, edificios en 3D y relieve.

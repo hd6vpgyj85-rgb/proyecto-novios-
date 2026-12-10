@@ -740,6 +740,8 @@
   function errorText(e) {
     if (!e || e.code === 0) return "No hubo respuesta de la función admin. Revisa en Supabase que exista una función llamada exactamente admin y que tenga Verify JWT apagado.";
     if (e.code === 404) return "La función admin no existe en Supabase (o tiene otro nombre).";
+    if (e.code === 500 && e.detail === "missing_admin_secrets") return "Faltan los secretos ADMIN_TOKEN y ADMIN_NAME en Edge Functions → Secrets.";
+    if (e.code === 500 && e.detail === "missing_service_key") return "La función no encuentra la service role key de Supabase. Revisa sus Logs.";
     if (e.code === 500) return "La función admin falló al leer los datos. Revisa sus Logs en Supabase.";
     if (e.code === 503 || e.code === 502 || e.code === 504) return "La función admin no arrancó. Vuelve a desplegarla en Supabase.";
     return `La función admin respondió con error ${e.code}${e.detail ? ` (${e.detail})` : ""}.`;

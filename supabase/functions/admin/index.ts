@@ -1,12 +1,20 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_ROLE_KEY = Deno.env.get("SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
+const SERVICE_ROLE_KEY = Deno.env.get("SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY") || "";
 const ADMIN_TOKEN = Deno.env.get("ADMIN_TOKEN") || "";
 const ADMIN_NAME = Deno.env.get("ADMIN_NAME") || "";
 const BUCKET = "memories";
 
-const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+let client: ReturnType<typeof createClient> | null = null;
+
+function db() {
+  if (!client) {
+    if (!SUPABASE_URL || !SERVICE_ROLE_KEY) throw new Error("missing_service_key");
+    client = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  }
+  return client;
+}
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -42,7 +50,7 @@ type FileRow = { name: string; path: string; size: number; mimetype: string; cre
 async function listFolder(prefix: string) {
   const out: any[] = [];
   for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await supabase.storage.from(BUCKET).list(prefix, { limit: 1000, offset, sortBy: { column: "name", order: "asc" } });
+    const { data, error } = await db().storage.from(BUCKET).list(prefix, { limit: 1000, offset, sortBy: { column: "name", order: "asc" } });
     if (error) throw error;
     out.push(...(data || []));
     if (!data || data.length < 1000) break;
@@ -72,7 +80,7 @@ function kindOf(name: string) {
 async function selectAll(table: string, columns: string, coupleId?: string) {
   const rows: any[] = [];
   for (let from = 0; ; from += 1000) {
-    let q = supabase.from(table).select(columns).range(from, from + 999);
+    let q = db().from(table).select(columns).range(from, from + 999);
     if (coupleId) q = q.eq("couple_id", coupleId);
     const { data, error } = await q;
     if (error) {
@@ -210,7 +218,7 @@ async function summary() {
 }
 
 async function coupleDetail(id: string) {
-  const { data: couple } = await supabase.from("couples").select("*").eq("id", id).maybeSingle();
+  const { data: couple } = await db().from("couples").select("*").eq("id", id).maybeSingle();
   if (!couple) return null;
   const [devices, memories, snaps, missions, dates, wishes, locations, files] = await Promise.all([
     selectAll("devices", "id, couple_id, role, name, created_at, tz, push_subscription, morning_at, night_at", id),
@@ -243,7 +251,7 @@ async function coupleDetail(id: string) {
   const signed = new Map<string, string>();
   for (let i = 0; i < files.length; i += 100) {
     const chunk = files.slice(i, i + 100).map((f) => f.path);
-    const { data } = await supabase.storage.from(BUCKET).createSignedUrls(chunk, 3600);
+    const { data } = await db().storage.from(BUCKET).createSignedUrls(chunk, 3600);
     (data || []).forEach((d: any) => { if (d.path && d.signedUrl) signed.set(d.path, d.signedUrl); });
   }
   const refs = new Set(owners.keys());
@@ -274,7 +282,7 @@ async function coupleDetail(id: string) {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method === "OPTIONS") return new Response("ok", { status: 200, headers: CORS });
   if (req.method !== "POST") return json({ error: "not_found" }, 404);
   let body: any = {};
   try {
@@ -282,6 +290,7 @@ Deno.serve(async (req) => {
   } catch (_) {
     return json({ error: "bad_request" }, 400);
   }
+  if (!ADMIN_TOKEN || !ADMIN_NAME) return json({ error: "missing_admin_secrets" }, 500);
   if (!authorized(body.token, body.name)) {
     await new Promise((r) => setTimeout(r, 700));
     return json({ error: "unauthorized" }, 401);
@@ -296,6 +305,7 @@ Deno.serve(async (req) => {
     return json({ error: "bad_request" }, 400);
   } catch (e) {
     console.error("admin error", e);
-    return json({ error: "server_error" }, 500);
+    const msg = e instanceof Error && e.message === "missing_service_key" ? "missing_service_key" : "server_error";
+    return json({ error: msg }, 500);
   }
 });

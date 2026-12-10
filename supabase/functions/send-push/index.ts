@@ -7,13 +7,25 @@ const VAPID_PUBLIC_KEY = Deno.env.get("VAPID_PUBLIC_KEY")!;
 const VAPID_PRIVATE_KEY = Deno.env.get("VAPID_PRIVATE_KEY")!;
 const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") || "mailto:hola@example.com";
 const DEFAULT_TZ = "America/Ciudad_Juarez";
+const ACTIVE_MS = 40 * 1000;
 
 webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
+async function appOpen(deviceId) {
+  try {
+    const { data, error } = await supabase.from("presence").select("active_at").eq("device_id", deviceId).maybeSingle();
+    if (error || !data || !data.active_at) return false;
+    return Date.now() - new Date(data.active_at).getTime() < ACTIVE_MS;
+  } catch (e) {
+    return false;
+  }
+}
+
 async function sendSub(deviceId, subscription, title, body, url = "./", tag = "np-notify") {
   if (!subscription) return;
+  if (await appOpen(deviceId)) return;
   try {
     await webpush.sendNotification(subscription, JSON.stringify({ title, body, url, tag }));
   } catch (err) {

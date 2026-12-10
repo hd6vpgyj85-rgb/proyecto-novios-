@@ -756,73 +756,168 @@
   @keyframes riskPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
   @keyframes streakPop { 0% { transform: scale(1); } 35% { transform: scale(1.35) rotate(-6deg); } 100% { transform: scale(1); } }
 
-  .streak-hero { text-align: center; padding: 4px 0 6px; }
-  .streak-flame {
+  .sheet.chat {
+    height: min(calc(100% - max(44px, env(safe-area-inset-top) + 20px)), 900px);
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+    padding: 12px 0 0;
+    overflow: hidden;
+  }
+  .sheet.chat .sheet-handle { margin-bottom: 10px; flex-shrink: 0; }
+  .sheet.chat .sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .sheet.chat.kb { height: 100%; border-radius: 0; }
+  .sheet.chat.kb .sheet-handle, .sheet.chat.kb .chat-week { display: none; }
+  .sheet.chat.kb { padding-top: max(10px, env(safe-area-inset-top)); }
+
+  .chat-top { position: relative; flex-shrink: 0; padding: 0 16px 12px; border-bottom: 1px solid var(--line); }
+  .chat-top .close-x { top: 4px; right: 16px; }
+  .ch-row { display: flex; align-items: center; gap: 12px; padding-right: 48px; min-height: 52px; }
+  .ch-flame {
     position: relative;
-    width: 124px; height: 124px;
-    margin: 0 auto;
+    width: 50px; height: 50px;
+    flex-shrink: 0;
     display: grid;
     place-items: center;
-    font-size: 124px;
-    color: rgba(255, 255, 255, 0.1);
+    font-size: 50px;
+    color: rgba(255, 255, 255, 0.12);
     transform-origin: 50% 90%;
   }
-  .streak-flame .i { width: 1em; height: 1em; }
-  .streak-flame.lit { color: var(--orange); filter: drop-shadow(0 0 24px rgba(255, 155, 85, 0.75)); animation: flicker 1.8s ease-in-out infinite; }
-  .streak-flame.risk { color: rgba(255, 155, 85, 0.5); animation: riskPulse 1.6s ease-in-out infinite; }
-  .streak-flame .num {
+  .ch-flame .i { width: 1em; height: 1em; }
+  .ch-flame.lit { color: var(--orange); filter: drop-shadow(0 0 12px rgba(255, 155, 85, 0.7)); animation: flicker 1.8s ease-in-out infinite; }
+  .ch-flame.risk { color: rgba(255, 155, 85, 0.5); animation: riskPulse 1.6s ease-in-out infinite; }
+  .ch-flame b {
     position: absolute;
     left: 0; right: 0;
-    top: 56px;
+    top: 21px;
+    text-align: center;
     font-family: 'Bebas Neue', sans-serif;
-    font-size: 48px;
+    font-weight: 400;
+    font-size: 23px;
     line-height: 1;
     color: #fff;
-    text-shadow: 0 2px 12px rgba(59, 20, 107, 0.7);
+    text-shadow: 0 1px 6px rgba(59, 20, 107, 0.8);
   }
-  .streak-label { font-family: 'Bebas Neue', sans-serif; font-size: 24px; letter-spacing: 0.08em; color: var(--text); margin-top: 2px; }
-  .streak-status { font-size: 14px; color: var(--muted); margin-top: 6px; line-height: 1.45; padding: 0 10px; }
+  .ch-info { flex: 1; min-width: 0; }
+  .ch-title { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 0.06em; color: var(--text); line-height: 1.05; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .ch-title small { font-family: 'Outfit', sans-serif; font-size: 12px; letter-spacing: 0; color: var(--yellow); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+  .ch-status { font-size: 13px; color: var(--muted); line-height: 1.35; margin-top: 3px; }
 
-  .today-row { display: flex; gap: 10px; justify-content: center; margin: 14px 0 16px; flex-wrap: wrap; }
-  .today-chip {
+  .chat-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 10px; }
+  .wd {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    height: 30px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid transparent;
+    text-transform: uppercase;
+  }
+  .wd .f { font-size: 14px; color: rgba(255, 255, 255, 0.14); display: flex; }
+  .wd.lit .f { color: var(--orange); filter: drop-shadow(0 0 5px rgba(255, 155, 85, 0.6)); }
+  .wd.today { border-color: rgba(255, 180, 88, 0.5); color: var(--yellow); }
+
+  .chat-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .chat-feed {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px 14px 14px;
+  }
+  .chat-feed > :first-child { margin-top: auto; }
+  .chat-day {
+    align-self: center;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.06);
+    padding: 5px 12px;
+    border-radius: 100px;
+    margin: 12px 0 8px;
+  }
+  .chat-empty { margin: auto; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; padding: 20px 24px; max-width: 300px; }
+  .chat-empty .i { display: block; margin: 0 auto 12px; font-size: 42px; color: var(--coral-pink); filter: drop-shadow(0 0 14px rgba(243, 106, 120, 0.5)); }
+  .chat-empty strong { display: block; color: var(--text); font-size: 16px; margin-bottom: 4px; }
+  .chat-jump {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
     display: inline-flex;
     align-items: center;
     gap: 6px;
     padding: 8px 14px;
     border-radius: 100px;
-    border: 1px solid var(--line);
+    background: linear-gradient(135deg, var(--orange), var(--yellow));
+    color: #3a1500;
     font-size: 13px;
-    color: var(--muted);
-    background: rgba(255, 255, 255, 0.04);
+    font-weight: 700;
+    box-shadow: 0 8px 20px rgba(26, 8, 51, 0.5);
+    animation: bubbleIn .35s var(--spring) both;
   }
-  .today-chip.done { background: rgba(255, 155, 85, 0.14); border-color: rgba(255, 155, 85, 0.5); color: var(--yellow); }
 
-  .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 10px; }
-  .wd {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    font-size: 11px;
-    color: var(--muted);
-    padding: 8px 0 6px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid transparent;
-    text-transform: uppercase;
-    animation: popIn .5s var(--spring) both;
-    animation-delay: calc(var(--i) * 60ms + 150ms);
+  .chat-compose {
+    flex-shrink: 0;
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: rgba(18, 5, 36, 0.55);
   }
-  .wd .f { font-size: 20px; color: rgba(255, 255, 255, 0.14); display: flex; }
-  .wd.lit .f { color: var(--orange); filter: drop-shadow(0 0 6px rgba(255, 155, 85, 0.6)); }
-  .wd.today { border-color: rgba(255, 180, 88, 0.5); color: var(--yellow); }
-  .streak-best { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 4px; display: flex; align-items: center; justify-content: center; gap: 6px; }
-  .streak-best .i { color: var(--yellow); }
+  .sheet.chat.kb .chat-compose { padding-bottom: 8px; }
+  .chat-compose .quick-row { margin: 0 0 8px; padding: 0; }
+  .chat-compose .quick-row .chip { padding: 7px 12px; font-size: 13px; }
+  .chat-compose.recording .quick-row { display: none; }
+  .composer { display: flex; align-items: flex-end; gap: 8px; }
+  .cmp-btn {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    font-size: 20px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    transition: transform .25s var(--spring), opacity .2s;
+  }
+  .cmp-btn:active { transform: scale(0.88); }
+  .cmp-btn:disabled { opacity: 0.5; }
+  .cmp-btn.primary { background: linear-gradient(135deg, var(--magenta), var(--coral-pink)); color: #fff; box-shadow: 0 6px 16px rgba(201, 52, 155, 0.45); }
+  .cmp-btn.swap .i { animation: cmpSwap .3s var(--spring) both; }
+  @keyframes cmpSwap { from { transform: scale(0.4) rotate(-30deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  .cmp-field { flex: 1; min-width: 0; }
+  .cmp-field textarea {
+    display: block;
+    min-height: 44px;
+    max-height: 132px;
+    padding: 11px 16px;
+    border-radius: 22px;
+    line-height: 1.35;
+    overflow-y: auto;
+  }
+  .cmp-field textarea:focus { box-shadow: 0 0 0 3px rgba(243, 106, 120, 0.16); }
+  .composer .rec-box { flex: 1; min-width: 0; min-height: 44px; padding: 4px 14px 4px 4px; border-radius: 22px; gap: 10px; }
+  .composer .rec-btn { width: 36px; height: 36px; font-size: 16px; box-shadow: none; }
+  .composer .rec-wave { height: 24px; }
+  .composer .rec-time { font-size: 18px; min-width: 36px; }
+  .composer .rec-info { font-size: 13px; }
+  .composer .rec-info br { display: none; }
+  .composer .rec-del { display: none; }
+  .composer .vplayer .vp-btn { width: 36px; height: 36px; font-size: 15px; }
+  .composer .vplayer .vp-track { height: 22px; }
 
-  .snap-feed { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; padding: 4px 2px 2px; }
-  .snap-empty { font-size: 13px; color: var(--muted); text-align: center; padding: 10px 0; }
   .bubble {
-    max-width: 80%;
+    max-width: min(80%, 440px);
     padding: 10px 14px;
     border-radius: 18px;
     font-size: 15px;
@@ -834,7 +929,15 @@
   }
   .bubble.mine { align-self: flex-end; background: linear-gradient(135deg, var(--magenta), var(--coral-pink)); color: #fff; border-bottom-right-radius: 6px; }
   .bubble.theirs { align-self: flex-start; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
-  .bubble .t { display: block; font-size: 11px; opacity: 0.72; margin-top: 4px; font-weight: 500; }
+  .bubble .t { display: block; font-size: 11px; opacity: 0.72; margin-top: 3px; font-weight: 500; }
+  .chat-feed .bubble { animation: none; }
+  .chat-feed .bubble.fresh { animation: bubbleIn .4s var(--spring) both; }
+  .chat-feed .bubble.gap { margin-top: 7px; }
+  .chat-feed .bubble.mine .t { text-align: right; }
+  .chat-feed .bubble.mine + .bubble.mine:not(.gap) { border-top-right-radius: 8px; }
+  .chat-feed .bubble.theirs + .bubble.theirs:not(.gap) { border-top-left-radius: 8px; }
+  .bubble.pending { opacity: 0.6; }
+  .bubble.pending .t { display: inline-flex; align-items: center; gap: 5px; }
   .bubble.snap { display: flex; align-items: center; gap: 9px; font-weight: 600; }
   .bubble.snap .i { font-size: 18px; flex-shrink: 0; }
   .bubble.snap.viewed { opacity: 0.6; }
@@ -987,6 +1090,17 @@
 
   @keyframes fadeOut { to { opacity: 0; } }
   @keyframes sheetDown { to { transform: translateY(100%); } }
+
+  @media (min-width: 768px) {
+    .sheet-backdrop { justify-content: center; }
+    .sheet { max-width: 560px; }
+  }
+  @media (min-width: 768px) and (min-height: 640px) {
+    .sheet-backdrop { align-items: center; padding: 24px; }
+    .sheet { border-radius: 28px; border-bottom: 1px solid var(--line); padding-bottom: 24px; }
+    .sheet.chat { height: min(100%, 820px); padding-bottom: 0; }
+    .chat-compose { padding-bottom: 12px; }
+  }
 
   .sheet-body > * { animation: fadeUp .45s ease both; }
   .sheet-body > *:nth-child(2) { animation-delay: .06s; }
@@ -2102,6 +2216,7 @@ const ICONS = {
   history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
   lock: '<rect width="16" height="11" x="4" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   map: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
+  arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
   rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'
 };
 
@@ -2237,6 +2352,7 @@ document.addEventListener("pointerdown", (e) => {
 function openSheet(innerHtml) {
   stopRecorder();
   stopVoice();
+  releaseViewport();
   const old = document.getElementById("active-sheet");
   if (old) old.remove();
   const backdrop = document.createElement("div");
@@ -2253,11 +2369,40 @@ function openSheet(innerHtml) {
 function closeSheet() {
   stopRecorder();
   stopVoice();
+  releaseViewport();
   const existing = document.getElementById("active-sheet");
   if (!existing) return;
   existing.id = "";
   existing.classList.add("closing");
   setTimeout(() => existing.remove(), 280);
+}
+
+function releaseViewport() {
+  if (state.viewportOff) {
+    state.viewportOff();
+    state.viewportOff = null;
+  }
+}
+
+function fitSheetToViewport(backdrop) {
+  const vv = window.visualViewport;
+  const sheet = backdrop.querySelector(".sheet");
+  if (!vv || !sheet) return;
+  const fit = () => {
+    backdrop.style.top = vv.offsetTop + "px";
+    backdrop.style.height = vv.height + "px";
+    backdrop.style.bottom = "auto";
+    sheet.classList.toggle("kb", vv.height < window.innerHeight * 0.75);
+    const feed = backdrop.querySelector(".chat-feed");
+    if (feed && feed.dataset.stick === "1") feed.scrollTop = feed.scrollHeight;
+  };
+  vv.addEventListener("resize", fit);
+  vv.addEventListener("scroll", fit);
+  fit();
+  state.viewportOff = () => {
+    vv.removeEventListener("resize", fit);
+    vv.removeEventListener("scroll", fit);
+  };
 }
 
 function showPane(id) {
@@ -3414,7 +3559,8 @@ function subscribeRealtime() {
       const row = payload.new;
       const isNew = !state.snapsById[row.id];
       state.snapsById[row.id] = row;
-      if (isNew && row.sender !== state.deviceId) {
+      if (isNew && row.sender !== state.deviceId && document.getElementById("snap-feed")) vibrate(30);
+      else if (isNew && row.sender !== state.deviceId) {
         if (row.kind === "photo") toast(`${partnerLabel(true)} te envió una instantánea`, "camera", 3500);
         else if (row.kind === "voice") toast(`${partnerLabel(true)} te mandó una nota de voz`, "mic", 3500);
         else toast(`${partnerLabel(true)}: ${row.body.length > 50 ? row.body.slice(0, 50) + "…" : row.body}`, "messageHeart", 3500);
@@ -4090,7 +4236,11 @@ function refreshStreakUi() {
   const live = document.getElementById("streak-live");
   if (live) live.innerHTML = streakLiveHtml();
   const feed = document.getElementById("snap-feed");
-  if (feed) renderSnapFeed(feed);
+  if (feed) {
+    localStorage.setItem("np_snaps_seen", String(Date.now()));
+    setBadge(document.getElementById("badge-streak"), unreadSnaps());
+    renderSnapFeed(feed);
+  }
   scheduleRefresh();
 }
 
@@ -4139,20 +4289,17 @@ function streakLiveHtml() {
     const day = shiftDay(today, -i);
     const [y, m, d] = day.split("-").map(Number);
     const label = new Date(y, m - 1, d, 12).toLocaleDateString("es-MX", { weekday: "narrow" });
-    days.push(`<div class="wd ${s.full(day) ? "lit" : ""} ${i === 0 ? "today" : ""}" style="--i:${6 - i}"><span class="f">${icon("flame", true)}</span>${escapeHtml(label)}</div>`);
+    days.push(`<div class="wd ${s.full(day) ? "lit" : ""} ${i === 0 ? "today" : ""}"><span class="f">${icon("flame", true)}</span>${escapeHtml(label)}</div>`);
   }
   return `
-    <div class="streak-hero">
-      <div class="streak-flame ${flameCls}">${icon("flame", true)}<span class="num">${s.count}</span></div>
-      <div class="streak-label">${s.count === 1 ? "día" : "días"} de racha</div>
-      <div class="streak-status">${escapeHtml(streakStatusText(s))}</div>
+    <div class="ch-row">
+      <div class="ch-flame ${flameCls}">${icon("flame", true)}<b>${s.count}</b></div>
+      <div class="ch-info">
+        <div class="ch-title">${s.count === 1 ? "día" : "días"} de racha<small>${icon("trophyMini")}Récord ${s.best}</small></div>
+        <div class="ch-status">${escapeHtml(streakStatusText(s))}</div>
+      </div>
     </div>
-    <div class="today-row">
-      <div class="today-chip ${s.todayMine ? "done" : ""}">${icon(s.todayMine ? "checkCircle" : "clock")}Tú</div>
-      <div class="today-chip ${s.todayPartner ? "done" : ""}">${icon(s.todayPartner ? "checkCircle" : "clock")}${escapeHtml(partnerLabel(true))}</div>
-    </div>
-    <div class="week-strip">${days.join("")}</div>
-    <div class="streak-best">${icon("trophyMini")}Récord: ${s.best} ${s.best === 1 ? "día" : "días"}</div>
+    <div class="chat-week">${days.join("")}</div>
   `;
 }
 
@@ -4164,61 +4311,283 @@ function snapTime(iso) {
     : d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " · " + d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
 }
 
-function renderSnapFeed(feed) {
-  const rows = Object.values(state.snapsById).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).slice(-40);
-  if (!rows.length) {
-    feed.innerHTML = `<div class="snap-empty">Aún no hay chispas. Manden la primera.</div>`;
-    return;
-  }
-  feed.innerHTML = rows.map((r) => {
-    const mine = r.sender === state.deviceId;
-    const side = mine ? "mine" : "theirs";
-    const t = `<span class="t">${escapeHtml(snapTime(r.created_at))}</span>`;
-    if (r.kind === "text") {
-      return `<div class="bubble ${side}">${escapeHtml(r.body)}${t}</div>`;
-    }
-    if (r.kind === "voice") {
-      return r.voice_url && safeUrl(r.voice_url)
-        ? `<div class="bubble voice ${side}">${voicePlayerHtml(r.voice_url)}${t}</div>`
-        : `<div class="bubble snap ${side}">${icon("mic")}<span>Nota de voz${t}</span></div>`;
-    }
-    if (mine) {
-      return `<div class="bubble snap ${side}">${icon(r.viewed_at ? "eye" : "send")}<span>${r.viewed_at ? "Instantánea vista" : "Instantánea enviada"}${t}</span></div>`;
-    }
-    if (!r.viewed_at && r.photo_url) {
-      return `<button class="bubble snap unseen" data-snap="${r.id}">${icon("camera")}<span>Instantánea nueva · Toca para ver${t}</span></button>`;
-    }
-    return `<div class="bubble snap viewed ${side}">${icon("eye")}<span>Instantánea vista${t}</span></div>`;
-  }).join("");
-  feed.scrollTop = feed.scrollHeight;
+const chat = { seen: new Set(), pending: [] };
+
+function chatDayLabel(day) {
+  const today = localDay();
+  if (day === today) return "Hoy";
+  if (day === shiftDay(today, -1)) return "Ayer";
+  const [y, m, d] = day.split("-").map(Number);
+  const opts = { weekday: "short", day: "numeric", month: "short" };
+  if (y !== new Date().getFullYear()) opts.year = "numeric";
+  return new Date(y, m - 1, d, 12).toLocaleDateString("es-MX", opts);
 }
 
-function openStreakSheet() {
+function chatTime(iso) {
+  return new Date(iso).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+}
+
+function snapBubbleHtml(r, extra) {
+  const mine = r.sender === state.deviceId;
+  const side = mine ? "mine" : "theirs";
+  const t = `<span class="t">${escapeHtml(chatTime(r.created_at))}</span>`;
+  if (r.kind === "text") {
+    return `<div class="bubble ${side} ${extra}">${escapeHtml(r.body)}${t}</div>`;
+  }
+  if (r.kind === "voice") {
+    return r.voice_url && safeUrl(r.voice_url)
+      ? `<div class="bubble voice ${side} ${extra}">${voicePlayerHtml(r.voice_url)}${t}</div>`
+      : `<div class="bubble snap ${side} ${extra}">${icon("mic")}<span>Nota de voz${t}</span></div>`;
+  }
+  if (mine) {
+    return `<div class="bubble snap ${side} ${extra}">${icon(r.viewed_at ? "eye" : "send")}<span>${r.viewed_at ? "Instantánea vista" : "Instantánea enviada"}${t}</span></div>`;
+  }
+  if (!r.viewed_at && r.photo_url) {
+    return `<button class="bubble snap unseen ${extra}" data-snap="${r.id}">${icon("camera")}<span>Instantánea nueva · Toca para ver${t}</span></button>`;
+  }
+  return `<div class="bubble snap viewed ${side} ${extra}">${icon("eye")}<span>Instantánea vista${t}</span></div>`;
+}
+
+function renderSnapFeed(feed, initial = false) {
+  const near = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 90;
+  const rows = Object.values(state.snapsById).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).slice(-150);
+  const today = localDay();
+  const parts = [];
+  let prevDay = null;
+  let prevSender = null;
+  let freshTheirs = false;
+  let freshMine = false;
+  rows.forEach((r) => {
+    const day = localDay(new Date(r.created_at));
+    if (day !== prevDay) {
+      parts.push(`<div class="chat-day">${escapeHtml(chatDayLabel(day))}</div>`);
+      prevDay = day;
+      prevSender = null;
+    }
+    const fresh = !initial && !chat.seen.has(r.id);
+    if (fresh && r.sender === state.deviceId) freshMine = true;
+    if (fresh && r.sender !== state.deviceId) freshTheirs = true;
+    parts.push(snapBubbleHtml(r, `${r.sender === prevSender ? "" : "gap"} ${fresh ? "fresh" : ""}`));
+    prevSender = r.sender;
+    chat.seen.add(r.id);
+  });
+  if (chat.pending.length && prevDay !== today) {
+    parts.push(`<div class="chat-day">Hoy</div>`);
+    prevSender = null;
+  }
+  chat.pending.forEach((p) => {
+    const cls = `${prevSender === state.deviceId ? "" : "gap"} ${p.shown ? "" : "fresh"}`;
+    if (!p.shown) freshMine = true;
+    p.shown = true;
+    parts.push(`<div class="bubble mine pending ${p.voice ? "snap" : ""} ${cls}">${p.html}<span class="t">${icon("clock")}Enviando</span></div>`);
+    prevSender = state.deviceId;
+  });
+  if (!parts.length) {
+    feed.innerHTML = `<div class="chat-empty">${icon("messageHeart")}<strong>Aún no hay chispas</strong>Escríbanse, mándense una nota de voz o una instantánea. Si los dos envían algo hoy, se enciende su racha.</div>`;
+    return;
+  }
+  feed.innerHTML = parts.join("");
+  const jump = document.getElementById("chat-jump");
+  if (initial || near || freshMine) {
+    feed.scrollTop = feed.scrollHeight;
+    if (jump) jump.classList.add("hidden");
+  } else if (freshTheirs && jump) {
+    jump.classList.remove("hidden");
+  }
+  feed.dataset.stick = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 90 ? "1" : "0";
+}
+
+function refreshChatFeed() {
+  const feed = document.getElementById("snap-feed");
+  if (feed) renderSnapFeed(feed);
+}
+
+function needsPartner() {
+  if (state.partnerId) return false;
+  toast("Tu pareja todavía no se une con el código", "link");
+  return true;
+}
+
+async function sendChatSnap(kind, payload, pendingHtml) {
+  const p = { html: pendingHtml, voice: kind === "voice", shown: false };
+  chat.pending.push(p);
+  refreshChatFeed();
+  const drop = () => {
+    chat.pending = chat.pending.filter((x) => x !== p);
+  };
+  try {
+    await sendSnap(kind, { ...payload, onSaved: drop });
+    return true;
+  } catch (err) {
+    drop();
+    refreshChatFeed();
+    toast("No se pudo enviar. Intenta de nuevo.", "alert");
+    return false;
+  }
+}
+
+function composerHtml() {
+  return `
+    <button class="cmp-btn" type="button" id="cmp-photo" aria-label="Enviar instantánea">${icon("camera")}</button>
+    <div class="cmp-field"><textarea id="cmp-text" rows="1" maxlength="280" placeholder="Mensaje para ${escapeHtml(partnerLabel())}"></textarea></div>
+    <button class="cmp-btn primary" type="button" id="cmp-action" data-mode="mic" aria-label="Grabar nota de voz">${icon("mic")}</button>
+  `;
+}
+
+function bindComposer(backdrop, prefill = "") {
+  const wrap = backdrop.querySelector(".chat-compose");
+  const box = backdrop.querySelector("#composer");
+  wrap.classList.remove("recording");
+  box.classList.remove("recording");
+  box.innerHTML = composerHtml();
+  const ta = box.querySelector("#cmp-text");
+  const action = box.querySelector("#cmp-action");
+  const desktop = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  if (desktop) ta.setAttribute("enterkeyhint", "send");
+  const grow = () => {
+    ta.style.height = "auto";
+    ta.style.height = Math.min(ta.scrollHeight + 2, 132) + "px";
+  };
+  const sync = () => {
+    const mode = ta.value.trim() ? "send" : "mic";
+    if (action.dataset.mode === mode) return;
+    action.dataset.mode = mode;
+    action.innerHTML = icon(mode);
+    action.setAttribute("aria-label", mode === "send" ? "Enviar mensaje" : "Grabar nota de voz");
+    action.classList.remove("swap");
+    void action.offsetWidth;
+    action.classList.add("swap");
+  };
+  const submit = () => {
+    const text = ta.value.trim();
+    if (!text || needsPartner()) return;
+    ta.value = "";
+    grow();
+    sync();
+    sendChatSnap("text", { text }, escapeHtml(text)).then((ok) => {
+      if (!ok && !ta.value && document.body.contains(ta)) {
+        ta.value = text;
+        grow();
+        sync();
+      }
+    });
+  };
+  ta.addEventListener("input", () => {
+    grow();
+    sync();
+  });
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && desktop) {
+      e.preventDefault();
+      submit();
+    }
+  });
+  action.addEventListener("pointerdown", (e) => {
+    if (action.dataset.mode === "send") e.preventDefault();
+  });
+  action.addEventListener("click", () => {
+    if (action.dataset.mode === "send") submit();
+    else startChatRecording(backdrop);
+  });
+  box.querySelector("#cmp-photo").addEventListener("click", () => {
+    if (!needsPartner()) pickSnapPhoto();
+  });
+  if (prefill) {
+    ta.value = prefill;
+    grow();
+    sync();
+    setTimeout(() => {
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }, 380);
+  }
+}
+
+function startChatRecording(backdrop) {
+  if (needsPartner()) return;
+  const wrap = backdrop.querySelector(".chat-compose");
+  const box = backdrop.querySelector("#composer");
+  wrap.classList.add("recording");
+  box.classList.add("recording");
+  box.innerHTML = `
+    <button class="cmp-btn" type="button" id="cmp-cancel" aria-label="Descartar nota de voz">${icon("trash")}</button>
+    <div class="rec-box" id="cmp-rec"></div>
+    <button class="cmp-btn primary" type="button" id="cmp-rec-send" aria-label="Enviar nota de voz">${icon("send")}</button>
+  `;
+  const exit = () => {
+    stopRecorder();
+    if (document.body.contains(box)) bindComposer(backdrop);
+  };
+  const rec = createRecorder(box.querySelector("#cmp-rec"), 60, { onIdle: exit });
+  state.recorder = rec;
+  rec.start().then((ok) => {
+    if (!ok) exit();
+  });
+  box.querySelector("#cmp-cancel").addEventListener("click", exit);
+  box.querySelector("#cmp-rec-send").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const blob = await rec.finish();
+    if (!blob) return;
+    state.recorder = null;
+    rec.destroy();
+    bindComposer(backdrop);
+    vibrate(20);
+    sendChatSnap("voice", { blob }, `${icon("mic")}<span>Nota de voz</span>`);
+  });
+}
+
+function openStreakSheet(opts = {}) {
   localStorage.setItem("np_snaps_seen", String(Date.now()));
+  chat.seen = new Set();
   const backdrop = openSheet(`
-    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
-    <div id="streak-live">${streakLiveHtml()}</div>
-    <div class="btn-row three" style="margin-top:12px;">
-      <button class="big-btn btn-pink" id="btn-snap-photo">${icon("camera")}<span>Foto</span></button>
-      <button class="big-btn btn-pink" id="btn-snap-voice">${icon("mic")}<span>Voz</span></button>
-      <button class="big-btn btn-primary" id="btn-snap-text">${icon("messageHeart")}<span>Mensaje</span></button>
+    <div class="chat-top">
+      <div id="streak-live">${streakLiveHtml()}</div>
+      <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
     </div>
-    <div class="quick-row" id="quick-row">${quickChipsHtml(greetKind())}</div>
-    <div class="list-title spaced">Sus chispas</div>
-    <div class="snap-feed" id="snap-feed"></div>
+    <div class="chat-body">
+      <div class="chat-feed" id="snap-feed"></div>
+      <button class="chat-jump hidden" id="chat-jump">${icon("arrowDown")}Mensajes nuevos</button>
+    </div>
+    <div class="chat-compose">
+      <div class="quick-row" id="quick-row">${quickChipsHtml(greetKind())}</div>
+      <div class="composer" id="composer"></div>
+    </div>
   `);
+  backdrop.querySelector(".sheet").classList.add("chat");
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
   const feed = backdrop.querySelector("#snap-feed");
-  renderSnapFeed(feed);
+  const jump = backdrop.querySelector("#chat-jump");
+  renderSnapFeed(feed, true);
+  requestAnimationFrame(() => {
+    feed.scrollTop = feed.scrollHeight;
+  });
   feed.addEventListener("click", (e) => {
     const b = e.target.closest("[data-snap]");
     if (b && state.snapsById[b.dataset.snap]) openSnapViewer(state.snapsById[b.dataset.snap]);
   });
-  backdrop.querySelector("#btn-snap-photo").addEventListener("click", () => pickSnapPhoto());
-  backdrop.querySelector("#btn-snap-text").addEventListener("click", () => openSnapTextForm());
-  backdrop.querySelector("#btn-snap-voice").addEventListener("click", () => openSnapVoiceForm());
-  bindQuickChips(backdrop.querySelector("#quick-row"), () => openStreakSheet());
+  feed.addEventListener("scroll", () => {
+    const stick = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 90;
+    feed.dataset.stick = stick ? "1" : "0";
+    if (stick) jump.classList.add("hidden");
+  }, { passive: true });
+  jump.addEventListener("click", () => {
+    feed.scrollTo({ top: feed.scrollHeight, behavior: "smooth" });
+    jump.classList.add("hidden");
+  });
+  backdrop.querySelectorAll("#quick-row [data-quick]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (needsPartner()) return;
+      const text = chip.dataset.quick;
+      const r = chip.getBoundingClientRect();
+      heartBurst(r.left + r.width / 2, r.top, 8);
+      sendChatSnap("text", { text }, escapeHtml(text));
+    });
+  });
+  bindComposer(backdrop, opts.prefill || "");
+  fitSheetToViewport(backdrop);
   setBadge(document.getElementById("badge-streak"), unreadSnaps());
+  if (opts.record) startChatRecording(backdrop);
 }
 
 function pickSnapPhoto() {
@@ -4278,45 +4647,7 @@ function openSnapPreview(file) {
   });
 }
 
-function openSnapTextForm(prefill = "") {
-  if (!state.partnerId) {
-    toast("Tu pareja todavía no se une con el código", "link");
-    return;
-  }
-  const backdrop = openSheet(`
-    <h2>${icon("messageHeart")} Mensaje</h2>
-    <div class="sub">Para ${escapeHtml(partnerLabel())}</div>
-    <div class="field">
-      <textarea id="input-snap-text" maxlength="280" placeholder="Escribe algo bonito...">${escapeHtml(prefill)}</textarea>
-    </div>
-    <button class="big-btn btn-primary" id="btn-snap-text-send">${icon("send")}<span>Enviar mensaje</span></button>
-  `);
-  const ta = backdrop.querySelector("#input-snap-text");
-  setTimeout(() => {
-    ta.focus();
-    ta.setSelectionRange(ta.value.length, ta.value.length);
-  }, 350);
-  backdrop.querySelector("#btn-snap-text-send").addEventListener("click", async (e) => {
-    const text = ta.value.trim();
-    if (!text) {
-      toast("Escribe tu mensaje", "alert");
-      return;
-    }
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    btn.innerHTML = spinner();
-    try {
-      await sendSnap("text", { text });
-      openStreakSheet();
-    } catch (err) {
-      toast("No se pudo enviar. Intenta de nuevo.", "alert");
-      btn.disabled = false;
-      btn.innerHTML = `${icon("send")}<span>Enviar mensaje</span>`;
-    }
-  });
-}
-
-async function sendSnap(kind, { blob, text }) {
+async function sendSnap(kind, { blob, text, onSaved }) {
   let photoUrl = null;
   let voiceUrl = null;
   if (kind === "voice") voiceUrl = await uploadVoice(blob);
@@ -4337,6 +4668,7 @@ async function sendSnap(kind, { blob, text }) {
     day
   }).select().single();
   if (error) throw error;
+  if (onSaved) onSaved(saved);
   state.snapsById[saved.id] = saved;
   await supabase.from("streak_days").upsert(
     { couple_id: state.coupleId, day, device_id: state.deviceId },
@@ -5497,7 +5829,7 @@ function stopRecorder() {
   }
 }
 
-function createRecorder(box, maxSec = 60) {
+function createRecorder(box, maxSec = 60, opts = {}) {
   let stream = null;
   let rec = null;
   let chunks = [];
@@ -5508,8 +5840,22 @@ function createRecorder(box, maxSec = 60) {
   let blob = null;
   let blobUrl = null;
   let cancelled = false;
+  let booted = false;
+  let waiter = null;
+
+  const settle = (value) => {
+    if (waiter) {
+      waiter(value);
+      waiter = null;
+    }
+  };
 
   const idle = () => {
+    if (booted && opts.onIdle) {
+      opts.onIdle();
+      return;
+    }
+    booted = true;
     box.classList.remove("recording");
     box.innerHTML = `<button class="rec-btn" type="button" aria-label="Grabar">${icon("mic")}</button><div class="rec-info"><strong>Nota de voz</strong><br>Toca para grabar (máx. 1 min)</div>`;
     box.querySelector(".rec-btn").addEventListener("click", start);
@@ -5527,17 +5873,17 @@ function createRecorder(box, maxSec = 60) {
   async function start() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
       toast("Tu navegador no permite grabar audio", "alert");
-      return;
+      return false;
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (e) {
       toast("Permite el micrófono para grabar tu nota de voz", "mic");
-      return;
+      return false;
     }
     if (cancelled) {
       cleanup();
-      return;
+      return false;
     }
     const mime = pickAudioMime();
     try {
@@ -5580,6 +5926,7 @@ function createRecorder(box, maxSec = 60) {
       };
       loop();
     } catch (e) {}
+    return true;
   }
 
   function stop() {
@@ -5593,6 +5940,7 @@ function createRecorder(box, maxSec = 60) {
     const secs = (Date.now() - started) / 1000;
     if (secs < 0.8 || !chunks.length) {
       toast("Graba un poco más para enviar tu nota", "mic");
+      settle(null);
       idle();
       return;
     }
@@ -5607,12 +5955,23 @@ function createRecorder(box, maxSec = 60) {
       blob = null;
       idle();
     });
+    settle(blob);
   }
 
   idle();
   return {
+    start,
     get blob() {
       return blob;
+    },
+    finish() {
+      if (rec && rec.state !== "inactive") {
+        return new Promise((resolve) => {
+          waiter = resolve;
+          stop();
+        });
+      }
+      return Promise.resolve(blob);
     },
     destroy() {
       cancelled = true;
@@ -5631,39 +5990,6 @@ async function uploadVoice(blob) {
   const { error } = await supabase.storage.from("memories").upload(path, blob, { contentType: type });
   if (error) throw error;
   return supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
-}
-
-function openSnapVoiceForm() {
-  if (!state.partnerId) {
-    toast("Tu pareja todavía no se une con el código", "link");
-    return;
-  }
-  const backdrop = openSheet(`
-    <h2>${icon("mic")} Nota de voz</h2>
-    <div class="sub">Para ${escapeHtml(partnerLabel())}</div>
-    <div class="field"><div class="rec-box" id="snap-rec"></div></div>
-    <button class="big-btn btn-pink" id="btn-snap-voice-send">${icon("send")}<span>Enviar nota de voz</span></button>
-  `);
-  const recorder = createRecorder(backdrop.querySelector("#snap-rec"));
-  state.recorder = recorder;
-  backdrop.querySelector("#btn-snap-voice-send").addEventListener("click", async (e) => {
-    if (!recorder.blob) {
-      toast("Primero graba tu nota de voz", "mic");
-      return;
-    }
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    btn.innerHTML = spinner();
-    try {
-      await sendSnap("voice", { blob: recorder.blob });
-      openStreakSheet();
-      toast("Nota de voz enviada", "mic");
-    } catch (err) {
-      toast("No se pudo enviar. Intenta de nuevo.", "alert");
-      btn.disabled = false;
-      btn.innerHTML = `${icon("send")}<span>Enviar nota de voz</span>`;
-    }
-  });
 }
 
 const QUICK = {
@@ -5729,8 +6055,10 @@ function openGreetSheet(kind) {
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
   bindQuickChips(backdrop, () => openStreakSheet());
   backdrop.querySelector("#btn-greet-photo").addEventListener("click", () => pickSnapPhoto());
-  backdrop.querySelector("#btn-greet-voice").addEventListener("click", () => openSnapVoiceForm());
-  backdrop.querySelector("#btn-greet-text").addEventListener("click", () => openSnapTextForm(morning ? "Buenos días, " : "Buenas noches, "));
+  backdrop.querySelector("#btn-greet-voice").addEventListener("click", () => {
+    if (!needsPartner()) openStreakSheet({ record: true });
+  });
+  backdrop.querySelector("#btn-greet-text").addEventListener("click", () => openStreakSheet({ prefill: morning ? "Buenos días, " : "Buenas noches, " }));
 }
 
 function addWishMarker(row) {

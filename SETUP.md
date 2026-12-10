@@ -12,6 +12,7 @@ Usa **Supabase** (gratis, sin tarjeta) como base de datos y tiempo real, y **Git
 
 ## 2. Crear las tablas
 
+0. Primero ve a **Authentication → Sign In / Providers** y activa **Allow anonymous sign-ins**. Dale **Save**. Cada teléfono recibe una sesión anónima e invisible: no hay que crear cuentas ni contraseñas.
 1. En el panel del proyecto, ve a **SQL Editor**.
 2. Abre el archivo `supabase/schema.sql` de este repositorio, copia todo su contenido y pégalo ahí.
 3. Dale **Run**.
@@ -176,6 +177,26 @@ En el panel ves por pareja: nombres, código, fecha de creación, última activi
 - **Ruta en el mapa:** OSRM de FOSSGIS (routing.openstreetmap.de), siguiendo calles reales, en modo auto o a pie. Si no responde se usa el servidor demo de OSRM, y si ninguno responde se dibuja una línea directa. El botón **Navegar** abre Google Maps / Apple Maps con la navegación paso a paso.
 - **Canciones:** si pegan un link de Spotify o YouTube se muestra el reproductor dentro del recuerdo.
 
+## 12. Seguridad
+
+La base de datos está cerrada con Row Level Security:
+
+- Cada teléfono tiene una sesión anónima de Supabase. Cada pareja solo puede leer y modificar sus propios recuerdos, misiones, citas, mensajes, racha, wishlist y ubicaciones. Con la llave pública de la app no se puede ver ni borrar nada de otras parejas.
+- El código de pareja se genera en el servidor y ya no se puede listar desde fuera. Unirse con un código solo funciona si la pareja tiene un lugar libre, y después de 8 códigos incorrectos en 15 minutos se bloquea un rato.
+- Cada persona solo puede cambiar los datos de su propio teléfono (nombre, recordatorios, notificaciones), no los de su pareja.
+- En Storage solo se puede subir o borrar dentro de la carpeta de tu pareja. Las fotos se ven solo con su link exacto, que es imposible de adivinar.
+- `send-push` ignora avisos falsos: solo manda una notificación si el registro existe de verdad en la base y es reciente.
+- Desvincular borra todo en el servidor de una sola vez.
+
+**Para activarlo en un proyecto que ya estaba funcionando:**
+
+1. **Authentication → Sign In / Providers → Allow anonymous sign-ins**: actívalo y dale **Save**.
+2. **SQL Editor**: corre otra vez todo `supabase/schema.sql`. No borra datos.
+3. **Edge Functions → send-push → Code**: pega el código nuevo de `supabase/functions/send-push/index.ts` y dale **Deploy updates**.
+4. Abran la app en los dos teléfonos. La primera vez cada teléfono se registra solo con su sesión; no hay que volver a vincularse.
+
+Si un teléfono pierde su sesión (por ejemplo, al borrar los datos de Safari), la app lo avisa y hay que volver a vincularse con un código nuevo.
+
 ## Nota de privacidad
 
-Esta app no tiene login con contraseña: el código de pareja funciona como llave compartida. Cualquiera que tenga el código y la URL de tu proyecto Supabase podría, en teoría, acceder a esos datos. Para un regalo o proyecto personal es un nivel de seguridad razonable, pero no la uses para algo sensible.
+No hay login con contraseña: la sesión anónima vive en el navegador de cada teléfono. Si alguien toma tu teléfono desbloqueado puede ver el mapa, igual que cualquier otra app. Los links de las fotos son públicos para quien los tenga, pero son largos y aleatorios, así que no se pueden adivinar.

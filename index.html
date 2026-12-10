@@ -2543,6 +2543,59 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cfg = window.NP_CONFIG;
 const supabase = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 
+const auth = { ready: null, token: null };
+
+if (supabase.auth && supabase.auth.onAuthStateChange) {
+  supabase.auth.onAuthStateChange((_event, session) => {
+    auth.token = session ? session.access_token : null;
+  });
+}
+
+function ensureSession() {
+  if (auth.ready) return auth.ready;
+  auth.ready = (async () => {
+    if (!supabase.auth) return false;
+    try {
+      const { data } = await supabase.auth.getSession();
+      let session = data && data.session;
+      if (!session) {
+        const res = await supabase.auth.signInAnonymously();
+        session = res && res.data && res.data.session;
+      }
+      auth.token = session ? session.access_token : null;
+      return !!session;
+    } catch (e) {
+      return false;
+    }
+  })();
+  auth.ready.then((ok) => {
+    if (!ok) auth.ready = null;
+  });
+  return auth.ready;
+}
+
+function rpcMissing(err) {
+  if (!err) return false;
+  const msg = String(err.message || "");
+  return err.code === "PGRST202" || err.code === "42883" || /could not find the function/i.test(msg);
+}
+
+async function rpc(name, args) {
+  if (typeof supabase.rpc !== "function") return { data: null, error: { code: "PGRST202" } };
+  try {
+    return await supabase.rpc(name, args);
+  } catch (e) {
+    return { data: null, error: e };
+  }
+}
+
+async function claimDevice(deviceId) {
+  if (!deviceId || !(await ensureSession())) return "skip";
+  const { data, error } = await rpc("claim_device", { p_device: deviceId });
+  if (error) return "skip";
+  return data;
+}
+
 const LS = {
   deviceId: "np_device_id",
   coupleId: "np_couple_id",
@@ -2973,18 +3026,29 @@ document.getElementById("btn-create-couple").addEventListener("click", async () 
   btn.disabled = true;
   btn.innerHTML = spinner();
   try {
-    const code = randomCode();
-    const { data: couple, error } = await supabase.from("couples").insert({ code }).select().single();
-    if (error) throw error;
-    const deviceId = uid();
-    const { error: devErr } = await supabase.from("devices").insert({
-      id: deviceId,
-      couple_id: couple.id,
-      role: "a"
-    });
-    if (devErr) throw devErr;
+    await ensureSession();
+    let code, coupleId, deviceId;
+    const { data: made, error: rpcErr } = await rpc("create_couple", { p_name: null });
+    if (rpcErr && !rpcMissing(rpcErr)) throw rpcErr;
+    if (made) {
+      code = made.code;
+      coupleId = made.couple_id;
+      deviceId = made.device_id;
+    } else {
+      code = randomCode();
+      const { data: couple, error } = await supabase.from("couples").insert({ code }).select().single();
+      if (error) throw error;
+      deviceId = uid();
+      const { error: devErr } = await supabase.from("devices").insert({
+        id: deviceId,
+        couple_id: couple.id,
+        role: "a"
+      });
+      if (devErr) throw devErr;
+      coupleId = couple.id;
+    }
     localStorage.setItem(LS.deviceId, deviceId);
-    localStorage.setItem(LS.coupleId, couple.id);
+    localStorage.setItem(LS.coupleId, coupleId);
     localStorage.setItem(LS.role, "a");
     localStorage.setItem(LS.code, code);
     document.getElementById("created-code").innerHTML = [...code].map((c, i) => `<span class="code-char" style="--i:${i}">${c}</span>`).join("");
@@ -3026,29 +3090,49 @@ document.getElementById("btn-join-couple").addEventListener("click", async () =>
   btn.disabled = true;
   btn.innerHTML = spinner();
   try {
-    const { data: couple, error } = await supabase.from("couples").select("*").eq("code", code).maybeSingle();
-    if (error) throw error;
-    if (!couple) {
-      toast("Ese código no existe", "alert");
-      reset();
-      return;
+    await ensureSession();
+    let coupleId, deviceId;
+    const { data: joined, error: rpcErr } = await rpc("join_couple", { p_code: code, p_name: name || null });
+    if (rpcErr && !rpcMissing(rpcErr)) throw rpcErr;
+    if (joined) {
+      if (joined.error) {
+        const msg = {
+          not_found: "Ese código no existe",
+          full: "Ese código ya tiene dos personas vinculadas",
+          too_many: "Demasiados intentos. Espera unos minutos"
+        }[joined.error] || "No se pudo unir. Intenta de nuevo.";
+        toast(msg, "alert");
+        reset();
+        return;
+      }
+      coupleId = joined.couple_id;
+      deviceId = joined.device_id;
+    } else {
+      const { data: couple, error } = await supabase.from("couples").select("*").eq("code", code).maybeSingle();
+      if (error) throw error;
+      if (!couple) {
+        toast("Ese código no existe", "alert");
+        reset();
+        return;
+      }
+      const { data: existingDevices } = await supabase.from("devices").select("role").eq("couple_id", couple.id);
+      if (existingDevices && existingDevices.some((d) => d.role === "b")) {
+        toast("Ese código ya tiene dos personas vinculadas", "alert");
+        reset();
+        return;
+      }
+      deviceId = uid();
+      const { error: devErr } = await supabase.from("devices").insert({
+        id: deviceId,
+        couple_id: couple.id,
+        role: "b",
+        name: name || null
+      });
+      if (devErr) throw devErr;
+      coupleId = couple.id;
     }
-    const { data: existingDevices } = await supabase.from("devices").select("role").eq("couple_id", couple.id);
-    if (existingDevices && existingDevices.some((d) => d.role === "b")) {
-      toast("Ese código ya tiene dos personas vinculadas", "alert");
-      reset();
-      return;
-    }
-    const deviceId = uid();
-    const { error: devErr } = await supabase.from("devices").insert({
-      id: deviceId,
-      couple_id: couple.id,
-      role: "b",
-      name: name || null
-    });
-    if (devErr) throw devErr;
     localStorage.setItem(LS.deviceId, deviceId);
-    localStorage.setItem(LS.coupleId, couple.id);
+    localStorage.setItem(LS.coupleId, coupleId);
     localStorage.setItem(LS.role, "b");
     localStorage.setItem(LS.code, code);
     if (name) localStorage.setItem(LS.name, name);
@@ -3059,7 +3143,7 @@ document.getElementById("btn-join-couple").addEventListener("click", async () =>
   }
 });
 
-function bootApp() {
+async function bootApp() {
   document.getElementById("screen-pairing").classList.add("hidden");
   document.getElementById("screen-app").classList.remove("hidden");
   state.deviceId = localStorage.getItem(LS.deviceId);
@@ -3067,18 +3151,33 @@ function bootApp() {
   state.role = localStorage.getItem(LS.role);
   const name = localStorage.getItem(LS.name);
   document.getElementById("brand-sub").textContent = name ? `Hola, ${name}` : "Mapa compartido";
+  state.claimP = claimDevice(state.deviceId);
   initMap();
+  const claim = await state.claimP;
+  if (claim === "taken") {
+    leaveLocally("session");
+    return;
+  }
+  if (claim === "missing") {
+    leaveLocally("partner");
+    return;
+  }
   loadPartner().then(syncTimezone);
   subscribeRealtime();
   registerServiceWorker();
   startPresence();
-  checkStillLinked();
+  if (claim === "skip") checkStillLinked();
   checkVersion();
 }
 
 async function checkStillLinked() {
   if (!state.deviceId || state.unlinking) return;
   try {
+    const claim = await claimDevice(state.deviceId);
+    if (claim === "missing") return leaveLocally("partner");
+    if (claim === "taken") return leaveLocally("session");
+    if (claim === "ok") return;
+    if (supabase.auth && !auth.token) return;
     const { data, error } = await supabase.from("devices").select("id").eq("id", state.deviceId).maybeSingle();
     if (!error && !data) leaveLocally("partner");
   } catch (e) {}
@@ -3100,6 +3199,11 @@ async function leaveLocally(reason) {
     if (db) db.close();
     if (window.indexedDB) indexedDB.deleteDatabase(ARCHIVE_DB);
   } catch (e) {}
+  if (reason === "session") {
+    try {
+      if (supabase.auth) await supabase.auth.signOut();
+    } catch (e) {}
+  }
   sessionStorage.setItem("np_unlinked", reason);
   location.replace(location.pathname);
 }
@@ -3114,6 +3218,12 @@ async function unlinkCouple(btn) {
       const { data: files } = await bucket.list(state.coupleId, { limit: 1000 });
       if (files && files.length) await bucket.remove(files.map((f) => `${state.coupleId}/${f.name}`));
     } catch (e) {}
+    const { error: rpcErr } = await rpc("unlink_couple", {});
+    if (!rpcErr) {
+      leaveLocally("self");
+      return;
+    }
+    if (!rpcMissing(rpcErr)) throw rpcErr;
     await supabase.from("dates").delete().eq("couple_id", state.coupleId);
     await supabase.from("snaps").delete().eq("couple_id", state.coupleId);
     await supabase.from("streak_days").delete().eq("couple_id", state.coupleId);
@@ -3152,7 +3262,7 @@ async function loadPartner() {
       state.me = d;
     } else {
       state.partnerId = d.id;
-      state.partnerName = d.name;
+      state.partnerName = d.name ? String(d.name).replace(/[<>&"'`]/g, "").trim().slice(0, 40) || null : null;
     }
   });
 }
@@ -3689,6 +3799,8 @@ function createMarker(lat, lng, cls, iconName, onClick) {
 }
 
 async function loadAll() {
+  if (state.claimP) await state.claimP;
+  if (state.leaving) return;
   const [{ data: memories }, { data: missions }, { data: dates }, { data: wishes }, { data: couple }] = await Promise.all([
     supabase.from("memories").select("*").eq("couple_id", state.coupleId),
     supabase.from("missions").select("*").eq("couple_id", state.coupleId),
@@ -4190,7 +4302,7 @@ function liveSheetBody() {
   return `
     <div class="live-card${loc.sharing ? " on" : ""}">
       <span class="lc-ava me">${escapeHtml(initialOf(name, "T"))}</span>
-      <div class="lc-txt"><div class="t">Tú</div><div class="d">${loc.sharing ? `${partnerLabel(true)} te ve en el mapa` : "No estás compartiendo"}</div></div>
+      <div class="lc-txt"><div class="t">Tú</div><div class="d">${loc.sharing ? `${escapeHtml(partnerLabel(true))} te ve en el mapa` : "No estás compartiendo"}</div></div>
       <div class="toggle ${loc.sharing ? "on" : ""}" id="toggle-share-loc" role="switch" aria-checked="${loc.sharing}" aria-label="Compartir mi ubicación"><div class="knob"></div></div>
     </div>
     <div class="live-card${vis ? " on partner" : ""}">
@@ -8691,6 +8803,7 @@ function presenceUrl() {
 function presenceHeaders() {
   return {
     apikey: cfg.SUPABASE_ANON_KEY,
+    ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
     "Content-Type": "application/json",
     Prefer: "resolution=merge-duplicates,return=minimal"
   };
@@ -8765,7 +8878,11 @@ async function enablePush() {
   const unlinked = sessionStorage.getItem("np_unlinked");
   if (unlinked) {
     sessionStorage.removeItem("np_unlinked");
-    setTimeout(() => toast(unlinked === "partner" ? "Tu pareja desvinculó sus cuentas" : "Cuentas desvinculadas", "unlink", 4000), 700);
+    const msg = {
+      partner: "Tu pareja desvinculó sus cuentas",
+      session: "Tu sesión en este teléfono ya no es válida. Vuelvan a vincularse"
+    }[unlinked] || "Cuentas desvinculadas";
+    setTimeout(() => toast(msg, "unlink", 4500), 700);
   }
   if (localStorage.getItem(LS.coupleId) && localStorage.getItem(LS.deviceId)) {
     bootApp();

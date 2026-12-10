@@ -147,33 +147,225 @@ alter table wishes enable row level security;
 alter table locations enable row level security;
 alter table presence enable row level security;
 
-drop policy if exists "public read couples" on couples;
-drop policy if exists "public insert couples" on couples;
-drop policy if exists "public delete couples" on couples;
-drop policy if exists "public update couples" on couples;
-drop policy if exists "public all devices" on devices;
-drop policy if exists "public all memories" on memories;
-drop policy if exists "public all missions" on missions;
-drop policy if exists "public all dates" on dates;
-drop policy if exists "public all snaps" on snaps;
-drop policy if exists "public all streak_days" on streak_days;
-drop policy if exists "public all wishes" on wishes;
-drop policy if exists "public all locations" on locations;
-drop policy if exists "public all presence" on presence;
+alter table devices add column if not exists user_id uuid references auth.users(id) on delete set null;
+create index if not exists devices_user_id_idx on devices(user_id);
+create index if not exists devices_couple_id_idx on devices(couple_id);
 
-create policy "public read couples" on couples for select using (true);
-create policy "public insert couples" on couples for insert with check (true);
-create policy "public delete couples" on couples for delete using (true);
-create policy "public update couples" on couples for update using (true) with check (true);
-create policy "public all devices" on devices for all using (true) with check (true);
-create policy "public all memories" on memories for all using (true) with check (true);
-create policy "public all missions" on missions for all using (true) with check (true);
-create policy "public all dates" on dates for all using (true) with check (true);
-create policy "public all snaps" on snaps for all using (true) with check (true);
-create policy "public all streak_days" on streak_days for all using (true) with check (true);
-create policy "public all wishes" on wishes for all using (true) with check (true);
-create policy "public all locations" on locations for all using (true) with check (true);
-create policy "public all presence" on presence for all using (true) with check (true);
+create table if not exists pair_attempts (
+  id bigserial primary key,
+  user_id uuid not null,
+  at timestamptz default now()
+);
+create index if not exists pair_attempts_user_idx on pair_attempts(user_id, at);
+alter table pair_attempts enable row level security;
+
+create or replace function public.my_couple_ids() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select couple_id from devices where user_id = auth.uid() and couple_id is not null
+$$;
+
+create or replace function public.my_device_ids() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select id from devices where user_id = auth.uid()
+$$;
+
+create or replace function public.new_pair_code() returns text
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare
+  chars text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  bytes bytea;
+  out text;
+begin
+  loop
+    bytes := gen_random_bytes(6);
+    out := '';
+    for i in 0..5 loop
+      out := out || substr(chars, (get_byte(bytes, i) % 32) + 1, 1);
+    end loop;
+    exit when not exists (select 1 from couples where code = out);
+  end loop;
+  return out;
+end $$;
+
+create or replace function public.create_couple(p_name text default null) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  c couples;
+  d uuid;
+begin
+  if uid is null then raise exception 'no_session'; end if;
+  if (select count(*) from devices where user_id = uid and created_at > now() - interval '1 day') >= 5 then
+    raise exception 'too_many';
+  end if;
+  insert into couples (code) values (new_pair_code()) returning * into c;
+  insert into devices (couple_id, role, name, user_id)
+  values (c.id, 'a', nullif(left(trim(coalesce(p_name, '')), 40), ''), uid)
+  returning id into d;
+  return json_build_object('couple_id', c.id, 'device_id', d, 'code', c.code);
+end $$;
+
+create or replace function public.join_couple(p_code text, p_name text default null) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  c couples;
+  d uuid;
+begin
+  if uid is null then raise exception 'no_session'; end if;
+  if (select count(*) from pair_attempts where user_id = uid and at > now() - interval '15 minutes') >= 8 then
+    return json_build_object('error', 'too_many');
+  end if;
+  select * into c from couples where code = upper(trim(coalesce(p_code, '')));
+  if c.id is null then
+    insert into pair_attempts (user_id) values (uid);
+    delete from pair_attempts where at < now() - interval '1 day';
+    return json_build_object('error', 'not_found');
+  end if;
+  perform 1 from couples where id = c.id for update;
+  if (select count(*) from devices where couple_id = c.id) >= 2 then
+    return json_build_object('error', 'full');
+  end if;
+  insert into devices (couple_id, role, name, user_id)
+  values (c.id, 'b', nullif(left(trim(coalesce(p_name, '')), 40), ''), uid)
+  returning id into d;
+  return json_build_object('couple_id', c.id, 'device_id', d, 'code', c.code);
+end $$;
+
+create or replace function public.claim_device(p_device uuid) returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  owner uuid;
+  found_id uuid;
+begin
+  if uid is null then raise exception 'no_session'; end if;
+  select id, user_id into found_id, owner from devices where id = p_device;
+  if found_id is null then return 'missing'; end if;
+  if owner is null then
+    update devices set user_id = uid where id = p_device and user_id is null;
+    return 'ok';
+  end if;
+  if owner = uid then return 'ok'; end if;
+  return 'taken';
+end $$;
+
+create or replace function public.unlink_couple() returns void
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  cid uuid;
+begin
+  if uid is null then raise exception 'no_session'; end if;
+  select couple_id into cid from devices where user_id = uid and couple_id is not null limit 1;
+  if cid is null then return; end if;
+  delete from couples where id = cid;
+end $$;
+
+revoke all on function public.my_couple_ids() from public;
+revoke all on function public.my_device_ids() from public;
+revoke all on function public.new_pair_code() from public, anon, authenticated;
+revoke all on function public.create_couple(text) from public, anon;
+revoke all on function public.join_couple(text, text) from public, anon;
+revoke all on function public.claim_device(uuid) from public, anon;
+revoke all on function public.unlink_couple() from public, anon;
+grant execute on function public.my_couple_ids() to authenticated;
+grant execute on function public.my_device_ids() to authenticated;
+grant execute on function public.create_couple(text) to authenticated;
+grant execute on function public.join_couple(text, text) to authenticated;
+grant execute on function public.claim_device(uuid) to authenticated;
+grant execute on function public.unlink_couple() to authenticated;
+
+revoke update on couples from anon, authenticated;
+grant update (explore_mode) on couples to authenticated;
+revoke update on devices from anon, authenticated;
+grant update (name, tz, morning_at, night_at, push_subscription) on devices to authenticated;
+
+do $$
+declare pol record;
+begin
+  for pol in
+    select policyname, tablename from pg_policies
+    where schemaname = 'public'
+      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts')
+  loop
+    execute format('drop policy if exists %I on public.%I', pol.policyname, pol.tablename);
+  end loop;
+end $$;
+
+create policy "couple read" on couples for select to authenticated
+  using (id in (select public.my_couple_ids()));
+create policy "couple update" on couples for update to authenticated
+  using (id in (select public.my_couple_ids())) with check (id in (select public.my_couple_ids()));
+
+create policy "devices read" on devices for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "devices update own" on devices for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create policy "memories read" on memories for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "memories insert" on memories for insert to authenticated
+  with check (couple_id in (select public.my_couple_ids()) and author_device in (select public.my_device_ids()));
+create policy "memories update" on memories for update to authenticated
+  using (couple_id in (select public.my_couple_ids())) with check (couple_id in (select public.my_couple_ids()));
+create policy "memories delete" on memories for delete to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+
+create policy "missions read" on missions for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "missions insert" on missions for insert to authenticated
+  with check (couple_id in (select public.my_couple_ids()) and requested_by in (select public.my_device_ids()));
+create policy "missions update" on missions for update to authenticated
+  using (couple_id in (select public.my_couple_ids())) with check (couple_id in (select public.my_couple_ids()));
+create policy "missions delete" on missions for delete to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+
+create policy "dates read" on dates for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "dates insert" on dates for insert to authenticated
+  with check (couple_id in (select public.my_couple_ids()) and created_by in (select public.my_device_ids()));
+create policy "dates update" on dates for update to authenticated
+  using (couple_id in (select public.my_couple_ids())) with check (couple_id in (select public.my_couple_ids()));
+create policy "dates delete" on dates for delete to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+
+create policy "snaps read" on snaps for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "snaps insert" on snaps for insert to authenticated
+  with check (couple_id in (select public.my_couple_ids()) and sender in (select public.my_device_ids()));
+create policy "snaps update" on snaps for update to authenticated
+  using (couple_id in (select public.my_couple_ids())) with check (couple_id in (select public.my_couple_ids()));
+create policy "snaps delete" on snaps for delete to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+
+create policy "wishes read" on wishes for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "wishes insert" on wishes for insert to authenticated
+  with check (couple_id in (select public.my_couple_ids()) and created_by in (select public.my_device_ids()));
+create policy "wishes update" on wishes for update to authenticated
+  using (couple_id in (select public.my_couple_ids())) with check (couple_id in (select public.my_couple_ids()));
+create policy "wishes delete" on wishes for delete to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+
+create policy "streak read" on streak_days for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "streak insert" on streak_days for insert to authenticated
+  with check (couple_id in (select public.my_couple_ids()) and device_id in (select public.my_device_ids()));
+create policy "streak delete" on streak_days for delete to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+
+create policy "locations read" on locations for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "locations insert" on locations for insert to authenticated
+  with check (device_id in (select public.my_device_ids()) and couple_id in (select public.my_couple_ids()));
+create policy "locations update" on locations for update to authenticated
+  using (device_id in (select public.my_device_ids())) with check (device_id in (select public.my_device_ids()) and couple_id in (select public.my_couple_ids()));
+create policy "locations delete" on locations for delete to authenticated
+  using (device_id in (select public.my_device_ids()));
+
+create policy "presence own" on presence for all to authenticated
+  using (device_id in (select public.my_device_ids())) with check (device_id in (select public.my_device_ids()));
 
 do $$
 declare t text;
@@ -191,7 +383,13 @@ end $$;
 drop policy if exists "public read memories bucket" on storage.objects;
 drop policy if exists "public upload memories bucket" on storage.objects;
 drop policy if exists "public delete memories bucket" on storage.objects;
+drop policy if exists "couple read memories bucket" on storage.objects;
+drop policy if exists "couple upload memories bucket" on storage.objects;
+drop policy if exists "couple delete memories bucket" on storage.objects;
 
-create policy "public read memories bucket" on storage.objects for select using (bucket_id = 'memories');
-create policy "public upload memories bucket" on storage.objects for insert with check (bucket_id = 'memories');
-create policy "public delete memories bucket" on storage.objects for delete using (bucket_id = 'memories');
+create policy "couple read memories bucket" on storage.objects for select to authenticated
+  using (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c));
+create policy "couple upload memories bucket" on storage.objects for insert to authenticated
+  with check (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c));
+create policy "couple delete memories bucket" on storage.objects for delete to authenticated
+  using (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c));

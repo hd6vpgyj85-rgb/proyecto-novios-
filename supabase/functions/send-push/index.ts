@@ -172,7 +172,31 @@ async function tick() {
   }
 }
 
+const WATCHED = ["missions", "memories", "dates", "snaps"];
+const FRESH_MS = 10 * 60 * 1000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function verifiedRecord(table, type, record) {
+  if (!WATCHED.includes(table) || !record || !UUID_RE.test(String(record.id || ""))) return null;
+  const { data, error } = await supabase.from(table).select("*").eq("id", record.id).maybeSingle();
+  if (error || !data) return null;
+  if (data.couple_id !== record.couple_id) return null;
+  if (type === "INSERT") {
+    const created = new Date(data.created_at).getTime();
+    if (!created || Date.now() - created > FRESH_MS) return null;
+  }
+  if (type === "UPDATE") {
+    if ("status" in record && data.status !== record.status) return null;
+    if (table === "missions" && data.status === "completed" && data.completed_at) {
+      const done = new Date(data.completed_at).getTime();
+      if (done && Date.now() - done > FRESH_MS) return null;
+    }
+  }
+  return data;
+}
+
 Deno.serve(async (req) => {
+  if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
   let payload = {};
   try {
     payload = await req.json();
@@ -181,8 +205,15 @@ Deno.serve(async (req) => {
   }
   const table = payload.table;
   const type = payload.type;
-  const record = payload.record;
+  let record = payload.record;
   const old = payload.old_record;
+
+  if (table) {
+    record = await verifiedRecord(table, type, record);
+    if (!record) return new Response("ignored");
+  } else if (type !== "tick") {
+    return new Response("ignored");
+  }
 
   try {
     if (type === "tick" && !table) {

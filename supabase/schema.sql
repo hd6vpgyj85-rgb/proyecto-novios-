@@ -110,6 +110,16 @@ alter table snaps add column if not exists reply_to uuid;
 alter table snaps drop constraint if exists snaps_kind_check;
 alter table snaps add constraint snaps_kind_check check (kind in ('photo','text','voice'));
 
+create table if not exists locations (
+  device_id uuid primary key references devices(id) on delete cascade,
+  couple_id uuid references couples(id) on delete cascade,
+  lat double precision,
+  lng double precision,
+  accuracy double precision,
+  sharing boolean default false,
+  updated_at timestamptz default now()
+);
+
 alter table couples enable row level security;
 alter table devices enable row level security;
 alter table memories enable row level security;
@@ -118,6 +128,7 @@ alter table dates enable row level security;
 alter table snaps enable row level security;
 alter table streak_days enable row level security;
 alter table wishes enable row level security;
+alter table locations enable row level security;
 
 drop policy if exists "public read couples" on couples;
 drop policy if exists "public insert couples" on couples;
@@ -130,6 +141,7 @@ drop policy if exists "public all dates" on dates;
 drop policy if exists "public all snaps" on snaps;
 drop policy if exists "public all streak_days" on streak_days;
 drop policy if exists "public all wishes" on wishes;
+drop policy if exists "public all locations" on locations;
 
 create policy "public read couples" on couples for select using (true);
 create policy "public insert couples" on couples for insert with check (true);
@@ -142,11 +154,12 @@ create policy "public all dates" on dates for all using (true) with check (true)
 create policy "public all snaps" on snaps for all using (true) with check (true);
 create policy "public all streak_days" on streak_days for all using (true) with check (true);
 create policy "public all wishes" on wishes for all using (true) with check (true);
+create policy "public all locations" on locations for all using (true) with check (true);
 
 do $$
 declare t text;
 begin
-  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples'] loop
+  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

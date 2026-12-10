@@ -666,6 +666,36 @@
   .map-controls button + button { border-top: 1px solid rgba(255, 255, 255, 0.08); }
   .map-controls button.active { color: var(--yellow); }
 
+  .map-controls button { position: relative; }
+  .map-controls .live-dot { position: absolute; top: 10px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: #3ddc97; box-shadow: 0 0 0 2px rgba(26, 8, 51, 0.9); animation: liveBlink 1.6s ease-in-out infinite; }
+  .map-controls .live-dot.off { background: var(--muted); animation: none; }
+  @keyframes liveBlink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .player-dot.sharing::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 2px solid rgba(61, 139, 255, 0.55); background: rgba(61, 139, 255, 0.12); }
+  .partner-dot { cursor: pointer; z-index: 2; }
+  .partner-dot .pd-wrap { display: flex; flex-direction: column; align-items: center; animation: popIn .5s var(--spring) both; }
+  .partner-dot.leaving .pd-wrap { animation: fadeOut .4s ease both; }
+  .partner-dot .pd-ava { position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, var(--coral-pink), var(--magenta)); border: 3px solid #fff; color: #fff; font-family: 'Bebas Neue', sans-serif; font-size: 23px; line-height: 1; padding-top: 2px; box-shadow: 0 6px 18px rgba(201, 52, 155, 0.6); transition: filter .4s ease; }
+  .partner-dot .pd-ava::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; animation: ringPink 2s infinite; }
+  .partner-dot .pd-heart { position: absolute; right: -6px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--coral-pink); font-size: 11px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); animation: heartbeat 1.6s ease-in-out infinite; }
+  .partner-dot .pd-tag { margin-top: 5px; padding: 3px 9px; border-radius: 100px; background: rgba(26, 8, 51, 0.88); border: 1px solid rgba(243, 106, 120, 0.55); color: #fff; font-family: 'Outfit', sans-serif; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .partner-dot.stale .pd-ava { filter: grayscale(.7) brightness(.85); }
+  .partner-dot.stale .pd-ava::after, .partner-dot.stale .pd-heart { animation: none; }
+  .partner-dot.stale .pd-tag { border-color: var(--line); color: var(--muted); }
+  .partner-dot.ping .pd-ava { animation: streakPop .8s var(--spring); }
+  @keyframes ringPink { 0% { box-shadow: 0 0 0 0 rgba(243, 106, 120, 0.75); } 100% { box-shadow: 0 0 0 24px rgba(243, 106, 120, 0); } }
+  .live-card { display: flex; align-items: center; gap: 12px; padding: 14px; margin-bottom: 10px; border-radius: 18px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); transition: border-color .3s ease, background .3s ease; }
+  .live-card.on { border-color: rgba(61, 139, 255, 0.5); background: rgba(61, 139, 255, 0.08); }
+  .live-card.on.partner { border-color: rgba(243, 106, 120, 0.5); background: rgba(243, 106, 120, 0.08); }
+  .lc-ava { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: linear-gradient(135deg, var(--coral-pink), var(--magenta)); border: 2px solid #fff; color: #fff; font-family: 'Bebas Neue', sans-serif; font-size: 22px; padding-top: 2px; }
+  .lc-ava.me { background: #3d8bff; }
+  .live-card:not(.on) .lc-ava { filter: grayscale(.8) brightness(.8); }
+  .lc-txt { min-width: 0; flex: 1; }
+  .lc-txt .t { font-weight: 700; font-size: 15px; }
+  .lc-txt .d { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .lc-live { width: 10px; height: 10px; border-radius: 50%; background: #3ddc97; flex-shrink: 0; box-shadow: 0 0 0 4px rgba(61, 220, 151, 0.18); animation: liveBlink 1.6s ease-in-out infinite; }
+  .lc-live.off { background: var(--muted); box-shadow: none; animation: none; }
+  .live-hint { font-size: 13px; color: var(--muted); line-height: 1.5; text-align: center; padding: 6px 8px 0; }
+
   .fab {
     position: absolute;
     bottom: calc(30px + env(safe-area-inset-bottom));
@@ -2482,6 +2512,7 @@
   <div class="map-controls">
     <button id="btn-globe" aria-label="Ver globo"><span data-icon="globe"></span></button>
     <button id="btn-locate" aria-label="Mi ubicación"><span data-icon="locate"></span></button>
+    <button id="btn-share-loc" aria-label="Ubicación en vivo"><span data-icon="people"></span><span class="live-dot hidden"></span></button>
   </div>
   <button class="fab" id="fab-add" aria-label="Agregar"><span data-icon="plus"></span></button>
   <button class="instant-stack hidden" id="instant-stack" aria-label="Tomar instantánea"><span class="card"></span><span class="card"></span><span class="card top"><i class="thumb"></i><span data-icon="camera"></span></span><span class="badge hidden">0</span></button>
@@ -2540,6 +2571,11 @@ const state = {
   routeToken: 0
 };
 
+const LOC_KEY = "np_share_loc";
+const LOC_LIVE_MS = 3 * 60 * 1000;
+const LOC_HIDE_MS = 12 * 60 * 60 * 1000;
+const loc = { sharing: localStorage.getItem(LOC_KEY) === "1", lastSent: 0, lastLL: null, sending: false, partner: null, wasVisible: false, marker: null, anim: 0, warned: false, timer: null };
+
 const ICONS = {
   heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
   key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
@@ -2570,6 +2606,7 @@ const ICONS = {
   heartCrack: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="m12 13-1-1 2-2-3-3 2-2"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  people: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   hash: '<path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/>',
   alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
   car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
@@ -3073,6 +3110,7 @@ async function unlinkCouple(btn) {
     await supabase.from("snaps").delete().eq("couple_id", state.coupleId);
     await supabase.from("streak_days").delete().eq("couple_id", state.coupleId);
     await supabase.from("wishes").delete().eq("couple_id", state.coupleId);
+    await supabase.from("locations").delete().eq("couple_id", state.coupleId);
     for (const table of ["missions", "memories", "devices"]) {
       const { error: delErr } = await supabase.from(table).delete().eq("couple_id", state.coupleId);
       if (delErr) throw delErr;
@@ -3469,15 +3507,16 @@ function initMap() {
   if (navigator.geolocation) {
     navigator.geolocation.watchPosition(
       (pos) => {
-        const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
         state.myLatLng = ll;
         if (!state.playerMarker) {
           const el = document.createElement("div");
-          el.className = "player-dot";
+          el.className = "player-dot" + (loc.sharing ? " sharing" : "");
           state.playerMarker = new maplibregl.Marker({ element: el }).setLngLat([ll.lng, ll.lat]).addTo(state.map);
         } else {
           state.playerMarker.setLngLat([ll.lng, ll.lat]);
         }
+        if (state.loaded) shareLoc();
         if (!state.centeredOnce) {
           state.centeredOnce = true;
           state.map.flyTo({ center: [ll.lng, ll.lat], zoom: 14.5, duration: 3200, curve: 1.6, essential: true });
@@ -3660,6 +3699,7 @@ async function loadAll() {
   state.loaded = true;
   refreshVisited();
   checkAchievements();
+  loadLocations();
   const params = new URLSearchParams(location.search);
   const deepMission = params.get("mission");
   const deepDate = params.get("date");
@@ -3890,6 +3930,297 @@ document.getElementById("route-close").addEventListener("click", clearRoute);
   });
 });
 
+
+function initialOf(name, fallback) {
+  const n = String(name || "").trim();
+  return n ? n[0].toUpperCase() : fallback;
+}
+
+function agoLabel(ts) {
+  const s = Math.max(0, (Date.now() - new Date(ts).getTime()) / 1000);
+  if (s < 60) return "ahora";
+  if (s < 3600) return `hace ${Math.floor(s / 60)} min`;
+  if (s < 86400) return `hace ${Math.floor(s / 3600)} h`;
+  const d = Math.floor(s / 86400);
+  return `hace ${d} ${d === 1 ? "día" : "días"}`;
+}
+
+function partnerLocVisible() {
+  const p = loc.partner;
+  if (!p || !p.sharing || p.lat == null || p.lng == null || !p.updated_at) return false;
+  return Date.now() - new Date(p.updated_at).getTime() < LOC_HIDE_MS;
+}
+
+function partnerLocLive() {
+  return partnerLocVisible() && Date.now() - new Date(loc.partner.updated_at).getTime() < LOC_LIVE_MS;
+}
+
+function paintLocUi() {
+  const btn = document.getElementById("btn-share-loc");
+  if (btn) {
+    btn.classList.toggle("active", loc.sharing);
+    btn.querySelector(".live-dot").classList.toggle("hidden", !partnerLocVisible());
+    btn.querySelector(".live-dot").classList.toggle("off", !partnerLocLive());
+  }
+  if (state.playerMarker) state.playerMarker.getElement().classList.toggle("sharing", loc.sharing);
+}
+
+async function shareLoc(force = false) {
+  if (!loc.sharing || !state.myLatLng || !state.coupleId || !state.deviceId || loc.sending) return;
+  const now = Date.now();
+  const moved = loc.lastLL ? distanceMeters(loc.lastLL, state.myLatLng) : Infinity;
+  if (!force && !(now - loc.lastSent > 55000 || (moved > 25 && now - loc.lastSent > 8000))) return;
+  loc.sending = true;
+  const ll = { ...state.myLatLng };
+  const { error } = await supabase.from("locations").upsert({
+    device_id: state.deviceId,
+    couple_id: state.coupleId,
+    lat: ll.lat,
+    lng: ll.lng,
+    accuracy: ll.accuracy == null ? null : Math.round(ll.accuracy),
+    sharing: true,
+    updated_at: new Date().toISOString()
+  }, { onConflict: "device_id" });
+  loc.sending = false;
+  if (error) {
+    if (!loc.warned) {
+      loc.warned = true;
+      toast("No se pudo compartir tu ubicación. Revisa que la base de datos esté actualizada", "alert", 4200);
+    }
+    return;
+  }
+  loc.lastSent = now;
+  loc.lastLL = ll;
+}
+
+function currentPosition() {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+    );
+  });
+}
+
+async function setSharing(on) {
+  if (on && !state.myLatLng) {
+    const ll = await currentPosition();
+    if (!ll) {
+      toast("Activa el permiso de ubicación para compartirla", "locate", 3600);
+      return false;
+    }
+    state.myLatLng = ll;
+  }
+  loc.sharing = on;
+  loc.warned = false;
+  localStorage.setItem(LOC_KEY, on ? "1" : "0");
+  paintLocUi();
+  if (on) {
+    await shareLoc(true);
+    toast(`Compartiendo tu ubicación con ${partnerLabel()}`, "people", 3200);
+    vibrate(30);
+  } else {
+    await supabase.from("locations").upsert({ device_id: state.deviceId, couple_id: state.coupleId, lat: null, lng: null, accuracy: null, sharing: false, updated_at: new Date().toISOString() }, { onConflict: "device_id" });
+    loc.lastSent = 0;
+    loc.lastLL = null;
+    toast("Dejaste de compartir tu ubicación", "people", 2800);
+  }
+  return true;
+}
+
+function partnerTagText() {
+  const p = loc.partner;
+  return `${escapeHtml(partnerLabel(true))} · ${agoLabel(p.updated_at)}`;
+}
+
+function moveMarker(marker, to) {
+  const from = marker.getLngLat();
+  const start = performance.now();
+  const id = ++loc.anim;
+  const step = (t) => {
+    if (id !== loc.anim) return;
+    const k = Math.min(1, (t - start) / 900);
+    const e = 1 - Math.pow(1 - k, 3);
+    marker.setLngLat([from.lng + (to.lng - from.lng) * e, from.lat + (to.lat - from.lat) * e]);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function paintPartnerMarker() {
+  if (!state.map) return;
+  if (!partnerLocVisible()) {
+    if (loc.marker) {
+      const el = loc.marker.getElement();
+      el.classList.add("leaving");
+      const m = loc.marker;
+      loc.marker = null;
+      setTimeout(() => m.remove(), 400);
+    }
+    paintLocUi();
+    return;
+  }
+  const p = loc.partner;
+  const to = { lat: Number(p.lat), lng: Number(p.lng) };
+  if (!loc.marker) {
+    const el = document.createElement("div");
+    el.className = "partner-dot mk-host";
+    el.innerHTML = `<span class="pd-wrap"><span class="pd-ava"><span class="pd-in"></span><span class="pd-heart">${icon("heart", true)}</span></span><span class="pd-tag"></span></span>`;
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openLiveSheet();
+    });
+    loc.marker = new maplibregl.Marker({ element: el, anchor: "top", offset: [0, -22] }).setLngLat([to.lng, to.lat]).addTo(state.map);
+  } else {
+    moveMarker(loc.marker, to);
+  }
+  const el = loc.marker.getElement();
+  el.querySelector(".pd-in").textContent = initialOf(state.partnerName, "P");
+  el.querySelector(".pd-tag").innerHTML = partnerTagText();
+  el.classList.toggle("stale", !partnerLocLive());
+  paintLocUi();
+}
+
+function applyPartnerLoc(row, announce = true) {
+  const wasVisible = loc.wasVisible;
+  loc.partner = row ? { ...row } : null;
+  loc.wasVisible = partnerLocVisible();
+  paintPartnerMarker();
+  if (announce && !wasVisible && partnerLocVisible() && partnerLocLive()) {
+    toast(loc.sharing ? `${partnerLabel(true)} está compartiendo su ubicación. Toca para verla` : `${partnerLabel(true)} te comparte su ubicación. Toca para verla`, "people", 4600);
+    vibrate([40, 30, 40]);
+    const t = document.getElementById("toast");
+    t.onclick = () => {
+      t.onclick = null;
+      focusPartner();
+    };
+  }
+  const live = document.getElementById("live-partner-status");
+  if (live) refreshLiveSheet();
+}
+
+async function loadLocations() {
+  if (!state.coupleId) return;
+  const { data, error } = await supabase.from("locations").select("*").eq("couple_id", state.coupleId);
+  if (error) return;
+  const mine = (data || []).find((r) => r.device_id === state.deviceId);
+  if (mine && mine.sharing && localStorage.getItem(LOC_KEY) === null) {
+    loc.sharing = true;
+    localStorage.setItem(LOC_KEY, "1");
+  }
+  const theirs = (data || []).find((r) => r.device_id !== state.deviceId);
+  applyPartnerLoc(theirs || null, false);
+  paintLocUi();
+  shareLoc(true);
+}
+
+function focusPartner() {
+  if (!partnerLocVisible() || !state.map) return;
+  const p = { lat: Number(loc.partner.lat), lng: Number(loc.partner.lng) };
+  if (state.myLatLng && distanceMeters(state.myLatLng, p) > 60) {
+    const b = new maplibregl.LngLatBounds([p.lng, p.lat], [p.lng, p.lat]).extend([state.myLatLng.lng, state.myLatLng.lat]);
+    state.map.fitBounds(b, { padding: { top: 170, bottom: 230, left: 70, right: 70 }, maxZoom: 16, duration: 1800 });
+  } else {
+    state.map.flyTo({ center: [p.lng, p.lat], zoom: 15.8, duration: 1800, essential: true });
+  }
+  setTimeout(() => {
+    if (!loc.marker) return;
+    const el = loc.marker.getElement();
+    el.classList.remove("ping");
+    void el.offsetWidth;
+    el.classList.add("ping");
+  }, 1700);
+}
+
+function liveSheetBody() {
+  const name = localStorage.getItem(LS.name) || "";
+  const vis = partnerLocVisible();
+  let partnerStatus;
+  if (!state.partnerId) partnerStatus = "Aún no se une";
+  else if (!vis) partnerStatus = "No está compartiendo su ubicación";
+  else {
+    const p = { lat: Number(loc.partner.lat), lng: Number(loc.partner.lng) };
+    const dist = state.myLatLng ? ` · a ${formatDistance(distanceMeters(state.myLatLng, p))} de ti` : "";
+    partnerStatus = `${partnerLocLive() ? "En vivo" : "Última vez"} ${agoLabel(loc.partner.updated_at)}${dist}`;
+  }
+  return `
+    <div class="live-card${loc.sharing ? " on" : ""}">
+      <span class="lc-ava me">${escapeHtml(initialOf(name, "T"))}</span>
+      <div class="lc-txt"><div class="t">Tú</div><div class="d">${loc.sharing ? `${partnerLabel(true)} te ve en el mapa` : "No estás compartiendo"}</div></div>
+      <div class="toggle ${loc.sharing ? "on" : ""}" id="toggle-share-loc" role="switch" aria-checked="${loc.sharing}" aria-label="Compartir mi ubicación"><div class="knob"></div></div>
+    </div>
+    <div class="live-card${vis ? " on partner" : ""}">
+      <span class="lc-ava">${escapeHtml(initialOf(state.partnerName, "P"))}</span>
+      <div class="lc-txt"><div class="t">${escapeHtml(partnerLabel(true))}</div><div class="d" id="live-partner-status">${partnerStatus}</div></div>
+      ${vis ? `<span class="lc-live${partnerLocLive() ? "" : " off"}"></span>` : ""}
+    </div>
+    ${vis ? `<div class="btn-row">
+      <button class="big-btn btn-ghost" id="btn-live-route">${icon("route")}<span>Cómo llegar</span></button>
+      <button class="big-btn btn-primary" id="btn-live-see">${icon("people")}<span>${state.myLatLng ? "Ver a los dos" : "Ver en el mapa"}</span></button>
+    </div>` : `<div class="live-hint">${loc.sharing ? `Cuando ${escapeHtml(partnerLabel())} comparta la suya, aparecerá aquí y en el mapa.` : `Compártela para que ${escapeHtml(partnerLabel())} te vea. Solo se actualiza mientras tienes la app abierta y puedes apagarla cuando quieras.`}</div>`}
+  `;
+}
+
+function bindLiveSheet(root) {
+  const tg = root.querySelector("#toggle-share-loc");
+  tg.addEventListener("click", async () => {
+    if (tg.dataset.busy) return;
+    tg.dataset.busy = "1";
+    const on = !loc.sharing;
+    tg.classList.toggle("on", on);
+    const ok = await setSharing(on);
+    delete tg.dataset.busy;
+    if (!ok) tg.classList.toggle("on", !on);
+    refreshLiveSheet();
+  });
+  const route = root.querySelector("#btn-live-route");
+  if (route) route.addEventListener("click", () => {
+    closeSheet();
+    drawRoute({ lat: Number(loc.partner.lat), lng: Number(loc.partner.lng), title: `Con ${partnerLabel()}` });
+  });
+  const see = root.querySelector("#btn-live-see");
+  if (see) see.addEventListener("click", () => {
+    closeSheet();
+    focusPartner();
+  });
+}
+
+function refreshLiveSheet() {
+  const body = document.getElementById("live-body");
+  if (!body) return;
+  body.innerHTML = liveSheetBody();
+  bindLiveSheet(body);
+}
+
+function openLiveSheet() {
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("people")} Ubicación en vivo</h2>
+    <div class="sub">Véanse en el mapa cuando los dos la compartan</div>
+    <div id="live-body">${liveSheetBody()}</div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  bindLiveSheet(backdrop.querySelector("#live-body"));
+}
+
+document.getElementById("btn-share-loc").addEventListener("click", () => openLiveSheet());
+
+loc.timer = setInterval(() => {
+  if (document.hidden) return;
+  shareLoc();
+  if (loc.partner) paintPartnerMarker();
+  const st = document.getElementById("live-partner-status");
+  if (st) refreshLiveSheet();
+}, 30000);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !state.loaded) return;
+  shareLoc(true);
+  loadLocations();
+});
+
 document.getElementById("btn-locate").addEventListener("click", () => {
   if (state.myLatLng) state.map.flyTo({ center: [state.myLatLng.lng, state.myLatLng.lat], zoom: 15.5, duration: 1600, essential: true });
   else toast("Activa el permiso de ubicación en tu navegador", "locate");
@@ -4045,6 +4376,11 @@ function subscribeRealtime() {
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "dates" }, (payload) => {
       const old = payload.old || {};
       if (old.id && state.datesById[old.id]) removeDateMarker(old.id);
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "locations", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      const row = payload.new || {};
+      if (!row.device_id || row.device_id === state.deviceId) return;
+      applyPartnerLoc(row);
     })
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "devices" }, (payload) => {
       const old = payload.old || {};
@@ -6328,6 +6664,10 @@ function openSettings() {
       <div class="label">${icon("compass")}<div>Mapa por descubrir<span class="hint">Juárez a oscuras hasta que lo exploren · para los dos</span></div></div>
       <div class="toggle ${state.couple && state.couple.explore_mode ? "on" : ""}" id="toggle-explore"><div class="knob"></div></div>
     </div>
+    <div class="settings-row">
+      <div class="label">${icon("people")}<div>Compartir mi ubicación<span class="hint">${escapeHtml(partnerLabel(true))} te ve en el mapa mientras tienes la app abierta</span></div></div>
+      <div class="toggle ${loc.sharing ? "on" : ""}" id="toggle-loc"><div class="knob"></div></div>
+    </div>
     <div class="settings-group">Recordatorios</div>
     ${reminderRow("morning_at", "sun", "Buenos días", "Para mandarle algo al despertar", "08:00")}
     ${reminderRow("night_at", "moon", "Buenas noches", "Y para no perder la racha", "22:30")}
@@ -6343,6 +6683,17 @@ function openSettings() {
   `);
 
   backdrop.querySelector("#btn-unlink").addEventListener("click", () => openUnlinkConfirm());
+
+  const locToggle = backdrop.querySelector("#toggle-loc");
+  locToggle.addEventListener("click", async () => {
+    if (locToggle.dataset.busy) return;
+    locToggle.dataset.busy = "1";
+    const on = !loc.sharing;
+    locToggle.classList.toggle("on", on);
+    const ok = await setSharing(on);
+    delete locToggle.dataset.busy;
+    if (!ok) locToggle.classList.toggle("on", !on);
+  });
 
   const exToggle = backdrop.querySelector("#toggle-explore");
   exToggle.addEventListener("click", async () => {
@@ -6589,28 +6940,54 @@ function refreshVisited() {
   if (state.map) state.map.triggerRepaint();
 }
 
-const LEVEL_XP = { place: 30, day: 10, mission: 20 };
+const LEVEL_XP = { place: 25, day: 10, week: 30, mission: 15 };
+const LEVEL_MISSIONS_PER_DAY = 3;
+const LEVEL_PLACE_RADIUS = 150;
+const HEART_COST = [20, 30, 45, 70, 100, 140, 190, 260, 350, 450];
 const LEVEL_TITLES = ["Recién conocidos", "Primeras citas", "Inseparables", "Cómplices", "Aventureros", "Almas gemelas", "Exploradores de Juárez", "Equipo imparable", "Amor de película", "Leyendas del amor"];
+const LEVEL_KEY = "np_level_v2";
 
 function levelTitle(level) {
   return LEVEL_TITLES[Math.min(level, LEVEL_TITLES.length) - 1];
 }
 
 function heartSize(level) {
-  return 20 + (level - 1) * 10;
+  if (level <= HEART_COST.length) return HEART_COST[level - 1];
+  return HEART_COST[HEART_COST.length - 1] + 100 * (level - HEART_COST.length);
 }
 
 function levelStats() {
-  const places = new Set(visitedPoints().map((p) => `${Number(p.lat).toFixed(4)},${Number(p.lng).toFixed(4)}`)).size;
-  let days = 0;
-  if (state.streak && state.streakDays) state.streakDays.forEach((_, day) => { if (state.streak.full(day)) days += 1; });
-  const missions = Object.values(state.missionsById).filter((m) => m.status === "completed").length;
-  return { places, days, missions };
+  const centers = [];
+  visitedPoints().forEach((p) => {
+    const pt = { lat: Number(p.lat), lng: Number(p.lng) };
+    if (!Number.isFinite(pt.lat) || !Number.isFinite(pt.lng)) return;
+    if (!centers.some((c) => distanceMeters(c, pt) < LEVEL_PLACE_RADIUS)) centers.push(pt);
+  });
+  const fullDays = [];
+  if (state.streak && state.streakDays) state.streakDays.forEach((_, day) => { if (state.streak.full(day)) fullDays.push(day); });
+  fullDays.sort();
+  let weeks = 0;
+  let run = 0;
+  fullDays.forEach((day, i) => {
+    run = i > 0 && shiftDay(fullDays[i - 1], 1) === day ? run + 1 : 1;
+    if (run % 7 === 0) weeks += 1;
+  });
+  const perDay = new Map();
+  let missionsRaw = 0;
+  Object.values(state.missionsById).forEach((m) => {
+    if (m.status !== "completed") return;
+    missionsRaw += 1;
+    const key = localDay(new Date(m.completed_at || m.created_at || Date.now()));
+    perDay.set(key, (perDay.get(key) || 0) + 1);
+  });
+  let missions = 0;
+  perDay.forEach((n) => { missions += Math.min(LEVEL_MISSIONS_PER_DAY, n); });
+  return { places: centers.length, days: fullDays.length, weeks, missions, missionsRaw };
 }
 
 function coupleLevel() {
   const stats = levelStats();
-  const xp = stats.places * LEVEL_XP.place + stats.days * LEVEL_XP.day + stats.missions * LEVEL_XP.mission;
+  const xp = stats.places * LEVEL_XP.place + stats.days * LEVEL_XP.day + stats.weeks * LEVEL_XP.week + stats.missions * LEVEL_XP.mission;
   let level = 1;
   let rest = xp;
   while (rest >= heartSize(level) * 5) {
@@ -6828,11 +7205,12 @@ function checkLevel() {
   paintLevelChip(lv);
   let prev = null;
   try {
-    prev = JSON.parse(localStorage.getItem("np_level") || "null");
+    prev = JSON.parse(localStorage.getItem(LEVEL_KEY) || "null");
   } catch (e) {}
   const score = lv.level * 10 + lv.full;
   const prevScore = prev ? prev.level * 10 + prev.full : -1;
-  if (score > prevScore) localStorage.setItem("np_level", JSON.stringify({ level: lv.level, full: lv.full }));
+  if (score > prevScore) localStorage.setItem(LEVEL_KEY, JSON.stringify({ level: lv.level, full: lv.full }));
+  localStorage.removeItem("np_level");
   if (!prev || score <= prevScore) return;
   if (lv.level > prev.level) {
     const def = HEART_TYPES[heartType(lv.level) - 1];
@@ -6881,7 +7259,7 @@ function openLevel() {
     <div class="lvl-row">
       <div class="ico-box ${cls}">${icon(ico)}</div>
       <div><div class="t">${t}</div><div class="d">${d}</div></div>
-      <div class="v">${n}<small>+${n * pts}</small></div>
+      <div class="v">${n}<small>+${pts}</small></div>
     </div>`;
   const cells = HEART_TYPES.map((h, i) => {
     const l = i + 1;
@@ -6900,9 +7278,9 @@ function openLevel() {
     </div>
     <div class="list-title spaced">Cómo suben de nivel</div>
     <div class="lvl-rows">
-      ${row("pin", "", "Lugares descubiertos", `+${LEVEL_XP.place} por cada lugar nuevo juntos`, st.places, LEVEL_XP.place)}
-      ${row("flame", "alt", "Días de racha", `+${LEVEL_XP.day} por cada día que los dos se escriben`, st.days, LEVEL_XP.day)}
-      ${row("target", "done", "Misiones confirmadas", `+${LEVEL_XP.mission} cuando el otro la confirma`, st.missions, LEVEL_XP.mission)}
+      ${row("pin", "", "Lugares descubiertos", `+${LEVEL_XP.place} por cada lugar nuevo juntos`, st.places, st.places * LEVEL_XP.place)}
+      ${row("flame", "alt", "Días de racha", `+${LEVEL_XP.day} por día y +${LEVEL_XP.week} extra cada 7 seguidos`, st.days, st.days * LEVEL_XP.day + st.weeks * LEVEL_XP.week)}
+      ${row("target", "done", "Misiones confirmadas", `+${LEVEL_XP.mission} cada una · cuentan hasta ${LEVEL_MISSIONS_PER_DAY} por día`, st.missionsRaw, st.missions * LEVEL_XP.mission)}
     </div>
     <div class="list-title spaced">Colección de corazones</div>
     <div class="hc-grid">${cells}</div>

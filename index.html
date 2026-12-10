@@ -2693,6 +2693,17 @@
   @keyframes skWing { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-14deg); } }
   @keyframes skEarL { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-12deg); } 90% { transform: rotate(4deg); } }
   @keyframes skEarR { 0%, 40%, 100% { transform: rotate(0); } 50% { transform: rotate(12deg); } 60% { transform: rotate(-4deg); } }
+  .stk .sk-shadow { transform-origin: center; }
+  .stk-carta .sk-shadow, .stk-anillo .sk-shadow { animation: skShadowF 3.2s ease-in-out infinite; }
+  .stk-diamante .sk-shadow { animation: skShadowF 4.4s ease-in-out infinite; }
+  .stk-regalo .sk-shadow { animation: skShadowHop 2.6s cubic-bezier(.4, 0, .3, 1) infinite; }
+  .stk-osito .sk-shadow, .stk-pato .sk-shadow, .stk-conejo .sk-shadow { animation: skShadowB 2.8s ease-in-out infinite; }
+  .stk-corazon .sk-shadow { animation: skShadowBeat 1.5s ease-in-out infinite; }
+  @keyframes skShadowF { 0%, 100% { transform: scale(1); } 50% { transform: scale(.84); } }
+  @keyframes skShadowHop { 0%, 14%, 38%, 100% { transform: scale(1); } 24% { transform: scale(.78); } }
+  @keyframes skShadowB { 0%, 70%, 100% { transform: scale(1); } 45% { transform: scale(.9); } }
+  @keyframes skShadowBeat { 0%, 40%, 100% { transform: scale(1); } 12% { transform: scale(1.07); } 32% { transform: scale(1.04); } }
+  .stk-corazon .sk-bow { transform-origin: 50% 80%; animation: skBow 1.5s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .stk * { animation: none !important; } }
 
   .gbox { display: block; width: 100%; height: 100%; overflow: visible; }

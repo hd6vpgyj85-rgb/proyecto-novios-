@@ -1050,15 +1050,29 @@ function openUnlinkConfirm() {
 }
 
 async function loadPartner() {
-  const { data } = await supabase.from("devices").select("*").eq("couple_id", state.coupleId);
-  (data || []).forEach((d) => {
+  const { data, error } = await supabase.from("devices").select("*").eq("couple_id", state.coupleId);
+  if (error || !data) return;
+  const first = !loadPartner.done;
+  const prevMe = state.me ? { ...state.me } : null;
+  const prevPartner = state.partnerRow ? { ...state.partnerRow } : null;
+  data.forEach((d) => {
     if (d.id === state.deviceId) {
       state.me = d;
     } else {
+      state.partnerRow = d;
       state.partnerId = d.id;
       state.partnerName = d.name ? String(d.name).replace(/[<>&"'`]/g, "").trim().slice(0, 40) || null : null;
     }
   });
+  loadPartner.done = true;
+  if (first) {
+    pendingAskOnLoad();
+  } else {
+    dlNotify(prevMe, state.me, true);
+    dlNotify(prevPartner, state.partnerRow, false);
+  }
+  applyMediaGuard();
+  refreshDownloadCard();
 }
 
 const NAME = ["coalesce", ["get", "name:es"], ["get", "name:latin"], ["get", "name"]];
@@ -1663,8 +1677,19 @@ async function loadAll() {
   const deepOtd = params.get("otd");
   const deepDays = params.get("days");
   const deepCapsule = params.get("capsule");
-  const hadDeep = !!(deepMission || deepDate || deepStreak || deepMemory || deepGreet || deepDays || deepCapsule);
-  if (deepCapsule) {
+  const deepDownloads = params.get("downloads");
+  const hadDeep = !!(deepMission || deepDate || deepStreak || deepMemory || deepGreet || deepDays || deepCapsule || deepDownloads);
+  if (deepDownloads) {
+    loadPartner().then(() => {
+      const p = state.partnerRow;
+      if (p && p.dl_request_at) {
+        localStorage.setItem("np_dl_seen", p.dl_request_at);
+        openDownloadAsk();
+      } else {
+        openSettings();
+      }
+    });
+  } else if (deepCapsule) {
     extras.capsGreeted = true;
     extrasP.then(() => (extras.caps[deepCapsule] ? openCapsule(extras.caps[deepCapsule]) : openCapsules()));
   } else if (deepDays) {
@@ -2832,7 +2857,7 @@ function openMemoryDetail(row) {
     <div class="meta-line">${row.place_name ? escapeHtml(row.place_name) + " · " : ""}${formatDate(row.created_at)} · dejado por ${escapeHtml(author)}</div>
     ${anniv ? `<div class="place-pill">${icon("history")}${escapeHtml(anniv.label)} · un día como hoy</div>` : ""}
     ${row.photo_url && safeUrl(row.photo_url) ? `<button class="detail-photo-wrap" id="btn-photo" aria-label="Ver foto completa"><img class="detail-photo" data-media="${escapeHtml(row.photo_url)}" alt=""><span class="zoom-hint">${icon("expand")}Ver foto</span></button>` : ""}
-    ${row.video_url && safeUrl(row.video_url) ? `<div class="detail-video"><video controls playsinline preload="metadata" data-media="${escapeHtml(row.video_url)}"${row.video_poster && safeUrl(row.video_poster) ? ` data-poster="${escapeHtml(row.video_poster)}"` : ""}></video></div>` : ""}
+    ${row.video_url && safeUrl(row.video_url) ? `<div class="detail-video"><video controls playsinline preload="metadata" data-media="${escapeHtml(row.video_url)}"${row.video_poster && safeUrl(row.video_poster) ? ` data-poster="${escapeHtml(row.video_poster)}"` : ""}></video></div>${canDownload() ? `<button class="link-btn dl-video" id="btn-dl-video">${icon("download")}<span>Descargar video</span></button>` : ""}` : ""}
     ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}
     ${row.voice_url && safeUrl(row.voice_url) ? voicePlayerHtml(row.voice_url) : ""}
     ${row.song ? songHtml(row.song) : ""}
@@ -2842,6 +2867,8 @@ function openMemoryDetail(row) {
   `);
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
   backdrop.querySelector("#btn-manage-memory").addEventListener("click", () => openMemoryManage(row));
+  const dlVid = backdrop.querySelector("#btn-dl-video");
+  if (dlVid) dlVid.addEventListener("click", () => downloadMedia(row.video_url, "video"));
   const tripBtn = backdrop.querySelector("#btn-outing-memory");
   if (tripBtn) {
     tripBtn.addEventListener("click", () => {
@@ -3028,7 +3055,7 @@ function openVideoLightbox(m, onMap = null) {
   const caption = photoCaption(m);
   lb.innerHTML = `
     <div class="lb-top">
-      <div class="lb-group">${onMap ? `<button class="lb-btn" id="lb-map" aria-label="Ver en el mapa">${icon("pin")}</button>` : ""}</div>
+      <div class="lb-group">${canDownload() ? `<button class="lb-btn" id="lb-dl" aria-label="Descargar">${icon("download")}</button>` : ""}${onMap ? `<button class="lb-btn" id="lb-map" aria-label="Ver en el mapa">${icon("pin")}</button>` : ""}</div>
       <button class="lb-btn" id="lb-close" aria-label="Cerrar">${icon("x")}</button>
     </div>
     <div class="lb-stage"><video controls autoplay playsinline data-media="${escapeHtml(m.video_url)}"${m.video_poster ? ` data-poster="${escapeHtml(m.video_poster)}"` : ""}></video></div>
@@ -3047,6 +3074,8 @@ function openVideoLightbox(m, onMap = null) {
   };
   document.addEventListener("keydown", onKey);
   lb.querySelector("#lb-close").addEventListener("click", close);
+  const dlBtn = lb.querySelector("#lb-dl");
+  if (dlBtn) dlBtn.addEventListener("click", () => downloadMedia(m.video_url, "video"));
   const mapBtn = lb.querySelector("#lb-map");
   if (mapBtn) mapBtn.addEventListener("click", () => {
     close();
@@ -3060,7 +3089,7 @@ function openLightbox(src, thumb, captionHtml, onMap = null) {
   lb.innerHTML = `
     <div class="lb-top">
       <div class="lb-group">
-        <a class="lb-btn" data-media="${escapeHtml(src)}" target="_blank" rel="noopener" aria-label="Abrir original">${icon("download")}</a>
+        ${canDownload() ? `<button class="lb-btn" id="lb-dl" aria-label="Descargar">${icon("download")}</button>` : ""}
         ${onMap ? `<button class="lb-btn" id="lb-map" aria-label="Ver en el mapa">${icon("pin")}</button>` : ""}
       </div>
       <button class="lb-btn" id="lb-close" aria-label="Cerrar">${icon("x")}</button>
@@ -3124,6 +3153,8 @@ function openLightbox(src, thumb, captionHtml, onMap = null) {
   };
   document.addEventListener("keydown", onKey);
   lb.querySelector("#lb-close").addEventListener("click", close);
+  const dlBtn = lb.querySelector("#lb-dl");
+  if (dlBtn) dlBtn.addEventListener("click", () => downloadMedia(src, "foto"));
   const mapBtn = lb.querySelector("#lb-map");
   if (mapBtn) {
     mapBtn.addEventListener("click", () => {
@@ -4117,6 +4148,7 @@ function hydrateMedia(root) {
   els.forEach((el) => {
     const url = el.getAttribute("data-media");
     el.removeAttribute("data-media");
+    if (el.tagName === "VIDEO") guardVideo(el);
     signMedia(url).then((u) => {
       if (el.tagName === "A") el.href = u;
       else el.src = u;
@@ -4133,6 +4165,285 @@ function hydrateMedia(root) {
   root.querySelectorAll("[data-voice]").forEach((el) => voices.push(el));
   voices.forEach((el) => signMedia(el.dataset.voice));
 }
+
+const dlState = { timer: 0, busy: false };
+
+function dlUntil(d) {
+  const t = d && d.dl_until ? new Date(d.dl_until).getTime() : 0;
+  return t > Date.now() ? t : 0;
+}
+
+function canDownload() {
+  return !!dlUntil(state.me);
+}
+
+function dlForever(t) {
+  return t && new Date(t).getFullYear() > 2900;
+}
+
+function dlLabel(t) {
+  if (!t) return "";
+  if (dlForever(t)) return "sin límite de tiempo";
+  const d = new Date(t);
+  const today = new Date();
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const hour = d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === today.toDateString()) return `hasta hoy a las ${hour}`;
+  if (d.toDateString() === tomorrow.toDateString()) return `hasta mañana a las ${hour}`;
+  return `hasta el ${d.toLocaleDateString("es-MX", { day: "numeric", month: "long" })} a las ${hour}`;
+}
+
+function guardVideo(v, ok = canDownload()) {
+  if (ok) {
+    v.removeAttribute("controlslist");
+    v.removeAttribute("disablepictureinpicture");
+  } else {
+    v.setAttribute("controlslist", "nodownload noremoteplayback");
+    v.setAttribute("disablepictureinpicture", "");
+  }
+}
+
+function applyMediaGuard() {
+  const ok = canDownload();
+  document.body.classList.toggle("dl-ok", ok);
+  document.querySelectorAll("video").forEach((v) => guardVideo(v, ok));
+  clearTimeout(dlState.timer);
+  const left = dlUntil(state.me) - Date.now();
+  if (left > 0 && left < 2147000000) {
+    dlState.timer = setTimeout(() => {
+      applyMediaGuard();
+      refreshDownloadCard();
+    }, left + 500);
+  }
+}
+
+function pingDownloadPush(deviceId) {
+  if (!deviceId) return;
+  try {
+    fetch(`${cfg.SUPABASE_URL}/functions/v1/send-push`, { method: "POST", mode: "no-cors", keepalive: true, body: JSON.stringify({ type: "download", device: deviceId }) }).catch(() => {});
+  } catch (e) {}
+}
+
+function dlNotify(prev, row, mine) {
+  if (!row) return;
+  const who = partnerLabel(true);
+  if (!mine) {
+    if (row.dl_request_at && (!prev || prev.dl_request_at !== row.dl_request_at)) {
+      localStorage.setItem("np_dl_seen", row.dl_request_at);
+      toast(`${who} quiere descargar fotos y videos. Toca para responder`, "download", 6000);
+      document.getElementById("toast").onclick = () => openDownloadAsk();
+      vibrate([40, 60, 40]);
+    }
+    return;
+  }
+  if (!prev) return;
+  if (dlUntil(row) && !dlUntil(prev)) {
+    toast(`${who} aceptó: ya puedes descargar fotos y videos ${dlLabel(row.dl_until)}`, "download", 5200);
+    vibrate([40, 60, 40]);
+  } else if (row.dl_answer === "no" && prev.dl_answer !== "no") {
+    toast(`${who} prefirió no permitir la descarga`, "lock", 4200);
+  } else if (row.dl_answer === "revoked" && prev.dl_answer !== "revoked" && dlUntil(prev)) {
+    toast(`${who} quitó el permiso de descarga`, "lock", 4200);
+  }
+}
+
+function pendingAskOnLoad() {
+  const p = state.partnerRow;
+  if (!p || !p.dl_request_at || localStorage.getItem("np_dl_seen") === p.dl_request_at) return;
+  localStorage.setItem("np_dl_seen", p.dl_request_at);
+  setTimeout(() => {
+    if (document.querySelector(".dl-hero") || !state.partnerRow || !state.partnerRow.dl_request_at) return;
+    toast(`${partnerLabel(true)} quiere descargar fotos y videos. Toca para responder`, "download", 6500);
+    document.getElementById("toast").onclick = () => openDownloadAsk();
+  }, 3800);
+}
+
+async function dlAction(name, args, done) {
+  if (dlState.busy) return;
+  dlState.busy = true;
+  const { data, error } = await rpc(name, args || {});
+  dlState.busy = false;
+  if (error) {
+    toast(rpcMissing(error) || String(error.code) === "42703" ? "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase" : isNetworkError(error) ? "Necesitas conexión para hacer esto" : "No se pudo. Intenta de nuevo", "alert", 4600);
+    return false;
+  }
+  await loadPartner();
+  if (done) done(data);
+  return true;
+}
+
+function answerDownload(allow, hours) {
+  return dlAction("answer_download", { p_allow: allow, p_hours: hours }, () => {
+    pingDownloadPush(state.partnerId);
+    const who = partnerLabel();
+    toast(allow ? `Listo: ${who} puede descargar ${hours ? "durante 24 horas" : "sin límite de tiempo"}` : `No le diste permiso a ${who}`, allow ? "download" : "lock", 3800);
+  });
+}
+
+function openDownloadAsk() {
+  const p = state.partnerRow;
+  if (!p || !p.dl_request_at) {
+    toast("No hay solicitudes de descarga pendientes", "download");
+    return;
+  }
+  const who = partnerLabel(true);
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <div class="dl-hero">${icon("download")}</div>
+    <h2 class="center">Permiso para descargar</h2>
+    <div class="sub center">${escapeHtml(who)} quiere guardar en su teléfono fotos y videos de su mapa. Mientras no aceptes, nadie puede descargarlos desde la app.</div>
+    <button class="big-btn btn-pink" id="dl-yes-24">${icon("clock")}<span>Permitir por 24 horas</span></button>
+    <button class="big-btn btn-ghost" id="dl-yes-all">${icon("checkCircle")}<span>Permitir siempre</span></button>
+    <button class="big-btn btn-ghost btn-danger" id="dl-no">${icon("x")}<span>No permitir</span></button>
+    <div class="dl-foot">Puedes quitar el permiso cuando quieras en Ajustes, sección Privacidad.</div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  const go = (allow, hours) => async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    b.innerHTML = spinner();
+    const ok = await answerDownload(allow, hours);
+    if (ok) closeSheet();
+    else {
+      b.disabled = false;
+      openDownloadAsk();
+    }
+  };
+  backdrop.querySelector("#dl-yes-24").addEventListener("click", go(true, 24));
+  backdrop.querySelector("#dl-yes-all").addEventListener("click", go(true, 0));
+  backdrop.querySelector("#dl-no").addEventListener("click", go(false, 0));
+}
+
+function downloadCardHtml() {
+  const me = state.me || {};
+  const p = state.partnerRow;
+  const who = partnerLabel();
+  const Who = partnerLabel(true);
+  const parts = [];
+  if (p && p.dl_request_at) {
+    parts.push(`<div class="dl-card ask">
+      <div class="dl-top">${icon("download")}<div><strong>${escapeHtml(Who)} quiere descargar fotos y videos</strong><span>Decide si le das permiso</span></div></div>
+      <button class="big-btn btn-pink" data-dl="ask">${icon("checkCircle")}<span>Responder</span></button>
+    </div>`);
+  } else if (p && dlUntil(p)) {
+    parts.push(`<div class="dl-card">
+      <div class="dl-top">${icon("checkCircle")}<div><strong>${escapeHtml(Who)} puede descargar</strong><span>Permiso ${escapeHtml(dlLabel(p.dl_until))}</span></div></div>
+      <button class="big-btn btn-ghost btn-danger" data-dl="revoke">${icon("lock")}<span>Quitar permiso</span></button>
+    </div>`);
+  }
+  if (dlUntil(me)) {
+    parts.push(`<div class="dl-card ok">
+      <div class="dl-top">${icon("download")}<div><strong>Puedes descargar fotos y videos</strong><span>Permiso ${escapeHtml(dlLabel(me.dl_until))}</span><span>Abre una foto o un video y toca el botón de descarga</span></div></div>
+      <button class="big-btn btn-ghost" data-dl="stop">${icon("lock")}<span>Dejar de descargar</span></button>
+    </div>`);
+  } else if (me.dl_request_at) {
+    parts.push(`<div class="dl-card wait">
+      <div class="dl-top">${icon("clock")}<div><strong>Esperando a que ${escapeHtml(who)} acepte</strong><span>Le llegó un aviso para que te dé permiso</span></div></div>
+      <button class="big-btn btn-ghost" data-dl="cancel">${icon("x")}<span>Cancelar solicitud</span></button>
+    </div>`);
+  } else {
+    const denied = me.dl_answer === "no" && me.dl_answer_at && Date.now() - new Date(me.dl_answer_at).getTime() < 86400000;
+    parts.push(`<div class="dl-card">
+      <div class="dl-top">${icon("lock")}<div><strong>Fotos y videos protegidos</strong><span>Nadie puede guardarlos ni descargarlos desde la app. Para descargar, ${escapeHtml(who)} tiene que estar de acuerdo.${denied ? ` La última vez prefirió no permitirlo.` : ""}</span></div></div>
+      <button class="big-btn btn-ghost" data-dl="request"${state.partnerId ? "" : " disabled"}>${icon("download")}<span>${state.partnerId ? "Pedir permiso para descargar" : "Primero se tiene que unir tu pareja"}</span></button>
+    </div>`);
+  }
+  return `<div class="dl-wrap" id="dl-wrap">${parts.join("")}</div>`;
+}
+
+function bindDownloadCard(root) {
+  root.querySelectorAll("[data-dl]").forEach((b) => b.addEventListener("click", async () => {
+    const k = b.dataset.dl;
+    if (k === "ask") {
+      openDownloadAsk();
+      return;
+    }
+    b.disabled = true;
+    b.innerHTML = spinner();
+    if (k === "request") {
+      await dlAction("request_download", {}, () => {
+        pingDownloadPush(state.deviceId);
+        toast(`Listo: le avisamos a ${partnerLabel()} para que te dé permiso`, "download", 3800);
+      });
+    } else if (k === "cancel" || k === "stop") {
+      await dlAction("cancel_download", {}, () => toast(k === "stop" ? "Listo, las fotos vuelven a estar protegidas" : "Solicitud cancelada", "lock"));
+    } else if (k === "revoke") {
+      await dlAction("revoke_download", {}, () => toast(`Listo: ${partnerLabel()} ya no puede descargar`, "lock"));
+    }
+    refreshDownloadCard();
+  }));
+}
+
+function refreshDownloadCard() {
+  const wrap = document.getElementById("dl-wrap");
+  if (!wrap) return;
+  const tmp = document.createElement("div");
+  tmp.innerHTML = downloadCardHtml();
+  const next = tmp.firstElementChild;
+  wrap.replaceWith(next);
+  bindDownloadCard(next);
+}
+
+async function downloadMedia(url, base = "nuestro-mapa") {
+  if (!canDownload()) {
+    toast(`Para descargar necesitas permiso de ${partnerLabel()}. Pídelo en Ajustes, sección Privacidad`, "lock", 4600);
+    return;
+  }
+  try {
+    const signed = await signMedia(url);
+    const res = await fetch(signed);
+    if (!res.ok) throw new Error("http");
+    const blob = await res.blob();
+    const sub = (blob.type.split("/")[1] || "jpg").split(";")[0];
+    const ext = sub === "jpeg" ? "jpg" : sub === "quicktime" ? "mov" : sub;
+    const file = new File([blob], `${base}-${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 6)}.${ext}`, { type: blob.type || "application/octet-stream" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+      }
+    }
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 5000);
+    toast("Guardado en tus descargas", "download");
+  } catch (e) {
+    toast("No se pudo descargar. Revisa tu conexión", "alert");
+  }
+}
+
+document.addEventListener("contextmenu", (e) => {
+  if (canDownload()) return;
+  const t = e.target;
+  if (t && t.closest && t.closest("img, video, .photo-pick, .detail-photo-wrap, .g-item, .alb-photo, .lb-stage")) e.preventDefault();
+});
+
+document.addEventListener("dragstart", (e) => {
+  if (canDownload()) return;
+  const t = e.target;
+  if (t && (t.tagName === "IMG" || t.tagName === "VIDEO")) e.preventDefault();
+});
+
+document.addEventListener("visibilitychange", () => {
+  const hide = document.visibilityState === "hidden" && !canDownload();
+  document.body.classList.toggle("media-veil", hide);
+  if (hide) document.querySelectorAll("video").forEach((v) => { try { v.pause(); } catch (e) {} });
+});
+
+window.addEventListener("pagehide", () => {
+  if (!canDownload()) document.body.classList.add("media-veil");
+});
+
+window.addEventListener("pageshow", () => {
+  if (document.visibilityState === "visible") document.body.classList.remove("media-veil");
+});
 
 document.addEventListener("click", (e) => {
   if (e.target.closest && e.target.closest("#btn-free-space")) openSpaceManager();
@@ -9880,7 +10191,8 @@ async function privacySectionHtml() {
 async function mountPrivacy(backdrop) {
   const slot = backdrop.querySelector("#privacy-slot");
   if (!slot) return;
-  slot.innerHTML = await privacySectionHtml();
+  slot.innerHTML = (await privacySectionHtml()) + downloadCardHtml();
+  bindDownloadCard(slot);
   const rerender = () => mountPrivacy(backdrop);
   const lockT = slot.querySelector("#toggle-lock");
   lockT.addEventListener("click", () => {

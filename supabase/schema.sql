@@ -388,6 +388,69 @@ $$;
 revoke all on function public.my_storage() from public, anon;
 grant execute on function public.my_storage() to authenticated;
 
+alter table devices add column if not exists dl_request_at timestamptz;
+alter table devices add column if not exists dl_until timestamptz;
+alter table devices add column if not exists dl_answer text;
+alter table devices add column if not exists dl_answer_at timestamptz;
+alter table devices add column if not exists dl_pushed_at timestamptz;
+
+create or replace function public.request_download() returns timestamptz
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  t timestamptz := now();
+begin
+  update devices set dl_request_at = t, dl_answer = null, dl_answer_at = null
+  where id in (select public.my_device_ids())
+    and (dl_until is null or dl_until < now());
+  if not found then return null; end if;
+  return t;
+end $$;
+
+create or replace function public.cancel_download() returns void
+language sql volatile security definer set search_path = public as $$
+  update devices set dl_request_at = null, dl_until = null
+  where id in (select public.my_device_ids());
+$$;
+
+create or replace function public.answer_download(p_allow boolean, p_hours integer default 24) returns integer
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  n integer;
+begin
+  update devices d set
+    dl_until = case when p_allow then (case when coalesce(p_hours, 0) <= 0 then timestamptz '2999-01-01' else now() + make_interval(hours => least(p_hours, 720)) end) else null end,
+    dl_request_at = null,
+    dl_answer = case when p_allow then 'yes' else 'no' end,
+    dl_answer_at = now()
+  where d.couple_id in (select public.my_couple_ids())
+    and d.id not in (select public.my_device_ids())
+    and d.dl_request_at is not null;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+create or replace function public.revoke_download() returns integer
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  n integer;
+begin
+  update devices d set dl_until = null, dl_request_at = null, dl_answer = 'revoked', dl_answer_at = now()
+  where d.couple_id in (select public.my_couple_ids())
+    and d.id not in (select public.my_device_ids())
+    and (d.dl_until is not null or d.dl_request_at is not null);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+revoke all on function public.request_download() from public, anon;
+revoke all on function public.cancel_download() from public, anon;
+revoke all on function public.answer_download(boolean, integer) from public, anon;
+revoke all on function public.revoke_download() from public, anon;
+grant execute on function public.request_download() to authenticated;
+grant execute on function public.cancel_download() to authenticated;
+grant execute on function public.answer_download(boolean, integer) to authenticated;
+grant execute on function public.revoke_download() to authenticated;
+
 revoke update on couples from anon, authenticated;
 grant update (explore_mode) on couples to authenticated;
 revoke update on devices from anon, authenticated;

@@ -27,6 +27,8 @@
     mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+    check: '<path d="M21.8 10A10 10 0 1 1 17 3.34"/><path d="m9 11 3 3L22 4"/>',
     folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'
   };
   const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
@@ -227,7 +229,7 @@
         <h2>Almacenamiento por tipo <span class="r">${bytes(t.bytes)}</span></h2>
         ${stackHtml(t)}
         ${legendHtml(t)}
-        ${d.orphans.bytes ? `<div class="note">${icon("folder")}<div>${bytes(d.orphans.bytes)} en ${d.orphans.folders} ${d.orphans.folders === 1 ? "carpeta" : "carpetas"} de parejas que ya no existen (contado en Sin usar).</div></div>` : ""}
+        ${t.unusedFiles ? `<div class="note">${icon("folder")}<div class="grow">${bytes(t.unused)} en ${pl(t.unusedFiles, "archivo", "archivos")} sin usar${d.orphans.files ? `, de ellos ${bytes(d.orphans.bytes)} en ${d.orphans.folders} ${d.orphans.folders === 1 ? "carpeta" : "carpetas"} de parejas que ya no existen` : ""}.<br><button class="btn btn-ghost btn-sm" id="btn-clean">${icon("trash")}Liberar espacio</button></div></div>` : ""}
         <div class="cap">Sin usar: archivos que ya no aparecen en ningún recuerdo ni chat.</div>
       </div>
       <div class="toolbar">
@@ -243,6 +245,7 @@
     `;
     bindTop();
     paintRows();
+    if ($("btn-clean")) $("btn-clean").addEventListener("click", () => confirmClean(t));
     $("q").addEventListener("input", (e) => { S.q = e.target.value; paintRows(); });
     app.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
       S.sort = b.dataset.sort;
@@ -282,6 +285,7 @@
 
   window.addEventListener("popstate", () => {
     closeLightbox();
+    if ($("modal") && !$("modal").dataset.busy) closeModal();
     if (S.data && S.view === "detail") renderList();
   });
 
@@ -338,9 +342,15 @@
         <div class="chipbar" id="chipbar"></div>
       </div>
       <div class="grid" id="files"></div>
+      <div class="card danger" style="margin-top:22px">
+        <h2>${icon("trash")}Eliminar pareja</h2>
+        <p>Borra para siempre a esta pareja: sus ${pl(k.memories, "recuerdo", "recuerdos")}, chat, misiones, citas, wishlist, ubicaciones y los ${pl(st.files, "archivo", "archivos")} (${bytes(st.bytes)}) que ocupa. En sus teléfonos el mapa se cerrará y volverán a la pantalla para vincularse.</p>
+        <button class="btn btn-soft-danger" id="btn-delete">${icon("trash")}Eliminar pareja</button>
+      </div>
     `;
     bindTop();
     $("btn-back").addEventListener("click", backToList);
+    $("btn-delete").addEventListener("click", confirmDelete);
     app.querySelectorAll("[data-fsort]").forEach((b) => b.addEventListener("click", () => {
       S.fsort = b.dataset.fsort;
       app.querySelectorAll("[data-fsort]").forEach((x) => x.classList.toggle("on", x === b));
@@ -448,7 +458,12 @@
     document.body.style.overflow = "";
   }
 
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLightbox(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const m = $("modal");
+    if (m && !m.dataset.busy) closeModal();
+    else closeLightbox();
+  });
 
   const tip = $("tip");
   function placeTip(x, y) {
@@ -476,6 +491,133 @@
     clearTimeout(placeTip._t);
     placeTip._t = setTimeout(() => tip.classList.remove("show"), 2200);
   });
+
+  function openModal(html) {
+    closeModal();
+    const w = document.createElement("div");
+    w.className = "modal-wrap";
+    w.id = "modal";
+    w.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+    w.addEventListener("click", (e) => { if (e.target === w && !w.dataset.busy) closeModal(); });
+    document.body.appendChild(w);
+    return w;
+  }
+
+  function closeModal() {
+    const m = $("modal");
+    if (m) m.remove();
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const old = $("toast");
+    if (old) old.remove();
+    clearTimeout(toastTimer);
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.id = "toast";
+    t.setAttribute("role", "status");
+    t.innerHTML = `${icon("check")}<span>${esc(msg)}</span>`;
+    document.body.appendChild(t);
+    toastTimer = setTimeout(() => t.remove(), 4200);
+  }
+
+  function actionError(e) {
+    if (e && e.code === 409) return "El código no coincide.";
+    if (e && e.code === 404) return "Esa pareja ya no existe.";
+    if (e && e.code === 400) return "La función admin no reconoce esta acción. Vuelve a desplegar la función admin con el código nuevo.";
+    return errorText(e);
+  }
+
+  async function runModal(w, btn, label, task) {
+    const err = w.querySelector(".err");
+    err.textContent = "";
+    btn.disabled = true;
+    w.dataset.busy = "1";
+    w.querySelectorAll("button, input").forEach((el) => { el.disabled = true; });
+    btn.innerHTML = `<span class="spin-sm"></span>${label}`;
+    try {
+      await task();
+    } catch (e) {
+      if (e && e.code === 401) {
+        closeModal();
+        handleError(e);
+        return;
+      }
+      delete w.dataset.busy;
+      w.querySelectorAll("button, input").forEach((el) => { el.disabled = false; });
+      btn.innerHTML = btn.dataset.label;
+      err.textContent = actionError(e);
+      if (w.querySelector("input")) w.querySelector("input").dispatchEvent(new Event("input"));
+    }
+  }
+
+  function confirmDelete() {
+    const D = S.detail;
+    if (!D) return;
+    const k = D.counts;
+    const name = coupleName({ devices: D.devices });
+    const code = String(D.couple.code || "").toUpperCase();
+    const w = openModal(`
+      <div class="mi">${icon("trash")}</div>
+      <h3>¿Eliminar a ${esc(name)}?</h3>
+      <p>Esto no se puede deshacer. Se borrará:</p>
+      <ul>
+        <li>${pl(k.memories, "recuerdo", "recuerdos")}, ${pl(k.snaps, "mensaje", "mensajes")} del chat, ${pl(k.missions, "misión", "misiones")}, ${pl(k.dates, "cita", "citas")} y ${pl(k.wishes, "lugar", "lugares")} de la wishlist</li>
+        <li>${pl(D.storage.files, "archivo", "archivos")} (${bytes(D.storage.bytes)})</li>
+        <li>${pl(D.devices.length, "dispositivo vinculado", "dispositivos vinculados")} y su ubicación</li>
+      </ul>
+      <div class="field">
+        <label for="del-code">Escribe el código ${esc(code)} para confirmar</label>
+        <input id="del-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" inputmode="text">
+      </div>
+      <div class="err"></div>
+      <div class="acts">
+        <button class="btn btn-ghost" id="del-cancel">Cancelar</button>
+        <button class="btn btn-danger" id="del-go" data-label="Eliminar" disabled>Eliminar</button>
+      </div>`);
+    const input = w.querySelector("#del-code");
+    const go = w.querySelector("#del-go");
+    go.dataset.label = `${icon("trash")}Eliminar`;
+    go.innerHTML = go.dataset.label;
+    input.addEventListener("input", () => { go.disabled = input.value.trim().toUpperCase() !== code; });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !go.disabled) go.click(); });
+    w.querySelector("#del-cancel").addEventListener("click", closeModal);
+    go.addEventListener("click", () => runModal(w, go, "Eliminando…", async () => {
+      const r = await call("delete_couple", { id: D.couple.id, confirm: input.value.trim() });
+      closeModal();
+      if (S.data) S.data.couples = S.data.couples.filter((c) => c.id !== D.couple.id);
+      S.detail = null;
+      if (history.state && history.state.v === "detail") history.replaceState(null, "");
+      renderList();
+      window.scrollTo({ top: 0 });
+      toast(`${name} eliminada · ${bytes(r.bytes)} liberados`);
+      refresh();
+    }));
+    setTimeout(() => input.focus(), 60);
+  }
+
+  function confirmClean(t) {
+    const w = openModal(`
+      <div class="mi">${icon("folder")}</div>
+      <h3>¿Liberar espacio?</h3>
+      <p>Se borrarán ${pl(t.unusedFiles, "archivo", "archivos")} (${bytes(t.unused)}) que ya no aparecen en ningún recuerdo ni chat, incluidos los de parejas eliminadas. Lo que se subió en la última hora se conserva por si alguien lo está guardando en ese momento.</p>
+      <div class="err"></div>
+      <div class="acts">
+        <button class="btn btn-ghost" id="cl-cancel">Cancelar</button>
+        <button class="btn btn-danger" id="cl-go">Borrar</button>
+      </div>`);
+    const go = w.querySelector("#cl-go");
+    go.dataset.label = `${icon("trash")}Borrar`;
+    go.innerHTML = go.dataset.label;
+    w.querySelector("#cl-cancel").addEventListener("click", closeModal);
+    go.addEventListener("click", () => runModal(w, go, "Borrando…", async () => {
+      const r = await call("clean_unused");
+      closeModal();
+      toast(r.files ? `${pl(r.files, "archivo borrado", "archivos borrados")} · ${bytes(r.bytes)} liberados` : "No había archivos para borrar");
+      refresh();
+    }));
+  }
 
   function errorText(e) {
     if (!e || e.code === 0) return "No hubo respuesta de la función admin. Revisa en Supabase que exista una función llamada exactamente admin y que tenga Verify JWT apagado.";
@@ -537,6 +679,7 @@
     S.data = null;
     S.detail = null;
     closeLightbox();
+    closeModal();
     show("gate");
   }
 

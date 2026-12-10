@@ -281,6 +281,102 @@ async function coupleDetail(id: string) {
   };
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UNUSED_GRACE_MS = 60 * 60 * 1000;
+
+async function listTree(prefix: string): Promise<FileRow[]> {
+  const items = await listFolder(prefix);
+  const out: FileRow[] = [];
+  for (const it of items) {
+    if (it.name === ".emptyFolderPlaceholder") {
+      out.push({ name: it.name, path: `${prefix}/${it.name}`, size: 0, mimetype: "", created_at: null });
+      continue;
+    }
+    if (!it.id) {
+      out.push(...(await listTree(`${prefix}/${it.name}`)));
+      continue;
+    }
+    out.push({ name: it.name, path: `${prefix}/${it.name}`, size: Number(it.metadata?.size || 0), mimetype: String(it.metadata?.mimetype || ""), created_at: it.created_at || it.updated_at || null });
+  }
+  return out;
+}
+
+async function removePaths(paths: string[]) {
+  let removed = 0;
+  for (let i = 0; i < paths.length; i += 100) {
+    const chunk = paths.slice(i, i + 100);
+    const { data, error } = await db().storage.from(BUCKET).remove(chunk);
+    if (error) throw error;
+    removed += (data || []).length;
+  }
+  return removed;
+}
+
+async function deleteCouple(id: string, confirm: string) {
+  if (!UUID_RE.test(id)) return { status: 400, body: { error: "bad_request" } };
+  const { data: couple, error } = await db().from("couples").select("id, code").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!couple) return { status: 404, body: { error: "not_found" } };
+  if (String(confirm || "").trim().toUpperCase() !== String(couple.code || "").toUpperCase()) return { status: 409, body: { error: "confirm_mismatch" } };
+  const { data: devs } = await db().from("devices").select("user_id").eq("couple_id", id);
+  const files = await listTree(id);
+  const bytes = files.reduce((a, f) => a + f.size, 0);
+  await removePaths(files.map((f) => f.path));
+  const { error: delErr } = await db().from("couples").delete().eq("id", id);
+  if (delErr) throw delErr;
+  let users = 0;
+  for (const d of devs || []) {
+    if (!d.user_id) continue;
+    const { count } = await db().from("devices").select("id", { count: "exact", head: true }).eq("user_id", d.user_id);
+    if (count) continue;
+    const { data: u } = await db().auth.admin.getUserById(d.user_id);
+    if (!u?.user || !u.user.is_anonymous) continue;
+    const { error: uErr } = await db().auth.admin.deleteUser(d.user_id);
+    if (!uErr) users++;
+  }
+  return { status: 200, body: { ok: true, files: files.filter((f) => f.name !== ".emptyFolderPlaceholder").length, bytes, users } };
+}
+
+async function selectStrict(table: string, columns: string) {
+  const rows: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db().from(table).select(columns).range(from, from + 999);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return rows;
+}
+
+async function cleanUnused() {
+  const [couples, memories, snaps, rootItems] = await Promise.all([
+    selectStrict("couples", "id"),
+    selectStrict("memories", "photo_url, voice_url"),
+    selectStrict("snaps", "photo_url, voice_url"),
+    listFolder("")
+  ]);
+  const ids = new Set(couples.map((c: any) => c.id));
+  const refs = refSet([...memories, ...snaps]);
+  const cutoff = Date.now() - UNUSED_GRACE_MS;
+  const folders = rootItems.filter((it) => !it.id).map((it) => it.name);
+  const doomed: FileRow[] = [];
+  for (const f of folders) {
+    const files = await listTree(f);
+    if (!ids.has(f)) {
+      doomed.push(...files);
+      continue;
+    }
+    files.forEach((file) => {
+      if (file.name === ".emptyFolderPlaceholder" || refs.has(file.path)) return;
+      const t = file.created_at ? new Date(file.created_at).getTime() : 0;
+      if (t && t < cutoff) doomed.push(file);
+    });
+  }
+  const real = doomed.filter((f) => f.name !== ".emptyFolderPlaceholder");
+  await removePaths(doomed.map((f) => f.path));
+  return { ok: true, files: real.length, bytes: real.reduce((a, f) => a + f.size, 0) };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { status: 200, headers: CORS });
   if (req.method !== "POST") return json({ error: "not_found" }, 404);
@@ -301,6 +397,11 @@ Deno.serve(async (req) => {
       const data = await coupleDetail(body.id);
       return data ? json(data) : json({ error: "not_found" }, 404);
     }
+    if (body.action === "delete_couple" && typeof body.id === "string") {
+      const r = await deleteCouple(body.id, String(body.confirm || ""));
+      return json(r.body, r.status);
+    }
+    if (body.action === "clean_unused") return json(await cleanUnused());
     if (body.action === "check") return json({ ok: true });
     return json({ error: "bad_request" }, 400);
   } catch (e) {

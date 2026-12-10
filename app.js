@@ -1651,6 +1651,8 @@ async function loadAll() {
   const extrasP = loadExtras();
   loadQuota();
   await loadStreak();
+  const petP = loadPet();
+  subscribePet();
   if (snap && Array.isArray(snap.days)) {
     state.streakDays = new Map(snap.days.map(([d, list]) => [d, new Set(list)]));
     state.streak = computeStreak();
@@ -1678,8 +1680,11 @@ async function loadAll() {
   const deepDays = params.get("days");
   const deepCapsule = params.get("capsule");
   const deepDownloads = params.get("downloads");
-  const hadDeep = !!(deepMission || deepDate || deepStreak || deepMemory || deepGreet || deepDays || deepCapsule || deepDownloads);
-  if (deepDownloads) {
+  const deepPet = params.get("pet");
+  const hadDeep = !!(deepMission || deepDate || deepStreak || deepMemory || deepGreet || deepDays || deepCapsule || deepDownloads || deepPet);
+  if (deepPet) {
+    petP.then(() => openPetSheet());
+  } else if (deepDownloads) {
     loadPartner().then(() => {
       const p = state.partnerRow;
       if (p && p.dl_request_at) {
@@ -2521,6 +2526,7 @@ async function resync() {
     });
     loadPartner();
     loadLocations();
+    loadPet();
     loadExtras().then(() => { refreshDaysSheet(); refreshCapsSheet(); });
     loadQuota();
     checkAchievements();
@@ -3501,6 +3507,729 @@ function shiftDay(day, delta) {
   const [y, m, d] = day.split("-").map(Number);
   return localDay(new Date(y, m - 1, d + delta, 12));
 }
+
+const PET_COLORS = {
+  coral: { name: "Coral", body: "#FF7A6B", light: "#FFC9A8", dark: "#D9534F", tuft: ["#FF4F5E", "#FFC15E"] },
+  rosa: { name: "Rosa", body: "#F36A9B", light: "#FFC8DC", dark: "#C9417A", tuft: ["#EE3F86", "#FFB8CF"] },
+  lila: { name: "Lila", body: "#9B6BF2", light: "#DCCBFF", dark: "#6F45C9", tuft: ["#8A4FF0", "#F4ABFF"] },
+  menta: { name: "Menta", body: "#3FC9A0", light: "#BDF3DF", dark: "#22997A", tuft: ["#1FB287", "#D2FF9E"] },
+  cielo: { name: "Cielo", body: "#4DA8F0", light: "#C6E5FF", dark: "#2B7DC2", tuft: ["#2E8CF0", "#AEF3FF"] },
+  sol: { name: "Sol", body: "#FFB020", light: "#FFE7A8", dark: "#D58800", tuft: ["#FF8400", "#FFEC70"] }
+};
+
+const PET_STAGES = [
+  { at: 0, key: "egg", name: "Huevo" },
+  { at: 1, key: "baby", name: "Bebé" },
+  { at: 7, key: "kid", name: "Pequeño" },
+  { at: 30, key: "big", name: "Grande" },
+  { at: 100, key: "legend", name: "Leyenda" }
+];
+
+const PET_ACCESSORIES = [
+  { key: "mono", name: "Moño", at: 3 },
+  { key: "lentes", name: "Lentes", at: 7 },
+  { key: "bufanda", name: "Bufanda", at: 14 },
+  { key: "flor", name: "Flor", at: 21 },
+  { key: "gorro", name: "Gorro de fiesta", at: 30 },
+  { key: "corona", name: "Corona", at: 60 }
+];
+
+const PET_CACHE = "np_pet_cache";
+const PET_SEEN = "np_pet_cd";
+const petState = { row: null, care: new Map(), loaded: false, missing: false, uid: 0, busy: false, sig: "", lastFull: null, channel: null, celebrated: false };
+
+function dayDiff(a, b) {
+  const p = (s) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((p(b) - p(a)) / 86400000);
+}
+
+function petName() {
+  return (petState.row && petState.row.name) || "Su mascota";
+}
+
+function petCareDay(day) {
+  if (!petState.care.has(day)) petState.care.set(day, { feed: new Set(), play: new Set() });
+  return petState.care.get(day);
+}
+
+function petStats() {
+  const today = localDay();
+  const feed = (day) => (petState.care.get(day) || {}).feed || new Set();
+  const full = (day) => feed(day).size >= 2;
+  const fullDays = [...petState.care.keys()].filter(full).sort();
+  const careDays = fullDays.length;
+  let stageIdx = 0;
+  PET_STAGES.forEach((s, i) => { if (careDays >= s.at) stageIdx = i; });
+  const stage = PET_STAGES[stageIdx];
+  const next = PET_STAGES[stageIdx + 1] || null;
+  const prevAt = stage.at;
+  const t = petState.care.get(today) || { feed: new Set(), play: new Set() };
+  const fedMe = t.feed.has(state.deviceId);
+  const fedPartner = [...t.feed].some((id) => id !== state.deviceId);
+  const playMe = t.play.has(state.deviceId);
+  const playPartner = [...t.play].some((id) => id !== state.deviceId);
+  const before = fullDays.filter((d) => d < today);
+  const last = before.length ? before[before.length - 1] : null;
+  const missed = last ? Math.max(0, dayDiff(last, today) - 1) : 0;
+  let streak = 0;
+  let c = full(today) ? today : shiftDay(today, -1);
+  while (full(c)) {
+    streak++;
+    c = shiftDay(c, -1);
+  }
+  const hour = new Date().getHours();
+  const night = hour >= 22 || hour < 6;
+  let mood;
+  if (stage.key === "egg") mood = "egg";
+  else if (fedMe && fedPartner) mood = hour >= 23 || hour < 6 ? "dormido" : "feliz";
+  else if (missed >= 2) mood = "enfermo";
+  else if (missed === 1) mood = "triste";
+  else if (fedMe || fedPartner) mood = "contento";
+  else mood = "hambre";
+  const unlocked = PET_ACCESSORIES.filter((a) => careDays >= a.at);
+  return {
+    today, careDays, stage, stageIdx, next, prevAt, fedMe, fedPartner, playMe, playPartner,
+    missed, streak, mood, night, todayFull: fedMe && fedPartner, unlocked
+  };
+}
+
+function petEggSvg(colorKey, cracked = false, extraCls = "") {
+  const id = "pe" + (++petState.uid);
+  const c = PET_COLORS[colorKey] || PET_COLORS.coral;
+  return `<svg class="pet-svg m-egg ${cracked ? "cracked" : ""} ${extraCls}" viewBox="0 0 200 200" aria-hidden="true">
+    <defs>
+      <radialGradient id="${id}g" cx="36%" cy="28%" r="85%"><stop offset="0" stop-color="#FFFDF6"/><stop offset=".6" stop-color="#FCE9CF"/><stop offset="1" stop-color="#E9C49A"/></radialGradient>
+    </defs>
+    <ellipse class="pet-shadow" cx="100" cy="188" rx="44" ry="7"/>
+    <g class="pet-egg">
+      <path d="M100 42 C135 42 157 98 157 131 C157 164 132 185 100 185 C68 185 43 164 43 131 C43 98 65 42 100 42Z" fill="url(#${id}g)"/>
+      <g fill="${c.body}" opacity=".6">
+        <circle cx="80" cy="94" r="9"/><circle cx="126" cy="116" r="12"/><circle cx="88" cy="154" r="10"/><circle cx="134" cy="158" r="6"/><circle cx="66" cy="132" r="6"/><circle cx="110" cy="74" r="5"/>
+      </g>
+      <ellipse cx="80" cy="78" rx="9" ry="15" fill="#fff" opacity=".55" transform="rotate(20 80 78)"/>
+      <path class="pet-crack" d="M58 122 L73 115 L82 126 L95 112 L106 125 L119 113 L131 123 L144 116" fill="none" stroke="#8A5A3A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </svg>`;
+}
+
+function petAccessorySvg(key) {
+  if (key === "mono") return `<g class="pet-acc-g" transform="translate(66 74) rotate(-20)"><path d="M0 0 L-16 -11 Q-19 0 -16 11Z" fill="#FF4F8B"/><path d="M0 0 L16 -11 Q19 0 16 11Z" fill="#FF4F8B"/><path d="M-12 -6 L-4 -1 M12 -6 L4 -1" stroke="#ff9cc0" stroke-width="2" stroke-linecap="round"/><circle r="5" fill="#FF8FB5"/></g>`;
+  if (key === "lentes") return `<g class="pet-acc-g"><g fill="rgba(255,255,255,.2)" stroke="#2A0F3D" stroke-width="3.6"><path d="M78 127 C64 118 60 104 68 99 C73 96 77 99 78 103 C79 99 83 96 88 99 C96 104 92 118 78 127Z"/><path d="M122 127 C108 118 104 104 112 99 C117 96 121 99 122 103 C123 99 127 96 132 99 C140 104 136 118 122 127Z"/></g><path d="M93 106 Q100 101 107 106" fill="none" stroke="#2A0F3D" stroke-width="3.6" stroke-linecap="round"/></g>`;
+  if (key === "bufanda") return `<g class="pet-acc-g"><path d="M42 148 Q100 168 158 148 L160 161 Q100 182 40 161Z" fill="#FFD35A"/><path d="M60 155 L62 167 M80 160 L81 172 M100 162 L100 174 M120 160 L119 172 M140 155 L138 167" stroke="#FF9B55" stroke-width="5"/><path d="M122 163 L134 190 L118 192 L110 166Z" fill="#FFB020"/><path d="M118 192 L134 190" stroke="#FF9B55" stroke-width="4"/></g>`;
+  if (key === "flor") return `<g class="pet-acc-g" transform="translate(138 80)"><g fill="#FFFFFF"><circle cx="0" cy="-9" r="7"/><circle cx="8.6" cy="-2.8" r="7"/><circle cx="5.3" cy="7.3" r="7"/><circle cx="-5.3" cy="7.3" r="7"/><circle cx="-8.6" cy="-2.8" r="7"/></g><circle r="5.5" fill="#FFC23D"/></g>`;
+  if (key === "gorro") return `<g class="pet-acc-g" transform="translate(130 66) rotate(22)"><path d="M-17 2 L0 -44 L17 2Z" fill="#7B5CFF"/><path d="M-12 -12 L12 -12 M-7 -26 L7 -26" stroke="#FFD35A" stroke-width="4" stroke-linecap="round"/><path d="M-19 2 Q0 9 19 2" stroke="#FF8FB5" stroke-width="5" fill="none" stroke-linecap="round"/><circle cy="-46" r="6" fill="#FFD35A"/></g>`;
+  if (key === "corona") return `<g class="pet-acc-g"><path d="M74 66 L78 40 L90 54 L100 32 L110 54 L122 40 L126 66Z" fill="#FFD35A" stroke="#E0A100" stroke-width="2.4" stroke-linejoin="round"/><circle cx="100" cy="56" r="4.5" fill="#F36A78"/><circle cx="86" cy="60" r="3" fill="#9B6BF2"/><circle cx="114" cy="60" r="3" fill="#3FC9A0"/></g>`;
+  return "";
+}
+
+function petFace(mood) {
+  const ink = "#2A0F3D";
+  const eyesOpen = (up = 0) => `<g class="pet-eyes"><ellipse cx="78" cy="${112 - up}" rx="9.5" ry="12.5" fill="${ink}"/><ellipse cx="122" cy="${112 - up}" rx="9.5" ry="12.5" fill="${ink}"/><circle cx="81.5" cy="${106.5 - up}" r="3.8" fill="#fff"/><circle cx="125.5" cy="${106.5 - up}" r="3.8" fill="#fff"/><circle cx="75.5" cy="${117 - up}" r="1.7" fill="#fff" opacity=".8"/><circle cx="119.5" cy="${117 - up}" r="1.7" fill="#fff" opacity=".8"/></g>`;
+  const happyEyes = `<path d="M67 115 Q78 101 89 115 M111 115 Q122 101 133 115" fill="none" stroke="${ink}" stroke-width="5.5" stroke-linecap="round"/>`;
+  const closedEyes = `<path d="M67 112 Q78 121 89 112 M111 112 Q122 121 133 112" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round"/>`;
+  const stroke = (d, w = 4.6) => `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const openMouth = `<path d="M87 130 Q100 153 113 130 Z" fill="#5A1430"/><path d="M93 142 Q100 148 107 142 Q100 137 93 142Z" fill="#FF7A90"/>`;
+  let eyes = eyesOpen();
+  let mouth = stroke("M90 132 Q100 142 110 132");
+  let extra = "";
+  if (mood === "feliz") {
+    eyes = eyesOpen();
+    mouth = openMouth;
+  } else if (mood === "hambre") {
+    eyes = eyesOpen(3);
+    mouth = `<ellipse cx="100" cy="137" rx="6" ry="7.5" fill="#5A1430"/>`;
+  } else if (mood === "triste") {
+    eyes = `${eyesOpen()}${stroke("M64 101 L88 94 M136 101 L112 94", 4.4)}`;
+    mouth = stroke("M89 141 Q100 131 111 141");
+    extra = `<path class="pet-tear" d="M71 124 Q66 133 71 137 Q76 133 71 124Z" fill="#8FD3FF"/>`;
+  } else if (mood === "enfermo") {
+    eyes = closedEyes;
+    mouth = stroke("M89 138 q5.5 -5 11 0 t11 0", 4.2);
+    extra = `<path class="pet-sweat" d="M140 90 Q135 99 140 103 Q145 99 140 90Z" fill="#8FD3FF"/>`;
+  } else if (mood === "dormido") {
+    eyes = closedEyes;
+    mouth = stroke("M93 134 Q100 139 107 134", 4);
+  }
+  return `
+    <g class="f-def">${eyes}<g class="mouth-def">${mouth}</g>${extra}</g>
+    <g class="f-love">${happyEyes}${openMouth}</g>
+    <g class="f-eat"><ellipse cx="100" cy="136" rx="10" ry="9" fill="#5A1430"/></g>
+    <ellipse cx="59" cy="131" rx="10.5" ry="6.5" fill="#FF5F8A" opacity="${mood === "enfermo" ? ".2" : ".5"}"/>
+    <ellipse cx="141" cy="131" rx="10.5" ry="6.5" fill="#FF5F8A" opacity="${mood === "enfermo" ? ".2" : ".5"}"/>`;
+}
+
+function petSvg(o) {
+  const stage = o.stage || "baby";
+  if (stage === "egg") return petEggSvg(o.color, o.cracked, o.cls || "");
+  const id = "pt" + (++petState.uid);
+  const c = PET_COLORS[o.color] || PET_COLORS.coral;
+  const mood = o.mood || "contento";
+  const scale = { baby: 0.72, kid: 0.86, big: 1, legend: 1 }[stage] || 1;
+  const tufts = {
+    baby: ["M100 34 C109 45 115 54 111 68 L89 68 C85 54 91 45 100 34Z"],
+    kid: ["M100 22 C113 37 121 50 115 68 L85 68 C79 50 87 37 100 22Z", "M81 42 C88 50 92 58 90 70 L72 70 C69 59 73 50 81 42Z"],
+    big: ["M100 10 C116 29 126 46 118 68 L82 68 C74 46 84 29 100 10Z", "M77 30 C86 43 92 54 90 70 L66 70 C62 55 68 42 77 30Z", "M123 30 C114 43 108 54 110 70 L134 70 C138 55 132 42 123 30Z"]
+  };
+  const tuft = (tufts[stage] || tufts.big).map((d) => `<path d="${d}" fill="url(#${id}t)"/>`).join("");
+  const core = stage === "baby" ? "M100 46 C105 53 108 59 105 68 L95 68 C92 59 95 53 100 46Z" : stage === "kid" ? "M100 38 C107 47 111 55 107 68 L93 68 C89 55 93 47 100 38Z" : "M100 28 C109 40 114 51 109 68 L91 68 C86 51 91 40 100 28Z";
+  const arms = stage === "baby" ? "" : `<ellipse cx="35" cy="142" rx="11" ry="16" fill="${c.body}" transform="rotate(28 35 142)"/><ellipse cx="165" cy="142" rx="11" ry="16" fill="${c.body}" transform="rotate(-28 165 142)"/>`;
+  const tail = stage === "big" || stage === "legend" ? `<path class="pet-tail" d="M150 158 C172 156 186 138 181 116 C174 132 164 140 148 142Z" fill="url(#${id}t)"/>` : "";
+  const aura = stage === "legend" ? `<circle cx="100" cy="116" r="92" fill="url(#${id}a)"/>` : "";
+  const sparkles = stage === "legend" ? `<g class="pet-sparkles" fill="#FFE27A"><path d="M30 60 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3Z"/><path d="M170 52 l2.4 6 6 2.4 -6 2.4 -2.4 6 -2.4 -6 -6 -2.4 6 -2.4Z"/><path d="M176 170 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2Z"/></g>` : "";
+  const thought = mood === "hambre" ? `<g class="pet-extra pet-thought"><circle cx="152" cy="62" r="4" fill="#fff" opacity=".85"/><circle cx="162" cy="48" r="6" fill="#fff" opacity=".9"/><ellipse cx="176" cy="26" rx="20" ry="16" fill="#fff"/><path d="M176 16 C170 16 166 20 166 26 C166 34 176 40 176 40 C176 40 186 34 186 26 C186 20 182 16 176 16Z" fill="#FF5E7A"/><path d="M172 15 L176 19 L181 14" stroke="#3FC9A0" stroke-width="3" fill="none" stroke-linecap="round"/></g>` : "";
+  const zzz = mood === "dormido" || mood === "enfermo" ? `<g class="pet-extra pet-zzz" fill="#fff" font-family="Bebas Neue, sans-serif"><text x="150" y="64" font-size="22">Z</text><text x="166" y="44" font-size="16">z</text><text x="178" y="28" font-size="12">z</text></g>` : "";
+  const hearts = mood === "feliz" ? `<g class="pet-extra pet-hearts" fill="#FF6B8E"><path d="M30 92 c-4 -6 -14 -3 -12 5 c1 5 12 11 12 11 s11 -6 12 -11 c2 -8 -8 -11 -12 -5Z"/><path d="M168 82 c-3 -4.5 -10.5 -2.2 -9 3.8 c.8 3.8 9 8.2 9 8.2 s8.2 -4.4 9 -8.2 c1.5 -6 -6 -8.3 -9 -3.8Z"/></g>` : "";
+  return `<svg class="pet-svg m-${mood} s-${stage} ${o.cls || ""}" viewBox="0 0 200 200" aria-hidden="true">
+    <defs>
+      <radialGradient id="${id}b" cx="36%" cy="30%" r="80%"><stop offset="0" stop-color="${c.light}"/><stop offset=".55" stop-color="${c.body}"/><stop offset="1" stop-color="${c.dark}"/></radialGradient>
+      <linearGradient id="${id}t" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${c.tuft[0]}"/><stop offset="1" stop-color="${c.tuft[1]}"/></linearGradient>
+      <radialGradient id="${id}a"><stop offset=".45" stop-color="#FFE27A" stop-opacity=".45"/><stop offset="1" stop-color="#FFE27A" stop-opacity="0"/></radialGradient>
+    </defs>
+    ${aura}
+    <ellipse class="pet-shadow" cx="100" cy="188" rx="${Math.round(50 * scale)}" ry="7"/>
+    <g transform="translate(100 186) scale(${scale}) translate(-100 -186)">
+      <g class="pet-bob">
+        ${tail}
+        <g class="pet-tuft">${tuft}<path d="${core}" fill="#FFF3B0" opacity=".75"/></g>
+        ${arms}
+        <ellipse cx="76" cy="181" rx="16" ry="8" fill="${c.dark}"/>
+        <ellipse cx="124" cy="181" rx="16" ry="8" fill="${c.dark}"/>
+        <path class="pet-body" d="M100 60 C140 60 164 94 164 130 C164 162 138 183 100 183 C62 183 36 162 36 130 C36 94 60 60 100 60Z" fill="url(#${id}b)"/>
+        <ellipse cx="100" cy="150" rx="42" ry="27" fill="${c.light}" opacity=".45"/>
+        <ellipse cx="72" cy="80" rx="12" ry="7" fill="#fff" opacity=".35" transform="rotate(-25 72 80)"/>
+        <g class="pet-face">${petFace(mood)}</g>
+        ${petAccessorySvg(o.accessory)}
+        ${thought}${zzz}
+      </g>
+    </g>
+    ${hearts}${sparkles}
+  </svg>`;
+}
+
+function petSvgFor(stats, cls = "") {
+  const row = petState.row || {};
+  return petSvg({ stage: stats.stage.key, color: row.color, accessory: row.accessory, mood: stats.mood, cracked: stats.fedMe || stats.fedPartner, cls });
+}
+
+function savePetCache() {
+  try {
+    const since = shiftDay(localDay(), -400);
+    const care = [...petState.care.entries()].filter(([d]) => d >= since).map(([d, v]) => [d, [...v.feed], [...v.play]]);
+    localStorage.setItem(PET_CACHE, JSON.stringify({ couple: state.coupleId, row: petState.row, care }));
+  } catch (e) {}
+}
+
+function readPetCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(PET_CACHE) || "null");
+    if (!c || c.couple !== state.coupleId) return false;
+    petState.row = c.row || null;
+    petState.care = new Map((c.care || []).map(([d, f, p]) => [d, { feed: new Set(f), play: new Set(p) }]));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function petTableMissing(err) {
+  if (!err) return false;
+  const msg = String(err.message || "");
+  return err.code === "42P01" || err.code === "PGRST205" || err.code === "PGRST200" || /could not find the table|does not exist/i.test(msg);
+}
+
+async function loadPet() {
+  if (!state.coupleId) return;
+  if (!petState.loaded && readPetCache()) refreshPetUi(true);
+  const [{ data: row, error }, { data: care, error: careErr }] = await Promise.all([
+    supabase.from("pets").select("*").eq("couple_id", state.coupleId).maybeSingle(),
+    supabase.from("pet_care").select("day, device_id, kind").eq("couple_id", state.coupleId).gte("day", shiftDay(localDay(), -800)).limit(4000)
+  ]);
+  if (error || careErr) {
+    if (petTableMissing(error || careErr)) {
+      petState.missing = true;
+      petState.loaded = true;
+      refreshPetUi();
+    }
+    return;
+  }
+  const firstLoad = !petState.loaded;
+  const prev = petState.loaded ? petStats() : null;
+  petState.missing = false;
+  petState.row = row || null;
+  petState.care = new Map();
+  (care || []).forEach((r) => {
+    const d = petCareDay(r.day);
+    (r.kind === "play" ? d.play : d.feed).add(r.device_id);
+  });
+  petState.loaded = true;
+  savePetCache();
+  refreshPetUi(firstLoad);
+  if (prev) petCelebrate(prev, petStats());
+  else petCatchUp();
+}
+
+function addPetCare(r) {
+  if (!r || !r.day || !r.device_id) return;
+  const prev = petStats();
+  const d = petCareDay(r.day);
+  const set = r.kind === "play" ? d.play : d.feed;
+  if (set.has(r.device_id)) return;
+  set.add(r.device_id);
+  savePetCache();
+  const now = petStats();
+  if (r.device_id !== state.deviceId && petState.row) {
+    if (r.kind === "feed" && !(now.todayFull && !prev.todayFull)) {
+      toast(`${partnerLabel(true)} le dio de comer a ${petName()}${now.fedMe ? "" : ". Falta tu parte"}`, "utensils", 3800);
+      const t = document.getElementById("toast");
+      t.onclick = () => openPetSheet();
+    } else if (r.kind === "play" && document.querySelector("#active-sheet .pet-sheet")) {
+      toast(`${partnerLabel(true)} le hizo mimos a ${petName()}`, "heart", 2600);
+    }
+  }
+  refreshPetUi();
+  petCelebrate(prev, now);
+}
+
+function petVibrate(pattern) {
+  if (!navigator.userActivation || navigator.userActivation.hasBeenActive) vibrate(pattern);
+}
+
+function petCelebrate(prev, now) {
+  if (!petState.row || !prev) return;
+  const name = petName();
+  localStorage.setItem(PET_SEEN, String(now.careDays));
+  if (prev.stage.key === "egg" && now.stage.key !== "egg") {
+    petHatchFx();
+    confetti(140);
+    petVibrate([60, 40, 60, 40, 160]);
+    toast(`¡${name} nació! Cuídenlo juntos todos los días`, "sparkles", 5200);
+    return;
+  }
+  if (now.stageIdx > prev.stageIdx) {
+    confetti(120);
+    petVibrate([60, 40, 120]);
+    toast(`¡${name} creció! Ahora es ${now.stage.name.toLowerCase()}`, "sparkles", 5000);
+    petBumpFx();
+    return;
+  }
+  const newAcc = now.unlocked.find((a) => !prev.unlocked.some((p) => p.key === a.key));
+  if (newAcc) {
+    toast(`Desbloquearon un accesorio para ${name}: ${newAcc.name.toLowerCase()}`, "sparkles", 4600);
+    confetti(60);
+    return;
+  }
+  if (now.todayFull && !prev.todayFull) {
+    const r = document.getElementById("btn-pet");
+    if (r) {
+      const b = r.getBoundingClientRect();
+      heartBurst(b.left + b.width / 2, b.top, 14);
+    }
+    toast(`¡${name} está feliz! Hoy lo cuidaron los dos`, "heart", 4200);
+    petBumpFx();
+  }
+}
+
+function petCatchUp() {
+  if (!petState.row) return;
+  const s = petStats();
+  const seenRaw = localStorage.getItem(PET_SEEN);
+  localStorage.setItem(PET_SEEN, String(s.careDays));
+  if (seenRaw === null) return;
+  const seen = Number(seenRaw) || 0;
+  if (seen >= s.careDays) return;
+  const fake = { careDays: seen, unlocked: PET_ACCESSORIES.filter((a) => seen >= a.at), todayFull: true };
+  let idx = 0;
+  PET_STAGES.forEach((st, i) => { if (seen >= st.at) idx = i; });
+  fake.stage = PET_STAGES[idx];
+  fake.stageIdx = idx;
+  setTimeout(() => petCelebrate(fake, petStats()), 1800);
+}
+
+function petPlaceButton() {
+  const btn = document.getElementById("btn-pet");
+  const streak = document.getElementById("btn-streak");
+  if (!btn || !streak) return;
+  btn.style.left = `${streak.offsetLeft + streak.offsetWidth + 10}px`;
+}
+
+function refreshPetUi(quiet = false) {
+  let btn = document.getElementById("btn-pet");
+  if (!btn) {
+    const streak = document.getElementById("btn-streak");
+    if (!streak) return;
+    btn = document.createElement("button");
+    btn.className = "pet-btn hidden";
+    btn.id = "btn-pet";
+    btn.setAttribute("aria-label", "Mascota");
+    btn.innerHTML = `<span class="pet-mini"></span><span class="pet-dot hidden"></span>`;
+    streak.after(btn);
+    btn.addEventListener("click", () => openPetSheet());
+    if (window.ResizeObserver) new ResizeObserver(petPlaceButton).observe(streak);
+  }
+  if (petState.missing || (!petState.loaded && !petState.row)) {
+    btn.classList.add("hidden");
+    return;
+  }
+  btn.classList.remove("hidden");
+  petPlaceButton();
+  const s = petStats();
+  const row = petState.row;
+  const sig = row ? [s.stage.key, s.mood, row.color, row.accessory, s.fedMe || s.fedPartner].join("|") : "none";
+  if (sig !== petState.sig) {
+    petState.sig = sig;
+    btn.querySelector(".pet-mini").innerHTML = row ? petSvgFor(s, "mini") : petEggSvg("coral", false, "mini");
+  }
+  const needs = !row ? !localStorage.getItem("np_pet_intro") : !s.fedMe;
+  btn.querySelector(".pet-dot").classList.toggle("hidden", !needs);
+  btn.classList.toggle("hungry", !!row && !s.fedMe && s.stage.key !== "egg");
+  btn.setAttribute("aria-label", row ? `${row.name}: ${petStatusText(s)}` : "Adoptar mascota");
+  const open = document.querySelector("#active-sheet .pet-sheet");
+  if (open && !quiet && !open.querySelector(".pet-form")) renderPetSheet(open);
+}
+
+function petStatusText(s) {
+  const name = petName();
+  const who = partnerLabel(true);
+  if (!state.partnerId) return `Cuando ${partnerLabel()} se una con el código, podrán cuidar a ${name} juntos.`;
+  if (s.stage.key === "egg") {
+    if (s.fedMe && s.fedPartner) return `¡Está por nacer!`;
+    if (s.fedMe) return `Ya le diste calor. Falta que ${who} lo cuide hoy para que nazca.`;
+    if (s.fedPartner) return `${who} ya lo cuidó. Te toca a ti para que nazca.`;
+    return "Es un huevo. Denle de comer los dos hoy para que nazca.";
+  }
+  if (s.mood === "dormido") return `Está dormido y feliz: hoy lo cuidaron los dos.`;
+  if (s.mood === "feliz") return `Está feliz: hoy lo cuidaron los dos.`;
+  if (s.mood === "enfermo") {
+    if (s.fedMe) return `Se enfermó de tristeza. Ya le diste de comer; falta ${partnerLabel()} para que se recupere.`;
+    if (s.fedPartner) return `Se enfermó de tristeza. ${who} ya lo cuidó; te toca a ti para que se recupere.`;
+    return `Se enfermó de tristeza: lleva ${s.missed} días sin que lo cuiden los dos. Denle de comer hoy para que se recupere.`;
+  }
+  if (s.mood === "triste") {
+    if (s.fedMe) return `Está triste porque ayer no lo cuidaron los dos. Falta ${partnerLabel()} para animarlo.`;
+    if (s.fedPartner) return `Está triste porque ayer no lo cuidaron los dos. ${who} ya le dio de comer, te toca a ti.`;
+    return "Está triste porque ayer no lo cuidaron los dos. Denle de comer hoy para que se anime.";
+  }
+  if (s.fedMe) return `Ya comió de tu parte. Falta que ${partnerLabel()} le dé de comer.`;
+  if (s.fedPartner) return `${who} ya le dio de comer. Te toca a ti.`;
+  return "Tiene hambre. Denle de comer hoy los dos.";
+}
+
+function petSwatches(selected) {
+  return Object.entries(PET_COLORS).map(([k, c]) => `<button class="pet-swatch ${k === selected ? "on" : ""}" data-color="${k}" aria-label="${c.name}" style="--sw:${c.body};--sw2:${c.light}"></button>`).join("");
+}
+
+function petAdoptHtml() {
+  return `
+    <div class="pet-form">
+      <div class="pet-scene"><div class="pet-stage" id="pet-stage">${petEggSvg("coral")}</div></div>
+      <h2 class="center">Su mascota de racha</h2>
+      <div class="sub center">Un huevo que nace y crece mientras lo cuidan juntos. Cada uno le da de comer una vez al día: si los dos lo hacen, crece y está feliz. Si lo olvidan, se pone triste.</div>
+      <div class="field"><input id="pet-name-input" maxlength="20" placeholder="Ponle nombre" autocomplete="off"></div>
+      <div class="pet-label">Color</div>
+      <div class="pet-colors" id="pet-colors">${petSwatches("coral")}</div>
+      <button class="big-btn btn-pink" id="pet-adopt">${icon("heart", true)}<span>Adoptar</span></button>
+    </div>`;
+}
+
+function petSheetHtml() {
+  const s = petStats();
+  const row = petState.row;
+  const name = escapeHtml(row.name);
+  const partner = escapeHtml(partnerLabel(true));
+  const pct = s.next ? Math.min(100, Math.round(((s.careDays - s.prevAt) / (s.next.at - s.prevAt)) * 100)) : 100;
+  const left = s.next ? s.next.at - s.careDays : 0;
+  const who = (label, fed, play, me) => `
+    <div class="pt-who ${fed ? "done" : ""}">
+      <span class="pt-ico">${icon(fed ? "check" : "clock")}</span>
+      <div><strong>${label}</strong><span>${fed ? (me ? "Ya le diste de comer" : "Ya le dio de comer") : "Falta darle de comer"}${play ? " · mimos" : ""}</span></div>
+    </div>`;
+  const acc = PET_ACCESSORIES.map((a) => {
+    const open = s.careDays >= a.at;
+    const on = row.accessory === a.key;
+    return `<button class="pet-acc ${open ? "" : "locked"} ${on ? "on" : ""}" data-acc="${a.key}"${open ? "" : " disabled"}>
+      <span class="pa-pic">${open ? petSvg({ stage: s.stage.key === "egg" ? "baby" : s.stage.key, color: row.color, accessory: a.key, mood: "contento", cls: "thumb" }) : icon("lock")}</span>
+      <span class="pa-name">${a.name}</span>
+      <span class="pa-req">${open ? (on ? "Puesto" : "Ponérselo") : `${a.at} días`}</span>
+    </button>`;
+  }).join("");
+  return `
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <div class="pet-scene ${s.night ? "night" : ""} mood-${s.mood}" id="pet-scene">
+      <div class="pet-stars"></div>
+      <div class="pet-stage" id="pet-stage" role="button" aria-label="Hacerle mimos">${petSvgFor(s)}</div>
+    </div>
+    <div class="pet-head">
+      <h2 class="pet-name">${name}</h2>
+      <div class="pet-chips">
+        <span class="pet-chip">${escapeHtml(s.stage.name)}</span>
+        <span class="pet-chip">${icon("heart", true)}${s.careDays} ${s.careDays === 1 ? "día" : "días"} cuidado</span>
+        ${s.streak >= 2 ? `<span class="pet-chip hot">${icon("flame", true)}${s.streak} días seguidos</span>` : ""}
+      </div>
+    </div>
+    <div class="pet-status">${escapeHtml(petStatusText(s))}</div>
+    <div class="pet-today">
+      ${who("Tú", s.fedMe, s.playMe, true)}
+      ${state.partnerId ? who(partner, s.fedPartner, s.playPartner) : ""}
+    </div>
+    <button class="big-btn btn-pink" id="pet-feed"${s.fedMe ? " disabled" : ""}>${icon("utensils")}<span>${s.fedMe ? "Ya le diste de comer hoy" : `Darle de comer a ${name}`}</span></button>
+    <div class="pet-hint">${s.stage.key === "egg" ? "Toca el huevo para darle calor" : `Toca a ${name} para hacerle mimos`}</div>
+    <div class="pet-grow">
+      <div class="pg-top"><span>${s.next ? `Para ser ${escapeHtml(s.next.name.toLowerCase())}` : "Llegó a la etapa máxima"}</span><b>${s.next ? `faltan ${left} ${left === 1 ? "día" : "días"}` : escapeHtml(s.stage.name)}</b></div>
+      <div class="pg-bar"><i style="width:${pct}%"></i></div>
+      <div class="pg-note">Crece un día cada vez que los dos le dan de comer. Darle de comer también cuenta para su racha.</div>
+    </div>
+    <div class="pet-label">Accesorios</div>
+    <div class="pet-accs">${acc}</div>
+    <div class="pet-label">Color</div>
+    <div class="pet-colors" id="pet-colors">${petSwatches(row.color)}</div>
+    <button class="link-btn pet-rename" id="pet-rename">${icon("letter")}<span>Cambiar nombre</span></button>
+  `;
+}
+
+function renderPetSheet(sheet) {
+  if (!petState.row) {
+    sheet.innerHTML = `<button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>${petAdoptHtml()}`;
+    bindPetAdopt(sheet);
+  } else {
+    sheet.innerHTML = petSheetHtml();
+    bindPetSheet(sheet);
+  }
+  sheet.querySelector("#close-detail").addEventListener("click", closeSheet);
+}
+
+function openPetSheet() {
+  if (petState.missing) {
+    toast("Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase", "alert", 4600);
+    return;
+  }
+  localStorage.setItem("np_pet_intro", "1");
+  const backdrop = openSheet(`<div class="pet-sheet"></div>`);
+  renderPetSheet(backdrop.querySelector(".pet-sheet"));
+  refreshPetUi(true);
+}
+
+function bindPetAdopt(sheet) {
+  let color = "coral";
+  sheet.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => {
+    color = b.dataset.color;
+    sheet.querySelectorAll("[data-color]").forEach((x) => x.classList.toggle("on", x === b));
+    sheet.querySelector("#pet-stage").innerHTML = petEggSvg(color, false, "pop");
+    vibrate(10);
+  }));
+  sheet.querySelector("#pet-adopt").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const name = sheet.querySelector("#pet-name-input").value.replace(/[<>&"'`]/g, "").trim().slice(0, 20) || "Brasita";
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    const { data, error } = await supabase.from("pets").insert({ couple_id: state.coupleId, name, color, created_by: state.deviceId }).select().maybeSingle();
+    if (error && error.code !== "23505") {
+      btn.disabled = false;
+      setBtn(btn, "heart", "Adoptar");
+      toast(petTableMissing(error) ? "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase" : isNetworkError(error) ? "Necesitas conexión para adoptarlo" : "No se pudo. Intenta de nuevo", "alert", 4200);
+      return;
+    }
+    if (data) petState.row = data;
+    else await loadPet();
+    localStorage.setItem(PET_SEEN, "0");
+    savePetCache();
+    petState.sig = "";
+    refreshPetUi(true);
+    renderPetSheet(sheet);
+    confetti(70);
+    toast(`¡Adoptaron a ${petName()}! Denle de comer los dos para que nazca`, "heart", 4600);
+  });
+}
+
+function bindPetSheet(sheet) {
+  sheet.querySelector("#pet-feed").addEventListener("click", (e) => feedPet(e.currentTarget));
+  const stage = sheet.querySelector("#pet-stage");
+  stage.addEventListener("click", (e) => petLove(e));
+  sheet.querySelectorAll("[data-acc]").forEach((b) => b.addEventListener("click", () => {
+    const key = b.dataset.acc;
+    updatePet({ accessory: petState.row.accessory === key ? null : key });
+  }));
+  sheet.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.color !== petState.row.color) updatePet({ color: b.dataset.color });
+  }));
+  sheet.querySelector("#pet-rename").addEventListener("click", openPetRename);
+}
+
+async function updatePet(patch) {
+  const prev = { ...petState.row };
+  petState.row = { ...petState.row, ...patch };
+  savePetCache();
+  refreshPetUi();
+  vibrate(12);
+  const { error } = await supabase.from("pets").update(patch).eq("couple_id", state.coupleId);
+  if (error) {
+    petState.row = prev;
+    savePetCache();
+    refreshPetUi();
+    toast(isNetworkError(error) ? "Necesitas conexión para cambiarlo" : "No se pudo guardar", "alert");
+  }
+}
+
+function openPetRename() {
+  const backdrop = openSheet(`
+    <h2>${icon("letter")} Nombre</h2>
+    <div class="sub">Los dos verán el nombre nuevo</div>
+    <div class="field"><input id="pet-rename-input" maxlength="20" value="${escapeHtml(petName())}" autocomplete="off"></div>
+    <div class="btn-row">
+      <button class="big-btn btn-ghost" id="pet-rename-cancel">${icon("x")}<span>Cancelar</span></button>
+      <button class="big-btn btn-pink" id="pet-rename-save">${icon("check")}<span>Guardar</span></button>
+    </div>
+  `);
+  const input = backdrop.querySelector("#pet-rename-input");
+  setTimeout(() => input.focus(), 250);
+  backdrop.querySelector("#pet-rename-cancel").addEventListener("click", openPetSheet);
+  backdrop.querySelector("#pet-rename-save").addEventListener("click", async () => {
+    const name = input.value.replace(/[<>&"'`]/g, "").trim().slice(0, 20);
+    if (!name) {
+      input.focus();
+      return;
+    }
+    await updatePet({ name });
+    openPetSheet();
+  });
+}
+
+function petLove(e) {
+  const svg = document.querySelector("#pet-stage .pet-svg");
+  if (!svg) return;
+  vibrate(14);
+  heartBurst(e.clientX, e.clientY, 7);
+  svg.classList.remove("loved", "wiggle");
+  void svg.getBoundingClientRect();
+  svg.classList.add(svg.classList.contains("m-egg") ? "wiggle" : "loved");
+  clearTimeout(petLove._t);
+  petLove._t = setTimeout(() => svg.classList.remove("loved", "wiggle"), 1300);
+  const s = petStats();
+  if (s.playMe || !petState.row || petLove.busy) return;
+  petLove.busy = true;
+  const day = localDay();
+  supabase.from("pet_care").insert({ couple_id: state.coupleId, day, device_id: state.deviceId, kind: "play" }).then(({ error }) => {
+    petLove.busy = false;
+    if (!error || error.code === "23505") addPetCare({ day, device_id: state.deviceId, kind: "play" });
+  });
+}
+
+function petHatchFx() {
+  const stage = document.querySelector("#pet-stage");
+  if (!stage) return;
+  stage.classList.remove("hatch");
+  void stage.offsetWidth;
+  stage.classList.add("hatch");
+  setTimeout(() => stage.classList.remove("hatch"), 1400);
+}
+
+function petBumpFx() {
+  const svg = document.querySelector("#pet-stage .pet-svg");
+  if (!svg) return;
+  svg.classList.remove("loved");
+  void svg.getBoundingClientRect();
+  svg.classList.add("loved");
+  setTimeout(() => svg.classList.remove("loved"), 1400);
+}
+
+function pingPet() {
+  try {
+    fetch(`${cfg.SUPABASE_URL}/functions/v1/send-push`, { method: "POST", mode: "no-cors", keepalive: true, body: JSON.stringify({ type: "pet", device: state.deviceId }) }).catch(() => {});
+  } catch (e) {}
+}
+
+async function feedPet(btn) {
+  if (petState.busy || !petState.row) return;
+  const s = petStats();
+  if (s.fedMe) return;
+  petState.busy = true;
+  btn.disabled = true;
+  btn.innerHTML = spinner();
+  const day = localDay();
+  const { error } = await supabase.from("pet_care").insert({ couple_id: state.coupleId, day, device_id: state.deviceId, kind: "feed" });
+  petState.busy = false;
+  if (error && error.code !== "23505") {
+    btn.disabled = false;
+    setBtn(btn, "utensils", `Darle de comer a ${escapeHtml(petName())}`);
+    toast(petTableMissing(error) ? "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase" : isNetworkError(error) ? "Necesitas conexión para darle de comer" : "No se pudo. Intenta de nuevo", "alert", 4200);
+    return;
+  }
+  await petEatFx();
+  addPetCare({ day, device_id: state.deviceId, kind: "feed" });
+  vibrate([30, 40, 30]);
+  const now = petStats();
+  if (!now.todayFull) toast(state.partnerId ? `${petName()} comió. Falta que ${partnerLabel()} le dé de comer` : `${petName()} comió`, "utensils", 3600);
+  if (!error) pingPet();
+  supabase.from("streak_days").upsert(
+    { couple_id: state.coupleId, day, device_id: state.deviceId },
+    { onConflict: "couple_id,day,device_id", ignoreDuplicates: true }
+  ).then(() => addStreakDay(day, state.deviceId));
+}
+
+function petEatFx() {
+  return new Promise((resolve) => {
+    const stage = document.querySelector("#pet-stage");
+    const svg = stage && stage.querySelector(".pet-svg");
+    if (!stage || !svg) {
+      resolve();
+      return;
+    }
+    const food = document.createElement("span");
+    food.className = "pet-food";
+    food.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 9 C11 9 6 15 6 22 C6 32 20 38 20 38 C20 38 34 32 34 22 C34 15 29 9 20 9Z" fill="#FF5E7A"/><path d="M14 8 L20 12 L27 6" stroke="#3FC9A0" stroke-width="4" fill="none" stroke-linecap="round"/><g fill="#FFE08A"><circle cx="15" cy="20" r="1.5"/><circle cx="24" cy="18" r="1.5"/><circle cx="20" cy="27" r="1.5"/><circle cx="27" cy="26" r="1.5"/><circle cx="13" cy="28" r="1.5"/></g></svg>`;
+    stage.appendChild(food);
+    setTimeout(() => svg.classList.add("eating"), 520);
+    setTimeout(() => {
+      food.remove();
+      const r = stage.getBoundingClientRect();
+      heartBurst(r.left + r.width / 2, r.top + r.height * 0.45, 10);
+    }, 760);
+    setTimeout(() => {
+      svg.classList.remove("eating");
+      resolve();
+    }, 1500);
+  });
+}
+
+function subscribePet() {
+  if (petState.channel) {
+    try { supabase.removeChannel(petState.channel); } catch (e) {}
+  }
+  const ch = supabase.channel(`pet-${state.coupleId}`);
+  petState.channel = ch;
+  ch
+    .on("postgres_changes", { event: "*", schema: "public", table: "pets", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      if (payload.eventType === "DELETE" || !payload.new || !payload.new.couple_id) return;
+      const isNew = !petState.row;
+      const prev = petState.row;
+      petState.row = payload.new;
+      savePetCache();
+      if (isNew && payload.new.created_by !== state.deviceId) {
+        localStorage.setItem(PET_SEEN, "0");
+        toast(`${partnerLabel(true)} adoptó a ${petName()}. Denle de comer los dos para que nazca`, "heart", 4600);
+        document.getElementById("toast").onclick = () => openPetSheet();
+      } else if (prev && prev.name !== payload.new.name) {
+        toast(`Ahora su mascota se llama ${petName()}`, "heart", 3000);
+      }
+      refreshPetUi();
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "pet_care", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      addPetCare(payload.new);
+    })
+    .subscribe();
+}
+
+setInterval(() => {
+  if (!petState.row || document.visibilityState !== "visible") return;
+  const s = petStats();
+  const key = `${s.today}|${s.mood}`;
+  if (petState.lastFull !== key) {
+    petState.lastFull = key;
+    refreshPetUi();
+  }
+}, 60000);
 
 function partnerLabel(capital = false) {
   if (state.partnerName) return state.partnerName;
@@ -10261,6 +10990,13 @@ document.addEventListener("click", (e) => {
   if (e.target && e.target.matches && e.target.matches('input[type="file"]')) lockState.pickerAt = Date.now();
 }, true);
 
+function petHubTile(tile) {
+  if (petState.missing || !petState.loaded) return "";
+  if (!petState.row) return tile("hub-pet", "heart", "date", "Mascota de racha", "Adopten un huevo y cuídenlo juntos", 0, true);
+  const s = petStats();
+  return tile("hub-pet", "heart", "date", escapeHtml(petName()), escapeHtml(s.fedMe ? (s.todayFull ? "Feliz: hoy lo cuidaron los dos" : `Falta ${partnerLabel()}`) : "Tiene hambre: dale de comer"), s.fedMe ? 0 : 1, true);
+}
+
 function openHub() {
   const photos = memoriesWithPhotos().length;
   const unlocked = unlockedIds();
@@ -10296,6 +11032,7 @@ function openHub() {
     ${levelCardHtml()}
     ${exploreHtml}
     <div class="hub-grid">
+      ${petHubTile(tile)}
       ${tile("hub-gallery", "image", "", "Galería", `${photos} ${photos === 1 ? "foto" : "fotos"}`)}
       ${tile("hub-instants", "camera", "instant", "Instantáneas", "Tu archivo y recap", unseenInstants().length)}
       ${tile("hub-ach", "award", "alt", "Logros", `${unlocked.length} de ${visibleAchievements().length}`, newAch)}
@@ -10312,6 +11049,8 @@ function openHub() {
   `);
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
   backdrop.querySelectorAll(".hub-tile").forEach((el, i) => { el.style.animationDelay = 0.08 + i * 0.05 + "s"; });
+  const petTile = backdrop.querySelector("#hub-pet");
+  if (petTile) petTile.addEventListener("click", openPetSheet);
   backdrop.querySelector("#hub-gallery").addEventListener("click", () => openGallery());
   backdrop.querySelector("#hub-level").addEventListener("click", openLevel);
   backdrop.querySelector("#hub-instants").addEventListener("click", () => {

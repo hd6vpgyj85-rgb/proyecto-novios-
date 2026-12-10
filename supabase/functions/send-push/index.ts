@@ -228,7 +228,7 @@ async function capsulesTick(coupleId, list, today, tz) {
 async function tick() {
   const { data: devices } = await supabase
     .from("devices")
-    .select("id, couple_id, name, tz, morning_at, night_at, last_morning, last_night, push_subscription");
+    .select("*");
   const byCouple = new Map();
   for (const d of devices || []) {
     if (!byCouple.has(d.couple_id)) byCouple.set(d.couple_id, []);
@@ -263,10 +263,20 @@ async function tick() {
           .eq("day", now.day)
           .eq("device_id", d.id)
           .maybeSingle();
+        const pet = await petHungry(coupleId, d.id, now.day);
+        const petLine = pet ? ` ${pet} todavía no come de tu parte.` : "";
         const body = sent
-          ? `Dale las buenas noches a ${partnerName} antes de dormir.`
-          : `Dale las buenas noches a ${partnerName}. Todavía no mandas tu chispa de hoy, no pierdan su racha.`;
+          ? `Dale las buenas noches a ${partnerName} antes de dormir.${petLine}`
+          : `Dale las buenas noches a ${partnerName}. Todavía no mandas tu chispa de hoy, no pierdan su racha.${petLine}`;
         await sendSub(d.id, d.push_subscription, "Buenas noches", body, "./?greet=night", "np-greet");
+      }
+    }
+
+    for (const d of list) {
+      try {
+        await petReminder(coupleId, d, list);
+      } catch (e) {
+        console.error("pet", d.id, e);
       }
     }
 
@@ -304,6 +314,75 @@ async function tick() {
     for (const d of list) {
       await sendSub(d.id, d.push_subscription, "Un día como hoy", body, `./?memory=${m.id}&otd=1`, "np-otd");
     }
+  }
+}
+
+const PET_REMIND_AT = 18 * 60;
+
+async function petHungry(coupleId, deviceId, day) {
+  const { data: pet, error } = await supabase.from("pets").select("name").eq("couple_id", coupleId).maybeSingle();
+  if (error || !pet) return null;
+  const { data: fed } = await supabase
+    .from("pet_care")
+    .select("day")
+    .eq("couple_id", coupleId)
+    .eq("device_id", deviceId)
+    .eq("day", day)
+    .eq("kind", "feed")
+    .maybeSingle();
+  return fed ? null : pet.name || "Su mascota";
+}
+
+async function petReminder(coupleId, d, list) {
+  if (!d.push_subscription || !("last_pet" in d)) return;
+  const now = localParts(d.tz);
+  if (d.last_pet === now.day || now.minutes < PET_REMIND_AT || now.minutes > 22 * 60) return;
+  if (d.night_at && (toMinutes(d.night_at) ?? 0) >= PET_REMIND_AT) return;
+  const name = await petHungry(coupleId, d.id, now.day);
+  await supabase.from("devices").update({ last_pet: now.day }).eq("id", d.id);
+  if (!name) return;
+  const partner = list.find((x) => x.id !== d.id);
+  const { data: partnerFed } = partner
+    ? await supabase.from("pet_care").select("day").eq("couple_id", coupleId).eq("device_id", partner.id).eq("day", now.day).eq("kind", "feed").maybeSingle()
+    : { data: null };
+  const body = partnerFed
+    ? `${partner.name || "Tu pareja"} ya le dio de comer a ${name}. Falta tu parte para que esté feliz.`
+    : `${name} tiene hambre. Dale de comer para que siga feliz y crezca.`;
+  await sendSub(d.id, d.push_subscription, `${name} te extraña`, body, "./?pet=1", "np-pet");
+}
+
+async function petPush(deviceId) {
+  if (!UUID_RE.test(String(deviceId || ""))) return;
+  const { data: d } = await supabase.from("devices").select("id, couple_id, name").eq("id", deviceId).maybeSingle();
+  if (!d) return;
+  const since = new Date(Date.now() - FRESH_MS).toISOString();
+  const { data: rows } = await supabase
+    .from("pet_care")
+    .select("day, kind, created_at")
+    .eq("device_id", d.id)
+    .eq("kind", "feed")
+    .is("pushed_at", null)
+    .gt("created_at", since);
+  const row = (rows || [])[0];
+  if (!row) return;
+  const { data: claimed } = await supabase
+    .from("pet_care")
+    .update({ pushed_at: new Date().toISOString() })
+    .eq("couple_id", d.couple_id)
+    .eq("device_id", d.id)
+    .eq("day", row.day)
+    .eq("kind", "feed")
+    .is("pushed_at", null)
+    .select("day");
+  if (!claimed || !claimed.length) return;
+  const { data: pet } = await supabase.from("pets").select("name").eq("couple_id", d.couple_id).maybeSingle();
+  const petName = (pet && pet.name) || "su mascota";
+  const { data: others } = await supabase.from("pet_care").select("device_id").eq("couple_id", d.couple_id).eq("day", row.day).eq("kind", "feed").neq("device_id", d.id);
+  const who = d.name || "Tu pareja";
+  if (others && others.length) {
+    await sendToOthers(d.couple_id, d.id, `${petName} está feliz`, `${who} también le dio de comer. Hoy lo cuidaron los dos.`, "./?pet=1", "np-pet");
+  } else {
+    await sendToOthers(d.couple_id, d.id, `${petName} ya comió`, `${who} le dio de comer a ${petName}. Falta tu parte para que esté feliz.`, "./?pet=1", "np-pet");
   }
 }
 
@@ -390,7 +469,7 @@ Deno.serve(async (req) => {
   if (table) {
     record = await verifiedRecord(table, type, record);
     if (!record) return new Response("ignored");
-  } else if (type !== "tick" && type !== "download") {
+  } else if (type !== "tick" && type !== "download" && type !== "pet") {
     return new Response("ignored");
   }
 
@@ -400,6 +479,8 @@ Deno.serve(async (req) => {
       await downloadsTick();
     } else if (type === "download" && !table) {
       await downloadPush(payload.device);
+    } else if (type === "pet" && !table) {
+      await petPush(payload.device);
     } else if (table === "missions" && type === "INSERT") {
       const body = record.note ? `${record.title} — ${record.note}` : record.title;
       await sendTo(record.assigned_to, "Nueva misión", body, `./?mission=${record.id}`);

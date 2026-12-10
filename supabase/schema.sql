@@ -93,6 +93,30 @@ create table if not exists streak_days (
 );
 
 alter table couples add column if not exists explore_mode boolean;
+
+create table if not exists pets (
+  couple_id uuid primary key references couples(id) on delete cascade,
+  name text not null default 'Brasita' check (char_length(name) between 1 and 20),
+  color text not null default 'coral' check (color in ('coral','rosa','lila','menta','cielo','sol')),
+  accessory text check (accessory is null or accessory in ('mono','lentes','bufanda','flor','gorro','corona')),
+  created_by uuid references devices(id) on delete set null,
+  created_at timestamptz default now()
+);
+
+create table if not exists pet_care (
+  couple_id uuid references couples(id) on delete cascade,
+  day text not null check (day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  device_id uuid not null references devices(id) on delete cascade,
+  kind text not null check (kind in ('feed','play')),
+  pushed_at timestamptz,
+  created_at timestamptz default now(),
+  primary key (couple_id, day, device_id, kind)
+);
+
+alter table devices add column if not exists last_pet text;
+
+alter table pets enable row level security;
+alter table pet_care enable row level security;
 alter table couples add column if not exists last_onthisday text;
 alter table devices add column if not exists tz text;
 alter table devices add column if not exists morning_at text;
@@ -460,6 +484,9 @@ grant update (opened_at) on capsules to authenticated;
 revoke update, delete on capsule_contents from anon, authenticated;
 revoke update on special_days from anon, authenticated;
 grant update (kind, title, person, day) on special_days to authenticated;
+revoke update, delete on pets from anon, authenticated;
+grant update (name, color, accessory) on pets to authenticated;
+revoke update, delete on pet_care from anon, authenticated;
 
 do $$
 declare pol record;
@@ -467,7 +494,7 @@ begin
   for pol in
     select policyname, tablename from pg_policies
     where schemaname = 'public'
-      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts','special_days','capsules','capsule_contents')
+      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts','special_days','capsules','capsule_contents','pets','pet_care')
   loop
     execute format('drop policy if exists %I on public.%I', pol.policyname, pol.tablename);
   end loop;
@@ -567,13 +594,30 @@ create policy "locations update" on locations for update to authenticated
 create policy "locations delete" on locations for delete to authenticated
   using (device_id in (select public.my_device_ids()));
 
+create policy "pets read" on pets for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "pets insert" on pets for insert to authenticated
+  with check (couple_id in (select public.my_couple_ids()) and created_by in (select public.my_device_ids()));
+create policy "pets update" on pets for update to authenticated
+  using (couple_id in (select public.my_couple_ids())) with check (couple_id in (select public.my_couple_ids()));
+create policy "pet care read" on pet_care for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "pet care insert" on pet_care for insert to authenticated
+  with check (
+    couple_id in (select public.my_couple_ids())
+    and device_id in (select public.my_device_ids())
+    and pushed_at is null
+    and day between to_char((now() at time zone 'utc') - interval '1 day', 'YYYY-MM-DD')
+                and to_char((now() at time zone 'utc') + interval '1 day', 'YYYY-MM-DD')
+  );
+
 create policy "presence own" on presence for all to authenticated
   using (device_id in (select public.my_device_ids())) with check (device_id in (select public.my_device_ids()));
 
 do $$
 declare t text;
 begin
-  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations','special_days','capsules'] loop
+  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations','special_days','capsules','pets','pet_care'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

@@ -415,7 +415,7 @@
   }
   .maplibregl-ctrl-attrib a { color: var(--yellow) !important; }
   .maplibregl-ctrl-attrib-button { filter: invert(1); }
-  .maplibregl-ctrl-bottom-left { bottom: env(safe-area-inset-bottom); }
+  .maplibregl-ctrl-bottom-left { bottom: calc(96px + env(safe-area-inset-bottom)); }
   .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin: 0 0 14px 14px; }
   .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: calc(100vw - 120px); }
 
@@ -712,6 +712,225 @@
     box-shadow: 0 0 14px rgba(248, 117, 114, 0.6);
   }
 
+  .streak-btn {
+    position: absolute;
+    left: 14px;
+    bottom: calc(34px + env(safe-area-inset-bottom));
+    height: 54px;
+    min-width: 54px;
+    padding: 0 16px 0 12px;
+    border-radius: 100px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: rgba(255, 255, 255, 0.35);
+    z-index: 500;
+    overflow: visible;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    animation: popIn .7s var(--spring) both .8s;
+    transition: transform .3s var(--spring), background .4s, box-shadow .4s;
+  }
+  .streak-btn:active { transform: scale(0.9); }
+  .streak-btn .flame { font-size: 26px; display: flex; transform-origin: 50% 90%; }
+  .streak-btn .count { font-family: 'Bebas Neue', sans-serif; font-size: 29px; line-height: 1; color: var(--text); padding-top: 3px; }
+  .streak-btn.lit {
+    background: linear-gradient(135deg, var(--magenta), var(--coral-pink) 45%, var(--orange) 80%, var(--yellow));
+    border-color: transparent;
+    box-shadow: 0 10px 28px rgba(255, 155, 85, 0.5);
+  }
+  .streak-btn.lit .flame { color: #fff6c8; animation: flicker 1.6s ease-in-out infinite; }
+  .streak-btn.lit .count { color: #fff; }
+  .streak-btn.risk { border-color: rgba(255, 155, 85, 0.6); }
+  .streak-btn.risk .flame { color: var(--orange); animation: riskPulse 1.4s ease-in-out infinite; }
+  .streak-btn.pop { animation: streakPop .8s var(--spring); }
+
+  @keyframes flicker {
+    0%, 100% { transform: scale(1) rotate(0); }
+    25% { transform: scale(1.08, 0.94) rotate(-3deg); }
+    50% { transform: scale(0.96, 1.07) rotate(2deg); }
+    75% { transform: scale(1.05, 0.97) rotate(-1deg); }
+  }
+  @keyframes riskPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+  @keyframes streakPop { 0% { transform: scale(1); } 35% { transform: scale(1.35) rotate(-6deg); } 100% { transform: scale(1); } }
+
+  .streak-hero { text-align: center; padding: 4px 0 6px; }
+  .streak-flame {
+    position: relative;
+    width: 124px; height: 124px;
+    margin: 0 auto;
+    display: grid;
+    place-items: center;
+    font-size: 124px;
+    color: rgba(255, 255, 255, 0.1);
+    transform-origin: 50% 90%;
+  }
+  .streak-flame .i { width: 1em; height: 1em; }
+  .streak-flame.lit { color: var(--orange); filter: drop-shadow(0 0 24px rgba(255, 155, 85, 0.75)); animation: flicker 1.8s ease-in-out infinite; }
+  .streak-flame.risk { color: rgba(255, 155, 85, 0.5); animation: riskPulse 1.6s ease-in-out infinite; }
+  .streak-flame .num {
+    position: absolute;
+    left: 0; right: 0;
+    top: 56px;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 48px;
+    line-height: 1;
+    color: #fff;
+    text-shadow: 0 2px 12px rgba(59, 20, 107, 0.7);
+  }
+  .streak-label { font-family: 'Bebas Neue', sans-serif; font-size: 24px; letter-spacing: 0.08em; color: var(--text); margin-top: 2px; }
+  .streak-status { font-size: 14px; color: var(--muted); margin-top: 6px; line-height: 1.45; padding: 0 10px; }
+
+  .today-row { display: flex; gap: 10px; justify-content: center; margin: 14px 0 16px; flex-wrap: wrap; }
+  .today-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 100px;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .today-chip.done { background: rgba(255, 155, 85, 0.14); border-color: rgba(255, 155, 85, 0.5); color: var(--yellow); }
+
+  .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 10px; }
+  .wd {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 8px 0 6px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid transparent;
+    text-transform: uppercase;
+    animation: popIn .5s var(--spring) both;
+    animation-delay: calc(var(--i) * 60ms + 150ms);
+  }
+  .wd .f { font-size: 20px; color: rgba(255, 255, 255, 0.14); display: flex; }
+  .wd.lit .f { color: var(--orange); filter: drop-shadow(0 0 6px rgba(255, 155, 85, 0.6)); }
+  .wd.today { border-color: rgba(255, 180, 88, 0.5); color: var(--yellow); }
+  .streak-best { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 4px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .streak-best .i { color: var(--yellow); }
+
+  .snap-feed { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; padding: 4px 2px 2px; }
+  .snap-empty { font-size: 13px; color: var(--muted); text-align: center; padding: 10px 0; }
+  .bubble {
+    max-width: 80%;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: 15px;
+    line-height: 1.35;
+    word-break: break-word;
+    animation: bubbleIn .4s var(--spring) both;
+    color: var(--text);
+    text-align: left;
+  }
+  .bubble.mine { align-self: flex-end; background: linear-gradient(135deg, var(--magenta), var(--coral-pink)); color: #fff; border-bottom-right-radius: 6px; }
+  .bubble.theirs { align-self: flex-start; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+  .bubble .t { display: block; font-size: 11px; opacity: 0.72; margin-top: 4px; font-weight: 500; }
+  .bubble.snap { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+  .bubble.snap .i { font-size: 18px; flex-shrink: 0; }
+  .bubble.snap.viewed { opacity: 0.6; }
+  .bubble.snap.unseen {
+    cursor: pointer;
+    background: linear-gradient(135deg, var(--orange), var(--yellow));
+    color: #3a1500;
+    border: none;
+    animation: bubbleIn .4s var(--spring) both, ringPulse 1.6s ease-out infinite .4s;
+  }
+
+  @keyframes ringPulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 180, 88, 0.6); }
+    100% { box-shadow: 0 0 0 12px rgba(255, 180, 88, 0); }
+  }
+  @keyframes bubbleIn { from { transform: translateY(8px) scale(0.95); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  .snap-preview {
+    width: 100%;
+    height: 320px;
+    object-fit: cover;
+    border-radius: 22px;
+    margin-bottom: 14px;
+    box-shadow: 0 14px 34px rgba(26, 8, 51, 0.6);
+    animation: polaroid .7s var(--spring) both;
+  }
+
+  .snap-viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 4000;
+    background: #0b0418;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: snapIn .35s var(--spring) both;
+  }
+  .snap-viewer.closing { animation: fadeOut .25s ease both; }
+  @keyframes snapIn { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+  .snap-viewer img { width: 100%; height: 100%; object-fit: contain; }
+  .snap-viewer .sv-bar {
+    position: absolute;
+    top: calc(10px + env(safe-area-inset-top));
+    left: 12px; right: 12px;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.25);
+    border-radius: 3px;
+    overflow: hidden;
+    z-index: 2;
+  }
+  .snap-viewer .sv-bar i { display: block; height: 100%; width: 0; background: var(--sunset-h); }
+  .snap-viewer.playing .sv-bar i { animation: svFill 7s linear forwards; }
+  @keyframes svFill { to { width: 100%; } }
+  .snap-viewer .sv-head {
+    position: absolute;
+    top: calc(24px + env(safe-area-inset-top));
+    left: 16px; right: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    z-index: 2;
+    font-weight: 700;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  }
+  .snap-viewer .sv-head .av { width: 34px; height: 34px; border-radius: 50%; background: var(--sunset-h); display: grid; place-items: center; color: #2a0a26; font-size: 16px; text-shadow: none; }
+  .snap-viewer .sv-head small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; }
+  .snap-viewer .sv-caption {
+    position: absolute;
+    bottom: calc(44px + env(safe-area-inset-bottom));
+    left: 20px; right: 20px;
+    text-align: center;
+    background: rgba(26, 8, 51, 0.65);
+    padding: 11px 16px;
+    border-radius: 18px;
+    font-size: 17px;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    z-index: 2;
+  }
+  .snap-viewer .sv-hint { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; font-size: 12px; color: var(--muted); z-index: 2; }
+
+  .mk-date {
+    background: linear-gradient(135deg, var(--coral-pink), var(--orange) 60%, var(--yellow));
+    color: #3a1500;
+    animation: dateGlow 2.6s ease-in-out infinite;
+  }
+  .mk-date-past {
+    background: linear-gradient(135deg, var(--purple), var(--violet));
+    color: #ffd9c2;
+  }
+
+  @keyframes dateGlow {
+    0%, 100% { box-shadow: 0 0 10px rgba(255, 155, 85, 0.5); }
+    50% { box-shadow: 0 0 26px rgba(255, 180, 88, 0.95); }
+  }
+
   @keyframes bob {
     0%, 100% { transform: rotate(-45deg) translate(0, 0); }
     50% { transform: rotate(-45deg) translate(3px, -3px); }
@@ -841,6 +1060,143 @@
   .ico-box.alt { background: linear-gradient(135deg, var(--orange), var(--yellow)); color: #3a1500; box-shadow: 0 6px 16px rgba(255, 155, 85, 0.35); }
   .ico-box.dim { background: linear-gradient(135deg, var(--purple), var(--violet)); box-shadow: none; }
   .ico-box.done { background: linear-gradient(135deg, var(--coral), var(--orange)); }
+  .ico-box.date { background: linear-gradient(135deg, var(--coral-pink), var(--orange) 60%, var(--yellow)); color: #3a1500; box-shadow: 0 6px 16px rgba(255, 155, 85, 0.35); }
+  .ico-box.poi { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3); animation: popIn .6s var(--spring) both; }
+
+  .poi-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding-right: 44px; }
+  .poi-head h2 { margin-bottom: 4px; padding-right: 0; font-size: 26px; }
+  .poi-head .cat { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+
+  input[type="date"], input[type="time"] { color-scheme: dark; min-height: 50px; }
+  .field-row { display: flex; gap: 10px; }
+  .field-row .field { flex: 1; min-width: 0; }
+
+  .date-hero {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px;
+    border-radius: 20px;
+    background: rgba(255, 180, 88, 0.08);
+    border: 1px solid rgba(255, 180, 88, 0.3);
+    margin-bottom: 16px;
+  }
+  .date-block {
+    width: 64px;
+    flex-shrink: 0;
+    border-radius: 16px;
+    overflow: hidden;
+    text-align: center;
+    background: rgba(26, 8, 51, 0.7);
+    box-shadow: 0 8px 20px rgba(26, 8, 51, 0.5);
+    animation: popIn .6s var(--spring) both .1s;
+  }
+  .date-block .m {
+    background: var(--sunset-h);
+    color: #2a0a26;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 4px 0;
+  }
+  .date-block .d { font-family: 'Bebas Neue', sans-serif; font-size: 34px; line-height: 1.1; color: var(--text); padding: 2px 0 3px; }
+  .date-block.sm { width: 52px; border-radius: 14px; animation: none; }
+  .date-block.sm .m { font-size: 10px; padding: 3px 0; }
+  .date-block.sm .d { font-size: 26px; }
+  .date-block.past { opacity: 0.55; }
+  .date-hero .when { font-size: 16px; font-weight: 700; line-height: 1.3; }
+  .date-hero .when::first-letter { text-transform: uppercase; }
+  .date-hero .countdown { font-size: 13px; color: var(--yellow); margin-top: 5px; display: flex; align-items: center; gap: 6px; }
+
+  .list-title { font-size: 12px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; margin: 4px 0 10px; }
+  .list-title.spaced { margin-top: 20px; }
+
+  .place-pill.ok { background: rgba(255, 155, 85, 0.14); border-color: rgba(255, 155, 85, 0.5); color: var(--orange); }
+  .place-pill.no { background: rgba(255, 90, 120, 0.1); border-color: rgba(255, 140, 160, 0.35); color: #ff9aa6; }
+
+  .detail-photo-wrap {
+    display: block;
+    width: 100%;
+    padding: 0;
+    background: none;
+    position: relative;
+    cursor: zoom-in;
+    border-radius: 18px;
+  }
+  .detail-photo-wrap .zoom-hint {
+    position: absolute;
+    right: 12px;
+    bottom: 28px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 100px;
+    background: rgba(26, 8, 51, 0.72);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    animation: popIn .5s var(--spring) both .6s;
+  }
+
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 4000;
+    background: rgba(12, 4, 26, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    animation: fadeIn .25s ease both;
+    touch-action: none;
+    overflow: hidden;
+  }
+  .lightbox.closing { animation: fadeOut .28s ease both; }
+  @keyframes fadeOut { to { opacity: 0; } }
+  .lightbox .lb-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 70px 0 90px; }
+  .lightbox img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 6px;
+    transition: transform .38s var(--spring);
+    will-change: transform;
+    user-select: none;
+    -webkit-user-drag: none;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  }
+  .lightbox .lb-top {
+    position: absolute;
+    top: calc(14px + env(safe-area-inset-top));
+    left: 16px; right: 16px;
+    display: flex;
+    justify-content: space-between;
+    z-index: 2;
+    animation: slideDown .45s var(--spring) both .1s;
+  }
+  .lightbox .lb-btn {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 19px;
+  }
+  .lightbox .lb-caption {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    padding: 50px 24px calc(22px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, rgba(12, 4, 26, 0.95), transparent);
+    text-align: center;
+    z-index: 2;
+    pointer-events: none;
+    animation: fadeIn .4s ease both .2s;
+  }
+  .lb-caption .love-note { margin: 0 0 4px; font-size: 23px; }
+  .lb-caption .meta { font-size: 12px; color: var(--muted); }
 
   @keyframes wiggle {
     0%, 90%, 100% { transform: rotate(0); }
@@ -1167,6 +1523,7 @@
       </div>
     </div>
     <div class="icon-row">
+      <button class="icon-btn" id="btn-dates" aria-label="Citas"><span data-icon="calendarHeart"></span><span class="badge hidden" id="badge-dates">0</span></button>
       <button class="icon-btn" id="btn-missions" aria-label="Misiones"><span data-icon="target"></span><span class="badge hidden" id="badge-missions">0</span></button>
       <button class="icon-btn" id="btn-settings" aria-label="Ajustes"><span data-icon="sliders"></span></button>
     </div>
@@ -1189,6 +1546,7 @@
     <button id="btn-locate" aria-label="Mi ubicación"><span data-icon="locate"></span></button>
   </div>
   <button class="fab" id="fab-add" aria-label="Agregar"><span data-icon="plus"></span></button>
+  <button class="streak-btn" id="btn-streak" aria-label="Racha"><span class="flame" data-icon="flame" data-fill="1"></span><span class="count" id="streak-count">0</span><span class="badge hidden" id="badge-streak">0</span></button>
 </div>
 
 <div class="toast hidden" id="toast"></div>
@@ -1217,6 +1575,10 @@ const state = {
   markers: {},
   missionsById: {},
   memoriesById: {},
+  datesById: {},
+  snapsById: {},
+  streakDays: new Map(),
+  streak: null,
   myLatLng: null,
   playerMarker: null,
   centeredOnce: false,
@@ -1259,6 +1621,25 @@ const ICONS = {
   hash: '<path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/>',
   alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
   car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+  utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+  iceCream: '<path d="m7 11 4.08 10.35a1 1 0 0 0 1.84 0L17 11"/><path d="M17 7A5 5 0 0 0 7 7"/><path d="M17 7a2 2 0 0 1 0 4H7a2 2 0 0 1 0-4"/>',
+  cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+  tree: '<path d="M8 19a4 4 0 0 1-2.24-7.32A3.5 3.5 0 0 1 9 6.03V6a3 3 0 1 1 6 0v.04a3.5 3.5 0 0 1 3.24 5.65A4 4 0 0 1 16 19Z"/><path d="M12 19v3"/>',
+  film: '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  landmark: '<path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2 20 7H4z"/>',
+  bed: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.25 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+  store: '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2 2.7 2.7 0 0 1-4 0 2.7 2.7 0 0 1-4 0 2.7 2.7 0 0 1-4 0 2.7 2.7 0 0 1-4 0 2 2 0 0 1-2-2V7"/>',
+  calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+  calendarHeart: '<path d="M3 10h18V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h7"/><path d="M8 2v4"/><path d="M16 2v4"/><path d="M21.29 14.7a2.43 2.43 0 0 0-2.65-.52c-.3.12-.57.3-.8.53l-.34.34-.35-.34a2.43 2.43 0 0 0-2.65-.53c-.3.12-.56.3-.79.53-.95.94-1 2.53.2 3.74L17.5 22l3.6-3.55c1.2-1.21 1.14-2.8.19-3.74Z"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  expand: '<path d="m21 21-6-6m6 6v-4.8m0 4.8h-4.8"/><path d="M3 16.2V21m0 0h4.8M3 21l6-6"/><path d="M21 7.8V3m0 0h-4.8M21 3l-6 6"/><path d="M3 7.8V3m0 0h4.8M3 3l6 6"/>',
+  xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+  messageHeart: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M15.8 9.2a2.5 2.5 0 0 0-3.5 0l-.3.4-.35-.3a2.42 2.42 0 1 0-3.2 3.6l3.6 3.5 3.6-3.5c1.2-1.2 1.1-2.7.2-3.7"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  trophyMini: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
   walk: '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4"/><path d="m6 8 4-2 3 3 3 1"/><path d="m10 6-1.5 7L12 14"/>'
 };
 
@@ -1425,6 +1806,28 @@ function formatDate(iso) {
   const d = new Date(iso);
   return d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " · " +
     d.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+}
+
+function formatLongDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" }) + " · " +
+    d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+}
+
+function relativeTime(iso) {
+  const diff = new Date(iso).getTime() - Date.now();
+  const rtf = new Intl.RelativeTimeFormat("es", { numeric: "auto" });
+  const abs = Math.abs(diff);
+  if (abs < 3600000) return rtf.format(Math.round(diff / 60000), "minute");
+  if (abs < 86400000) return rtf.format(Math.round(diff / 3600000), "hour");
+  return rtf.format(Math.round(diff / 86400000), "day");
+}
+
+function dateBlock(iso, small = false) {
+  const d = new Date(iso);
+  const month = d.toLocaleDateString("es-MX", { month: "short" }).replace(".", "");
+  const past = d.getTime() < Date.now();
+  return `<div class="date-block${small ? " sm" : ""}${past && small ? " past" : ""}"><div class="m">${escapeHtml(month)}</div><div class="d">${d.getDate()}</div></div>`;
 }
 
 function mapsUrl(lat, lng) {
@@ -1658,6 +2061,9 @@ async function unlinkCouple(btn) {
       const { data: files } = await bucket.list(state.coupleId, { limit: 1000 });
       if (files && files.length) await bucket.remove(files.map((f) => `${state.coupleId}/${f.name}`));
     } catch (e) {}
+    await supabase.from("dates").delete().eq("couple_id", state.coupleId);
+    await supabase.from("snaps").delete().eq("couple_id", state.coupleId);
+    await supabase.from("streak_days").delete().eq("couple_id", state.coupleId);
     for (const table of ["missions", "memories", "devices"]) {
       const { error: delErr } = await supabase.from(table).delete().eq("couple_id", state.coupleId);
       if (delErr) throw delErr;
@@ -2043,6 +2449,7 @@ function initMap() {
     const attrib = document.querySelector(".maplibregl-ctrl-attrib");
     if (attrib) attrib.classList.remove("maplibregl-compact-show");
     loadAll();
+    addPoiLayers();
   });
 
   if (navigator.geolocation) {
@@ -2070,12 +2477,138 @@ function initMap() {
   state.map.on("click", (e) => {
     const t = e.originalEvent && e.originalEvent.target;
     if (t && t.closest && t.closest(".mk-host")) return;
+    const poi = poiAt(e.point);
+    if (poi) {
+      openPoiSheet(poi);
+      return;
+    }
     openPlaceSheet({ lat: e.lngLat.lat, lng: e.lngLat.lng });
   });
 
   state.map.on("zoomend", () => {
     document.getElementById("btn-globe").classList.toggle("active", state.map.getZoom() < 4);
   });
+}
+
+const POI_CATS = [
+  { key: "food", label: "Restaurante", icon: "utensils", color: "#F87572", classes: ["restaurant", "fast_food"], prio: 2 },
+  { key: "cafe", label: "Cafetería", icon: "coffee", color: "#E8833A", classes: ["cafe"], prio: 2 },
+  { key: "sweet", label: "Postres y panadería", icon: "iceCream", color: "#F36A78", classes: ["ice_cream", "bakery"], prio: 3 },
+  { key: "bar", label: "Bar", icon: "drink", color: "#C9349B", classes: ["bar", "beer"], prio: 3 },
+  { key: "mall", label: "Plaza comercial", icon: "store", color: "#A447C9", classes: [], prio: 0 },
+  { key: "market", label: "Supermercado", icon: "cart", color: "#8A3FB0", classes: ["grocery"], prio: 4 },
+  { key: "shop", label: "Tienda", icon: "bag", color: "#7B208F", classes: ["shop", "clothing_store"], prio: 5 },
+  { key: "fun", label: "Cine y teatro", icon: "film", color: "#E0962E", classes: ["cinema", "theatre"], prio: 1 },
+  { key: "park", label: "Parque y plaza", icon: "tree", color: "#3E9B6C", classes: ["park", "garden"], prio: 3 },
+  { key: "culture", label: "Museo y monumento", icon: "landmark", color: "#B9752F", classes: ["museum", "attraction", "monument"], prio: 1 },
+  { key: "hotel", label: "Hotel", icon: "bed", color: "#5E4BC4", classes: ["lodging"], prio: 4 },
+  { key: "sport", label: "Estadio", icon: "trophy", color: "#C98A2B", classes: ["stadium"], prio: 1 }
+];
+
+function poiCatExpr() {
+  const pairs = [];
+  POI_CATS.forEach((c) => {
+    if (c.classes.length) pairs.push(c.classes, c.key);
+  });
+  return ["case", ["==", ["get", "subclass"], "mall"], "mall", ["match", ["get", "class"], ...pairs, ""]];
+}
+
+function tint(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c) => Math.round(c + (255 - c) * amount);
+  return `rgb(${mix(n >> 16)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`;
+}
+
+function poiCatLookup(expr, field) {
+  const pairs = [];
+  POI_CATS.forEach((c) => pairs.push(c.key, field === "text" ? tint(c.color, 0.45) : c[field]));
+  return ["match", expr, ...pairs, field === "prio" ? 9 : "#e7c8f0"];
+}
+
+function poiImage(cat) {
+  return new Promise((resolve) => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 32 32"><circle cx="16" cy="17" r="13" fill="#000" opacity=".28"/><circle cx="16" cy="16" r="13" fill="${cat.color}" stroke="#fff" stroke-opacity=".92" stroke-width="1.7"/><g transform="translate(8.8 8.8) scale(0.6)" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${ICONS[cat.icon]}</g></svg>`;
+    const img = new Image(64, 64);
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+
+async function addPoiLayers() {
+  const map = state.map;
+  const images = await Promise.all(POI_CATS.map(poiImage));
+  images.forEach((img, i) => {
+    const id = "poi-" + POI_CATS[i].key;
+    if (img && !map.hasImage(id)) map.addImage(id, img, { pixelRatio: 2 });
+  });
+  const cat = poiCatExpr();
+  const base = (id, minzoom, filter, textZoom) => ({
+    id,
+    type: "symbol",
+    source: "omt",
+    "source-layer": "poi",
+    minzoom,
+    filter,
+    layout: {
+      "icon-image": ["concat", "poi-", cat],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], minzoom, 0.78, 17, 1.05],
+      "icon-padding": 3,
+      "symbol-sort-key": ["+", ["*", poiCatLookup(cat, "prio"), 100], ["coalesce", ["get", "rank"], 60]],
+      "text-field": ["step", ["zoom"], "", textZoom, NAME],
+      "text-font": ["Noto Sans Bold"],
+      "text-size": 11,
+      "text-offset": [0, 1.3],
+      "text-anchor": "top",
+      "text-max-width": 8,
+      "text-optional": true
+    },
+    paint: {
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], minzoom, 0, minzoom + 0.6, 1],
+      "text-color": poiCatLookup(cat, "text"),
+      "text-halo-color": "rgba(14, 18, 34, 0.92)",
+      "text-halo-width": 1.4
+    }
+  });
+  const named = ["has", "name"];
+  const major = ["in", cat, ["literal", ["mall", "fun", "sport", "culture"]]];
+  map.addLayer(base("poi-major", 12.5, ["all", named, major], 14), "airport-label");
+  map.addLayer(base("poi-icons", 14.5, ["all", named, ["!=", cat, ""], ["!", major]], 15.8), "poi-major");
+  ["poi-major", "poi-icons"].forEach((id) => {
+    map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
+  });
+}
+
+function poiAt(point) {
+  const layers = ["poi-major", "poi-icons"].filter((id) => state.map.getLayer(id));
+  if (!layers.length) return null;
+  const pad = 14;
+  const found = state.map.queryRenderedFeatures([[point.x - pad, point.y - pad], [point.x + pad, point.y + pad]], { layers });
+  return found[0] || null;
+}
+
+function poiCategory(props) {
+  if (props.subclass === "mall") return POI_CATS.find((c) => c.key === "mall");
+  return POI_CATS.find((c) => c.classes.includes(props.class)) || null;
+}
+
+function openPoiSheet(feature) {
+  const props = feature.properties || {};
+  const [lng, lat] = feature.geometry.coordinates;
+  const name = props["name:es"] || props["name:latin"] || props.name;
+  const cat = poiCategory(props);
+  const dist = state.myLatLng ? " · a " + formatDistance(distanceMeters(state.myLatLng, { lat, lng })) : "";
+  openPlaceSheet({ lat, lng, name, catKey: cat ? cat.key : null }, `
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <div class="poi-head">
+      <div class="ico-box poi" style="background:${cat ? cat.color : "var(--purple)"};">${icon(cat ? cat.icon : "pin")}</div>
+      <div>
+        <h2>${escapeHtml(name)}</h2>
+        <div class="cat">${escapeHtml(cat ? cat.label : "Lugar")}${dist}</div>
+      </div>
+    </div>
+  `);
 }
 
 function screenPoint(lat, lng) {
@@ -2095,19 +2628,34 @@ function createMarker(lat, lng, cls, iconName, onClick) {
 }
 
 async function loadAll() {
-  const [{ data: memories }, { data: missions }] = await Promise.all([
+  const [{ data: memories }, { data: missions }, { data: dates }] = await Promise.all([
     supabase.from("memories").select("*").eq("couple_id", state.coupleId),
-    supabase.from("missions").select("*").eq("couple_id", state.coupleId)
+    supabase.from("missions").select("*").eq("couple_id", state.coupleId),
+    supabase.from("dates").select("*").eq("couple_id", state.coupleId)
   ]);
+  await loadStreak();
   (memories || []).forEach(addMemoryMarker);
   (missions || []).forEach((m) => addMissionMarker(m));
+  (dates || []).forEach((d) => addDateMarker(d));
   updateBadge();
-  const deepId = new URLSearchParams(location.search).get("mission");
-  if (deepId && state.missionsById[deepId]) {
-    const m = state.missionsById[deepId];
+  const params = new URLSearchParams(location.search);
+  const deepMission = params.get("mission");
+  const deepDate = params.get("date");
+  const deepStreak = params.get("streak");
+  if (deepStreak) {
+    openStreakSheet();
+  } else if (deepMission && state.missionsById[deepMission]) {
+    const m = state.missionsById[deepMission];
     state.map.flyTo({ center: [m.lng, m.lat], zoom: 16, duration: 1600 });
     openMissionDetail(m);
-    history.replaceState(null, "", location.pathname);
+  } else if (deepDate && state.datesById[deepDate]) {
+    const d = state.datesById[deepDate];
+    state.map.flyTo({ center: [d.lng, d.lat], zoom: 16, duration: 1600 });
+    openDateDetail(d);
+  }
+  if (deepMission || deepDate || deepStreak) history.replaceState(null, "", location.pathname);
+  if (!deepStreak && state.streak && state.streak.atRisk && !state.streak.todayMine) {
+    setTimeout(() => toast(`Su racha de ${state.streak.count} ${state.streak.count === 1 ? "día" : "días"} está en riesgo. Envía una chispa`, "flame", 4200), 3500);
   }
 }
 
@@ -2146,10 +2694,17 @@ function addMissionMarker(row, skipExisting = true) {
 }
 
 function updateBadge() {
-  const count = Object.values(state.missionsById).filter(
+  const missionCount = Object.values(state.missionsById).filter(
     (m) => m.assigned_to === state.deviceId && m.status === "pending"
   ).length;
-  const badge = document.getElementById("badge-missions");
+  const dateCount = Object.values(state.datesById).filter(
+    (d) => d.created_by !== state.deviceId && d.status === "pending" && new Date(d.starts_at).getTime() > Date.now()
+  ).length;
+  setBadge(document.getElementById("badge-missions"), missionCount);
+  setBadge(document.getElementById("badge-dates"), dateCount);
+}
+
+function setBadge(badge, count) {
   if (count > 0) {
     if (badge.textContent !== String(count) || badge.classList.contains("hidden")) {
       badge.classList.remove("bump");
@@ -2321,6 +2876,49 @@ function subscribeRealtime() {
     .on("postgres_changes", { event: "*", schema: "public", table: "devices", filter: `couple_id=eq.${state.coupleId}` }, () => {
       loadPartner();
     })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "dates", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      addDateMarker(payload.new);
+      if (payload.new.created_by !== state.deviceId) {
+        toast(`Tu pareja te invitó a una cita: ${payload.new.title}`, "calendarHeart", 4000);
+        heartBurst();
+        vibrate([60, 40, 60, 40, 90]);
+      }
+    })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "dates", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      const before = state.datesById[payload.new.id];
+      addDateMarker(payload.new);
+      if (payload.new.created_by === state.deviceId && before && before.status !== payload.new.status) {
+        if (payload.new.status === "accepted") {
+          toast(`¡Tu pareja aceptó la cita: ${payload.new.title}!`, "calendarHeart", 4000);
+          confetti();
+          vibrate([50, 40, 50]);
+        } else if (payload.new.status === "declined") {
+          toast(`Tu pareja no puede ir a: ${payload.new.title}`, "calendar", 4000);
+        }
+      }
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "snaps", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      const row = payload.new;
+      const isNew = !state.snapsById[row.id];
+      state.snapsById[row.id] = row;
+      if (isNew && row.sender !== state.deviceId) {
+        if (row.kind === "photo") toast(`${partnerLabel(true)} te envió una instantánea`, "camera", 3500);
+        else toast(`${partnerLabel(true)}: ${row.body.length > 50 ? row.body.slice(0, 50) + "…" : row.body}`, "messageHeart", 3500);
+        vibrate([40, 50, 40]);
+      }
+      refreshStreakUi();
+    })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "snaps", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      state.snapsById[payload.new.id] = payload.new;
+      refreshStreakUi();
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "streak_days", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      addStreakDay(payload.new.day, payload.new.device_id);
+    })
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "dates" }, (payload) => {
+      const old = payload.old || {};
+      if (old.id && state.datesById[old.id]) removeDateMarker(old.id);
+    })
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "devices" }, (payload) => {
       const old = payload.old || {};
       if (state.unlinking || !old.id) return;
@@ -2330,10 +2928,10 @@ function subscribeRealtime() {
     .subscribe();
 }
 
-function openPlaceSheet(latlng) {
+function openPlaceSheet(latlng, headHtml = null) {
   const backdrop = openSheet(`
-    <h2>¿Qué quieres dejar aquí?</h2>
-    <div class="sub">Elige qué hacer en este lugar del mapa</div>
+    ${headHtml || `<h2>¿Qué quieres dejar aquí?</h2>
+    <div class="sub">Elige qué hacer en este lugar del mapa</div>`}
     <div class="choice-row">
       <button class="choice-card" id="choice-memory">
         <div class="ico-box">${icon("letter")}</div>
@@ -2349,17 +2947,37 @@ function openPlaceSheet(latlng) {
           <div class="desc">Mándale un encargo a tu pareja en este lugar</div>
         </div>
       </button>
+      <button class="choice-card" id="choice-date">
+        <div class="ico-box date">${icon("calendarHeart")}</div>
+        <div>
+          <div class="label">Agendar una cita</div>
+          <div class="desc">Elige día y hora para verse aquí</div>
+        </div>
+      </button>
     </div>
   `);
+  const closeBtn = backdrop.querySelector("#close-detail");
+  if (closeBtn) closeBtn.addEventListener("click", closeSheet);
   backdrop.querySelector("#choice-memory").addEventListener("click", () => openMemoryForm(latlng));
   backdrop.querySelector("#choice-mission").addEventListener("click", () => openMissionForm(latlng));
+  backdrop.querySelector("#choice-date").addEventListener("click", () => openDateForm(latlng));
+}
+
+function placeNameFor(latlng) {
+  return latlng.name ? Promise.resolve(latlng.name) : reverseGeocode(latlng.lat, latlng.lng);
+}
+
+function placeSub(latlng, fallback) {
+  return latlng.name
+    ? `${icon("pin")}<span>${escapeHtml(latlng.name)}</span>`
+    : `${icon("pin")}<span>${escapeHtml(fallback)}</span>`;
 }
 
 function openMemoryForm(latlng) {
   let photoFile = null;
   const backdrop = openSheet(`
     <h2>${icon("letter")} Dejar un recuerdo</h2>
-    <div class="sub">Se guardará justo en este punto del mapa</div>
+    <div class="sub">${latlng.name ? placeSub(latlng) : "Se guardará justo en este punto del mapa"}</div>
     <div class="field">
       <div class="photo-pick" id="photo-pick">
         <span class="big-ico">${icon("camera")}</span>
@@ -2414,7 +3032,7 @@ function openMemoryForm(latlng) {
         const { data: pub } = supabase.storage.from("memories").getPublicUrl(path);
         photoUrl = pub.publicUrl;
       }
-      const placeName = await reverseGeocode(latlng.lat, latlng.lng);
+      const placeName = await placeNameFor(latlng);
       const { data: saved, error } = await supabase.from("memories").insert({
         couple_id: state.coupleId,
         author_device: state.deviceId,
@@ -2446,7 +3064,7 @@ function openMemoryDetail(row) {
     <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
     <h2>${icon("heart", true)} Un recuerdo de ustedes</h2>
     <div class="meta-line">${row.place_name ? escapeHtml(row.place_name) + " · " : ""}${formatDate(row.created_at)} · dejado por ${escapeHtml(author)}</div>
-    ${row.photo_url && safeUrl(row.photo_url) ? `<img class="detail-photo" src="${escapeHtml(row.photo_url)}" alt="">` : ""}
+    ${row.photo_url && safeUrl(row.photo_url) ? `<button class="detail-photo-wrap" id="btn-photo" aria-label="Ver foto completa"><img class="detail-photo" src="${escapeHtml(row.photo_url)}" alt=""><span class="zoom-hint">${icon("expand")}Ver foto</span></button>` : ""}
     ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}
     ${row.song ? songHtml(row.song) : ""}
     <button class="big-btn btn-ghost" id="btn-directions-memory">${icon("navigate")}<span>Cómo llegar</span></button>
@@ -2455,6 +3073,172 @@ function openMemoryDetail(row) {
   backdrop.querySelector("#btn-directions-memory").addEventListener("click", () => {
     window.open(mapsUrl(row.lat, row.lng), "_blank");
   });
+  const photoBtn = backdrop.querySelector("#btn-photo");
+  if (photoBtn) {
+    photoBtn.addEventListener("click", () => {
+      const caption = `${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}<div class="meta">${row.place_name ? escapeHtml(row.place_name) + " · " : ""}${formatDate(row.created_at)}</div>`;
+      openLightbox(row.photo_url, photoBtn.querySelector("img"), caption);
+    });
+  }
+}
+
+function openLightbox(src, thumb, captionHtml) {
+  const lb = document.createElement("div");
+  lb.className = "lightbox";
+  lb.innerHTML = `
+    <div class="lb-top">
+      <a class="lb-btn" href="${escapeHtml(src)}" target="_blank" rel="noopener" aria-label="Abrir original">${icon("download")}</a>
+      <button class="lb-btn" id="lb-close" aria-label="Cerrar">${icon("x")}</button>
+    </div>
+    <div class="lb-stage"><img src="${escapeHtml(src)}" alt=""></div>
+    ${captionHtml ? `<div class="lb-caption">${captionHtml}</div>` : ""}
+  `;
+  document.body.appendChild(lb);
+  const stage = lb.querySelector(".lb-stage");
+  const img = lb.querySelector("img");
+  let scale = 1;
+  let tx = 0;
+  let ty = 0;
+  let closing = false;
+  const pts = new Map();
+  let start = null;
+  let lastTap = 0;
+  let moved = false;
+
+  const apply = (animate) => {
+    img.style.transition = animate ? "" : "none";
+    img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+  };
+
+  const thumbTransform = () => {
+    if (!thumb || !thumb.isConnected) return null;
+    const a = thumb.getBoundingClientRect();
+    const b = img.getBoundingClientRect();
+    if (!b.width || !a.width) return null;
+    const k = Math.max(a.width / b.width, a.height / b.height);
+    return `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top + a.height / 2 - (b.top + b.height / 2)}px) scale(${k})`;
+  };
+
+  const intro = () => {
+    const from = thumbTransform();
+    if (!from) return;
+    img.style.transition = "none";
+    img.style.transform = from;
+    void img.offsetWidth;
+    img.style.transition = "";
+    img.style.transform = "";
+  };
+  if (img.complete && img.naturalWidth) intro();
+  else img.addEventListener("load", intro, { once: true });
+
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    document.removeEventListener("keydown", onKey);
+    const to = scale === 1 && Math.abs(ty) < 40 ? thumbTransform() : null;
+    if (to) {
+      img.style.transition = "transform .3s cubic-bezier(.4, 0, .2, 1)";
+      img.style.transform = to;
+    }
+    lb.classList.add("closing");
+    setTimeout(() => lb.remove(), 280);
+  };
+
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+  };
+  document.addEventListener("keydown", onKey);
+  lb.querySelector("#lb-close").addEventListener("click", close);
+
+  const snapshot = () => {
+    const arr = [...pts.values()].map((p) => ({ ...p }));
+    return {
+      scale, tx, ty, arr,
+      dist: arr.length > 1 ? Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y) : 0
+    };
+  };
+
+  const toggleZoom = (x, y) => {
+    if (scale > 1) {
+      scale = 1; tx = 0; ty = 0;
+    } else {
+      const r = img.getBoundingClientRect();
+      scale = 2.5;
+      tx = (r.left + r.width / 2 - x) * (scale - 1);
+      ty = (r.top + r.height / 2 - y) * (scale - 1);
+    }
+    apply(true);
+  };
+
+  stage.addEventListener("pointerdown", (e) => {
+    stage.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    start = snapshot();
+    if (pts.size === 1) moved = false;
+  });
+
+  stage.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId) || !start) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const arr = [...pts.values()];
+    if (arr.length > 1 && start.dist) {
+      moved = true;
+      const d = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
+      scale = Math.min(4, Math.max(1, start.scale * (d / start.dist)));
+      apply(false);
+    } else if (arr.length === 1 && start.arr.length === 1) {
+      const dx = arr[0].x - start.arr[0].x;
+      const dy = arr[0].y - start.arr[0].y;
+      if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
+      if (scale > 1) {
+        tx = start.tx + dx;
+        ty = start.ty + dy;
+      } else {
+        tx = 0;
+        ty = dy;
+        lb.style.backgroundColor = `rgba(12, 4, 26, ${Math.max(0.35, 0.94 - Math.abs(dy) / 500)})`;
+      }
+      apply(false);
+    }
+  });
+
+  const end = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size) {
+      start = snapshot();
+      return;
+    }
+    if (scale <= 1.02) {
+      if (Math.abs(ty) > 110) {
+        close();
+        return;
+      }
+      scale = 1; tx = 0; ty = 0;
+      lb.style.backgroundColor = "";
+      apply(true);
+    }
+    if (!moved && e.type === "pointerup") {
+      const now = Date.now();
+      if (now - lastTap < 300) {
+        lastTap = 0;
+        toggleZoom(e.clientX, e.clientY);
+      } else {
+        lastTap = now;
+        const onImg = e.target === img;
+        if (!onImg && scale === 1) setTimeout(() => { if (lastTap === now) close(); }, 300);
+      }
+    }
+  };
+  stage.addEventListener("pointerup", end);
+  stage.addEventListener("pointercancel", end);
+
+  lb.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    scale = Math.min(4, Math.max(1, scale * (e.deltaY < 0 ? 1.15 : 0.87)));
+    if (scale === 1) { tx = 0; ty = 0; }
+    apply(true);
+  }, { passive: false });
 }
 
 function openMissionForm(latlng) {
@@ -2463,10 +3247,11 @@ function openMissionForm(latlng) {
     toast("Tu pareja todavía no se une con el código. Compártelo primero.", "link");
     return;
   }
-  let selected = "coffee";
+  const catPreset = { cafe: "coffee", sweet: "coffee", bar: "drink", shop: "shop", market: "shop", mall: "shop" };
+  let selected = catPreset[latlng.catKey] || "coffee";
   const backdrop = openSheet(`
     <h2>${icon("target")} Pedir una misión</h2>
-    <div class="sub" id="mission-place">${icon("pin")}<span>Ubicando el lugar...</span></div>
+    <div class="sub" id="mission-place">${placeSub(latlng, "Ubicando el lugar...")}</div>
     <div class="chip-row" id="chip-row">
       ${MISSION_PRESETS.map((p) => `<button class="chip ${p.key === selected ? "active" : ""}" data-key="${p.key}">${icon(p.icon)}${p.label}</button>`).join("")}
     </div>
@@ -2481,13 +3266,13 @@ function openMissionForm(latlng) {
     <button class="big-btn btn-primary" id="btn-send-mission">${icon("navigate")}<span>Enviar misión a mi pareja</span></button>
   `);
 
-  const placePromise = reverseGeocode(latlng.lat, latlng.lng);
+  const placePromise = placeNameFor(latlng);
   placePromise.then((name) => {
     const el = backdrop.querySelector("#mission-place span");
     if (el) el.textContent = name || "Ubicación elegida en el mapa";
   });
 
-  backdrop.querySelectorAll(".chip").forEach((chip) => {
+  backdrop.querySelectorAll("#chip-row .chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       selected = chip.dataset.key;
       backdrop.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
@@ -2634,6 +3419,751 @@ function openMissionDetail(row) {
   }
 }
 
+function localDay(d = new Date()) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function shiftDay(day, delta) {
+  const [y, m, d] = day.split("-").map(Number);
+  return localDay(new Date(y, m - 1, d + delta, 12));
+}
+
+function partnerLabel(capital = false) {
+  if (state.partnerName) return state.partnerName;
+  return capital ? "Tu pareja" : "tu pareja";
+}
+
+async function loadStreak() {
+  const [{ data: days }, { data: snaps }] = await Promise.all([
+    supabase.from("streak_days").select("day, device_id").eq("couple_id", state.coupleId).order("day", { ascending: false }).limit(1000),
+    supabase.from("snaps").select("*").eq("couple_id", state.coupleId).order("created_at", { ascending: false }).limit(60)
+  ]);
+  state.streakDays = new Map();
+  (days || []).forEach((r) => {
+    if (!state.streakDays.has(r.day)) state.streakDays.set(r.day, new Set());
+    state.streakDays.get(r.day).add(r.device_id);
+  });
+  state.snapsById = {};
+  (snaps || []).forEach((r) => { state.snapsById[r.id] = r; });
+  state.streak = computeStreak();
+  state.lastTodayDone = state.streak.todayDone;
+  refreshStreakUi();
+}
+
+function computeStreak() {
+  const full = (day) => {
+    const set = state.streakDays.get(day);
+    return !!set && set.size >= 2;
+  };
+  const today = localDay();
+  const yesterday = shiftDay(today, -1);
+  const todaySet = state.streakDays.get(today) || new Set();
+  let cursor = full(today) ? today : yesterday;
+  let count = 0;
+  while (full(cursor)) {
+    count++;
+    cursor = shiftDay(cursor, -1);
+  }
+  let lost = 0;
+  if (count === 0) {
+    let c = shiftDay(yesterday, -1);
+    while (full(c)) {
+      lost++;
+      c = shiftDay(c, -1);
+    }
+  }
+  const sorted = [...state.streakDays.keys()].filter(full).sort();
+  let best = 0;
+  let run = 0;
+  let prev = null;
+  sorted.forEach((day) => {
+    run = prev && shiftDay(prev, 1) === day ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = day;
+  });
+  const todayMine = todaySet.has(state.deviceId);
+  const todayPartner = [...todaySet].some((id) => id !== state.deviceId);
+  return {
+    count,
+    best,
+    lost,
+    todayMine,
+    todayPartner,
+    todayDone: full(today),
+    atRisk: count > 0 && !full(today),
+    full
+  };
+}
+
+function unreadSnaps() {
+  const seen = Number(localStorage.getItem("np_snaps_seen") || 0);
+  return Object.values(state.snapsById).filter((r) => r.sender !== state.deviceId && (
+    (r.kind === "photo" && !r.viewed_at && r.photo_url) ||
+    (r.kind === "text" && new Date(r.created_at).getTime() > seen)
+  )).length;
+}
+
+function refreshStreakUi() {
+  state.streak = computeStreak();
+  const s = state.streak;
+  const btn = document.getElementById("btn-streak");
+  btn.classList.toggle("lit", s.todayDone);
+  btn.classList.toggle("risk", !s.todayDone && (s.atRisk || s.todayMine || s.todayPartner));
+  document.getElementById("streak-count").textContent = s.count;
+  setBadge(document.getElementById("badge-streak"), unreadSnaps());
+  if (s.todayDone && state.lastTodayDone === false) celebrateStreak(s.count);
+  state.lastTodayDone = s.todayDone;
+  const live = document.getElementById("streak-live");
+  if (live) live.innerHTML = streakLiveHtml();
+  const feed = document.getElementById("snap-feed");
+  if (feed) renderSnapFeed(feed);
+}
+
+function addStreakDay(day, deviceId) {
+  if (!state.streakDays.has(day)) state.streakDays.set(day, new Set());
+  state.streakDays.get(day).add(deviceId);
+  refreshStreakUi();
+}
+
+function celebrateStreak(count) {
+  const btn = document.getElementById("btn-streak");
+  btn.classList.remove("pop");
+  void btn.offsetWidth;
+  btn.classList.add("pop");
+  const r = btn.getBoundingClientRect();
+  heartBurst(r.left + r.width / 2, r.top, 18);
+  confetti(count >= 7 ? 130 : 70);
+  vibrate([60, 40, 60, 40, 120]);
+  const milestone = [7, 30, 50, 100, 200, 365].includes(count) ? " ¡Nuevo logro!" : "";
+  toast(`¡Racha de ${count} ${count === 1 ? "día" : "días"}!${milestone}`, "flame", 4000);
+}
+
+function timeLeftToday() {
+  const now = new Date();
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const mins = Math.max(1, Math.round((end - now) / 60000));
+  return mins >= 60 ? `quedan ${Math.floor(mins / 60)} h` : `quedan ${mins} min`;
+}
+
+function streakStatusText(s) {
+  if (!state.partnerId) return "Cuando tu pareja se una con el código podrán empezar su racha";
+  if (s.todayDone) return "¡Hoy ya cumplieron! Vuelvan mañana para que siga creciendo";
+  if (s.todayMine) return `Ya enviaste tu chispa. Falta ${partnerLabel()} · ${timeLeftToday()}`;
+  if (s.todayPartner) return `${partnerLabel(true)} ya envió su chispa. ¡Te toca! · ${timeLeftToday()}`;
+  if (s.count > 0) return `Envíense algo los dos hoy o pierden la racha · ${timeLeftToday()}`;
+  if (s.lost >= 2) return `Perdieron su racha de ${s.lost} días. ¡Empiecen otra hoy!`;
+  return "Envíense una instantánea o un mensaje los dos cada día para encender su racha";
+}
+
+function streakLiveHtml() {
+  const s = state.streak;
+  const flameCls = s.todayDone ? "lit" : (s.count > 0 ? "risk" : "");
+  const today = localDay();
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const day = shiftDay(today, -i);
+    const [y, m, d] = day.split("-").map(Number);
+    const label = new Date(y, m - 1, d, 12).toLocaleDateString("es-MX", { weekday: "narrow" });
+    days.push(`<div class="wd ${s.full(day) ? "lit" : ""} ${i === 0 ? "today" : ""}" style="--i:${6 - i}"><span class="f">${icon("flame", true)}</span>${escapeHtml(label)}</div>`);
+  }
+  return `
+    <div class="streak-hero">
+      <div class="streak-flame ${flameCls}">${icon("flame", true)}<span class="num">${s.count}</span></div>
+      <div class="streak-label">${s.count === 1 ? "día" : "días"} de racha</div>
+      <div class="streak-status">${escapeHtml(streakStatusText(s))}</div>
+    </div>
+    <div class="today-row">
+      <div class="today-chip ${s.todayMine ? "done" : ""}">${icon(s.todayMine ? "checkCircle" : "clock")}Tú</div>
+      <div class="today-chip ${s.todayPartner ? "done" : ""}">${icon(s.todayPartner ? "checkCircle" : "clock")}${escapeHtml(partnerLabel(true))}</div>
+    </div>
+    <div class="week-strip">${days.join("")}</div>
+    <div class="streak-best">${icon("trophyMini")}Récord: ${s.best} ${s.best === 1 ? "día" : "días"}</div>
+  `;
+}
+
+function snapTime(iso) {
+  const d = new Date(iso);
+  const sameDay = localDay(d) === localDay();
+  return sameDay
+    ? d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })
+    : d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) + " · " + d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+}
+
+function renderSnapFeed(feed) {
+  const rows = Object.values(state.snapsById).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).slice(-40);
+  if (!rows.length) {
+    feed.innerHTML = `<div class="snap-empty">Aún no hay chispas. Manden la primera.</div>`;
+    return;
+  }
+  feed.innerHTML = rows.map((r) => {
+    const mine = r.sender === state.deviceId;
+    const side = mine ? "mine" : "theirs";
+    const t = `<span class="t">${escapeHtml(snapTime(r.created_at))}</span>`;
+    if (r.kind === "text") {
+      return `<div class="bubble ${side}">${escapeHtml(r.body)}${t}</div>`;
+    }
+    if (mine) {
+      return `<div class="bubble snap ${side}">${icon(r.viewed_at ? "eye" : "send")}<span>${r.viewed_at ? "Instantánea vista" : "Instantánea enviada"}${t}</span></div>`;
+    }
+    if (!r.viewed_at && r.photo_url) {
+      return `<button class="bubble snap unseen" data-snap="${r.id}">${icon("camera")}<span>Instantánea nueva · Toca para ver${t}</span></button>`;
+    }
+    return `<div class="bubble snap viewed ${side}">${icon("eye")}<span>Instantánea vista${t}</span></div>`;
+  }).join("");
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function openStreakSheet() {
+  localStorage.setItem("np_snaps_seen", String(Date.now()));
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <div id="streak-live">${streakLiveHtml()}</div>
+    <div class="btn-row" style="margin-top:12px;">
+      <button class="big-btn btn-pink" id="btn-snap-photo">${icon("camera")}<span>Instantánea</span></button>
+      <button class="big-btn btn-primary" id="btn-snap-text">${icon("messageHeart")}<span>Mensaje</span></button>
+    </div>
+    <div class="list-title spaced">Sus chispas</div>
+    <div class="snap-feed" id="snap-feed"></div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  const feed = backdrop.querySelector("#snap-feed");
+  renderSnapFeed(feed);
+  feed.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-snap]");
+    if (b && state.snapsById[b.dataset.snap]) openSnapViewer(state.snapsById[b.dataset.snap]);
+  });
+  backdrop.querySelector("#btn-snap-photo").addEventListener("click", () => pickSnapPhoto());
+  backdrop.querySelector("#btn-snap-text").addEventListener("click", () => openSnapTextForm());
+  setBadge(document.getElementById("badge-streak"), unreadSnaps());
+}
+
+function pickSnapPhoto() {
+  if (!state.partnerId) {
+    toast("Tu pareja todavía no se une con el código", "link");
+    return;
+  }
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.setAttribute("capture", "environment");
+  input.style.display = "none";
+  input.id = "input-snap";
+  document.body.appendChild(input);
+  input.addEventListener("change", () => {
+    const f = input.files[0];
+    input.remove();
+    if (f) openSnapPreview(f);
+  });
+  input.click();
+}
+
+function openSnapPreview(file) {
+  const url = URL.createObjectURL(file);
+  const backdrop = openSheet(`
+    <h2>${icon("camera")} Instantánea</h2>
+    <div class="sub">${escapeHtml(partnerLabel(true))} solo podrá verla una vez</div>
+    <img class="snap-preview" src="${url}" alt="">
+    <div class="field">
+      <input id="input-snap-caption" maxlength="120" placeholder="Agrega un texto (opcional)">
+    </div>
+    <div class="btn-row">
+      <button class="big-btn btn-ghost" id="btn-snap-retake">${icon("camera")}<span>Otra</span></button>
+      <button class="big-btn btn-pink" id="btn-snap-send">${icon("send")}<span>Enviar</span></button>
+    </div>
+  `);
+  backdrop.querySelector("#btn-snap-retake").addEventListener("click", () => {
+    URL.revokeObjectURL(url);
+    pickSnapPhoto();
+  });
+  backdrop.querySelector("#btn-snap-send").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    try {
+      const blob = await compressImage(file, 1280, 0.8);
+      const caption = backdrop.querySelector("#input-snap-caption").value.trim();
+      await sendSnap("photo", { blob, text: caption });
+      URL.revokeObjectURL(url);
+      openStreakSheet();
+      toast("Instantánea enviada", "send");
+    } catch (err) {
+      toast("No se pudo enviar. Intenta de nuevo.", "alert");
+      btn.disabled = false;
+      btn.innerHTML = `${icon("send")}<span>Enviar</span>`;
+    }
+  });
+}
+
+function openSnapTextForm() {
+  if (!state.partnerId) {
+    toast("Tu pareja todavía no se une con el código", "link");
+    return;
+  }
+  const backdrop = openSheet(`
+    <h2>${icon("messageHeart")} Mensaje</h2>
+    <div class="sub">Para ${escapeHtml(partnerLabel())}</div>
+    <div class="field">
+      <textarea id="input-snap-text" maxlength="280" placeholder="Escribe algo bonito..."></textarea>
+    </div>
+    <button class="big-btn btn-primary" id="btn-snap-text-send">${icon("send")}<span>Enviar mensaje</span></button>
+  `);
+  const ta = backdrop.querySelector("#input-snap-text");
+  setTimeout(() => ta.focus(), 350);
+  backdrop.querySelector("#btn-snap-text-send").addEventListener("click", async (e) => {
+    const text = ta.value.trim();
+    if (!text) {
+      toast("Escribe tu mensaje", "alert");
+      return;
+    }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    try {
+      await sendSnap("text", { text });
+      openStreakSheet();
+    } catch (err) {
+      toast("No se pudo enviar. Intenta de nuevo.", "alert");
+      btn.disabled = false;
+      btn.innerHTML = `${icon("send")}<span>Enviar mensaje</span>`;
+    }
+  });
+}
+
+async function sendSnap(kind, { blob, text }) {
+  let photoUrl = null;
+  if (kind === "photo") {
+    const path = `${state.coupleId}/snap-${uid()}.jpg`;
+    const { error: upErr } = await supabase.storage.from("memories").upload(path, blob, { contentType: "image/jpeg" });
+    if (upErr) throw upErr;
+    photoUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+  }
+  const day = localDay();
+  const { data: saved, error } = await supabase.from("snaps").insert({
+    couple_id: state.coupleId,
+    sender: state.deviceId,
+    kind,
+    photo_url: photoUrl,
+    body: text || null,
+    day
+  }).select().single();
+  if (error) throw error;
+  state.snapsById[saved.id] = saved;
+  await supabase.from("streak_days").upsert(
+    { couple_id: state.coupleId, day, device_id: state.deviceId },
+    { onConflict: "couple_id,day,device_id", ignoreDuplicates: true }
+  );
+  vibrate(30);
+  addStreakDay(day, state.deviceId);
+}
+
+function openSnapViewer(row) {
+  if (!row.photo_url || !safeUrl(row.photo_url)) return;
+  const v = document.createElement("div");
+  v.className = "snap-viewer";
+  v.innerHTML = `
+    <div class="sv-bar"><i></i></div>
+    <div class="sv-head"><div class="av">${icon("heart", true)}</div><div>${escapeHtml(partnerLabel(true))}<small>${escapeHtml(snapTime(row.created_at))}</small></div></div>
+    <img src="${escapeHtml(row.photo_url)}" alt="">
+    ${row.body ? `<div class="sv-caption">${escapeHtml(row.body)}</div>` : ""}
+    <div class="sv-hint">Se borra al cerrar · toca para cerrar</div>
+  `;
+  document.body.appendChild(v);
+  const photoUrl = row.photo_url;
+  let done = false;
+  let timer = null;
+  const finish = async () => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    v.classList.add("closing");
+    setTimeout(() => v.remove(), 250);
+    const viewedAt = new Date().toISOString();
+    state.snapsById[row.id] = { ...row, viewed_at: viewedAt, photo_url: null };
+    refreshStreakUi();
+    await supabase.from("snaps").update({ viewed_at: viewedAt, photo_url: null }).eq("id", row.id);
+    const idx = photoUrl.indexOf("/memories/");
+    if (idx > -1) {
+      try {
+        await supabase.storage.from("memories").remove([decodeURIComponent(photoUrl.slice(idx + 10))]);
+      } catch (e) {}
+    }
+  };
+  const img = v.querySelector("img");
+  const start = () => {
+    v.classList.add("playing");
+    timer = setTimeout(finish, 7000);
+  };
+  if (img.complete && img.naturalWidth) start();
+  else {
+    img.addEventListener("load", start, { once: true });
+    img.addEventListener("error", finish, { once: true });
+  }
+  v.addEventListener("click", finish);
+}
+
+document.getElementById("btn-streak").addEventListener("click", () => openStreakSheet());
+
+const DATE_PRESETS = [
+  { key: "dinner", icon: "utensils", label: "Cena" },
+  { key: "coffee", icon: "coffee", label: "Café" },
+  { key: "movie", icon: "film", label: "Cine" },
+  { key: "walk", icon: "tree", label: "Paseo" },
+  { key: "shopping", icon: "bag", label: "De compras" },
+  { key: "custom", icon: "sparkles", label: "Otra" }
+];
+
+function dateIcon(row) {
+  const preset = DATE_PRESETS.find((p) => p.key === row.icon);
+  return preset ? preset.icon : "calendarHeart";
+}
+
+function isPast(row) {
+  return new Date(row.starts_at).getTime() < Date.now();
+}
+
+function addDateMarker(row) {
+  state.datesById[row.id] = row;
+  const key = "d_" + row.id;
+  if (state.markers[key]) state.markers[key].remove();
+  state.markers[key] = createMarker(row.lat, row.lng, isPast(row) ? "mk-date mk-date-past" : "mk-date", "calendarHeart", () => openDateDetail(state.datesById[row.id]));
+  updateBadge();
+}
+
+function removeDateMarker(id) {
+  const marker = state.markers["d_" + id];
+  if (marker) marker.remove();
+  delete state.markers["d_" + id];
+  delete state.datesById[id];
+  updateBadge();
+}
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function localDateValue(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function openDateForm(latlng) {
+  const catPreset = { food: "dinner", cafe: "coffee", sweet: "coffee", bar: "dinner", fun: "movie", park: "walk", culture: "walk", mall: "shopping", shop: "shopping", market: "shopping" };
+  let selected = catPreset[latlng.catKey] || "dinner";
+  const now = new Date();
+  const defaultDay = new Date(now.getTime() + (now.getHours() >= 18 ? 86400000 : 0));
+  const backdrop = openSheet(`
+    <h2>${icon("calendarHeart")} Agendar una cita</h2>
+    <div class="sub" id="date-place">${placeSub(latlng, "Ubicando el lugar...")}</div>
+    <div class="chip-row" id="date-chips">
+      ${DATE_PRESETS.map((p) => `<button class="chip ${p.key === selected ? "active" : ""}" data-key="${p.key}">${icon(p.icon)}${p.label}</button>`).join("")}
+    </div>
+    <div class="field" id="date-custom-field" style="display:none;">
+      <label>¿Qué van a hacer?</label>
+      <input id="input-date-title" placeholder="Ej: Ver el atardecer">
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Día</label>
+        <input type="date" id="input-date-day" value="${localDateValue(defaultDay)}" min="${localDateValue(now)}">
+      </div>
+      <div class="field">
+        <label>Hora</label>
+        <input type="time" id="input-date-time" value="20:00">
+      </div>
+    </div>
+    <div class="field">
+      <label>Mensaje (opcional)</label>
+      <textarea id="input-date-note" placeholder="Ej: Ponte guapo, yo invito"></textarea>
+    </div>
+    <button class="big-btn btn-primary" id="btn-save-date">${icon("calendarHeart")}<span>Agendar cita</span></button>
+  `);
+
+  const placePromise = placeNameFor(latlng);
+  placePromise.then((name) => {
+    const el = backdrop.querySelector("#date-place span");
+    if (el) el.textContent = name || "Ubicación elegida en el mapa";
+  });
+
+  backdrop.querySelectorAll("#date-chips .chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      selected = chip.dataset.key;
+      backdrop.querySelectorAll("#date-chips .chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      backdrop.querySelector("#date-custom-field").style.display = selected === "custom" ? "block" : "none";
+    });
+  });
+
+  backdrop.querySelector("#btn-save-date").addEventListener("click", async (e) => {
+    let title;
+    if (selected === "custom") {
+      title = backdrop.querySelector("#input-date-title").value.trim();
+      if (!title) {
+        toast("Escribe qué van a hacer", "alert");
+        return;
+      }
+    } else {
+      title = DATE_PRESETS.find((p) => p.key === selected).label;
+    }
+    const day = backdrop.querySelector("#input-date-day").value;
+    const time = backdrop.querySelector("#input-date-time").value;
+    if (!day || !time) {
+      toast("Elige el día y la hora", "alert");
+      return;
+    }
+    const startsAt = new Date(`${day}T${time}`);
+    if (isNaN(startsAt.getTime()) || startsAt.getTime() < Date.now() - 60000) {
+      toast("Elige una fecha que todavía no pase", "alert");
+      return;
+    }
+    const note = backdrop.querySelector("#input-date-note").value.trim();
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    try {
+      const placeName = await placePromise;
+      const { data: saved, error } = await supabase.from("dates").insert({
+        couple_id: state.coupleId,
+        created_by: state.deviceId,
+        lat: latlng.lat,
+        lng: latlng.lng,
+        place_name: placeName,
+        title,
+        icon: selected,
+        note: note || null,
+        starts_at: startsAt.toISOString(),
+        status: "pending"
+      }).select().single();
+      if (error) throw error;
+      addDateMarker(saved);
+      closeSheet();
+      toast(state.partnerId ? "Cita agendada, le avisamos a tu pareja" : "Cita agendada", "calendarHeart");
+      const pt = screenPoint(saved.lat, saved.lng);
+      heartBurst(pt.x, pt.y - 20, 16);
+      vibrate(40);
+    } catch (err) {
+      toast("No se pudo agendar la cita.", "alert");
+      btn.disabled = false;
+      btn.innerHTML = `${icon("calendarHeart")}<span>Agendar cita</span>`;
+    }
+  });
+}
+
+function icsStamp(d) {
+  return d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+
+function icsEscape(str) {
+  return String(str || "").replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+}
+
+function calendarDetails(row) {
+  const start = new Date(row.starts_at);
+  const end = new Date(start.getTime() + 2 * 3600000);
+  const summary = `${row.title} · Nuestro Mapa`;
+  const description = (row.note ? row.note + "\n" : "") + mapsUrl(row.lat, row.lng);
+  return { start, end, summary, description, location: row.place_name || `${row.lat}, ${row.lng}` };
+}
+
+function googleCalendarUrl(row) {
+  const c = calendarDetails(row);
+  const q = new URLSearchParams({
+    action: "TEMPLATE",
+    text: c.summary,
+    dates: `${icsStamp(c.start)}/${icsStamp(c.end)}`,
+    details: c.description,
+    location: c.location
+  });
+  return `https://calendar.google.com/calendar/render?${q.toString()}`;
+}
+
+function downloadIcs(row) {
+  const c = calendarDetails(row);
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Nuestro Mapa//ES",
+    "BEGIN:VEVENT",
+    `UID:${row.id}@nuestro-mapa`,
+    `DTSTAMP:${icsStamp(new Date())}`,
+    `DTSTART:${icsStamp(c.start)}`,
+    `DTEND:${icsStamp(c.end)}`,
+    `SUMMARY:${icsEscape(c.summary)}`,
+    `DESCRIPTION:${icsEscape(c.description)}`,
+    `LOCATION:${icsEscape(c.location)}`,
+    `GEO:${row.lat};${row.lng}`,
+    "BEGIN:VALARM",
+    "TRIGGER:-PT1H",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${icsEscape(row.title)}`,
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+  ].join("\r\n");
+  const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "cita.ics";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function dateStatusPill(row) {
+  const mine = row.created_by === state.deviceId;
+  if (isPast(row)) return `<div class="place-pill">${icon("heart")}Esta cita ya pasó</div>`;
+  if (row.status === "accepted") return `<div class="place-pill ok">${icon("checkCircle")}Confirmada por los dos</div>`;
+  if (row.status === "declined") return `<div class="place-pill no">${icon("xCircle")}${mine ? "Tu pareja no puede ir" : "Dijiste que no puedes"}</div>`;
+  return `<div class="place-pill">${icon("clock")}${mine ? "Esperando respuesta de tu pareja" : "Tu pareja te invitó"}</div>`;
+}
+
+function dateStatusLabel(row) {
+  const mine = row.created_by === state.deviceId;
+  if (isPast(row)) return "Ya pasó";
+  if (row.status === "accepted") return "Confirmada";
+  if (row.status === "declined") return "No se puede";
+  return mine ? "Esperando respuesta" : "Te invitó";
+}
+
+function openDateDetail(row) {
+  const mine = row.created_by === state.deviceId;
+  const past = isPast(row);
+  const dist = state.myLatLng ? " · a " + formatDistance(distanceMeters(state.myLatLng, row)) : "";
+  let html = `
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <div class="meta-line">${row.place_name ? escapeHtml(row.place_name) : "Lugar en el mapa"}${dist}</div>
+    <h2>${icon(dateIcon(row))} ${escapeHtml(row.title)}</h2>
+    <div class="date-hero">
+      ${dateBlock(row.starts_at)}
+      <div>
+        <div class="when">${escapeHtml(formatLongDate(row.starts_at))}</div>
+        <div class="countdown">${icon("clock")}${escapeHtml(relativeTime(row.starts_at))}</div>
+      </div>
+    </div>
+    ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}
+    ${dateStatusPill(row)}
+  `;
+  if (!mine && !past && row.status === "pending") {
+    html += `
+      <div class="btn-row" style="margin-bottom:10px;">
+        <button class="big-btn btn-ghost" id="btn-decline-date">${icon("xCircle")}<span>No puedo</span></button>
+        <button class="big-btn btn-primary" id="btn-accept-date">${icon("heart")}<span>Acepto</span></button>
+      </div>
+    `;
+  }
+  if (past) {
+    html += `<button class="big-btn btn-pink" id="btn-date-memory" style="margin-top:0; margin-bottom:10px;">${icon("camera")}<span>Dejar un recuerdo de esta cita</span></button>`;
+  } else {
+    html += `
+      <div class="btn-row" style="margin-bottom:10px;">
+        <button class="big-btn btn-ghost" id="btn-gcal">${icon("calendar")}<span>Google</span></button>
+        <button class="big-btn btn-ghost" id="btn-ics">${icon("download")}<span>Calendario</span></button>
+      </div>
+    `;
+  }
+  html += `
+    <div class="btn-row">
+      <button class="big-btn btn-ghost" id="btn-date-route">${icon("route")}<span>Ver ruta</span></button>
+      <button class="big-btn btn-ghost" id="btn-date-nav">${icon("navigate")}<span>Navegar</span></button>
+    </div>
+  `;
+  if (mine || past) {
+    html += `<button class="big-btn btn-ghost btn-danger" id="btn-delete-date">${icon("trash")}<span>${past ? "Quitar del mapa" : "Cancelar cita"}</span></button>`;
+  }
+
+  const backdrop = openSheet(html);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  backdrop.querySelector("#btn-date-nav").addEventListener("click", () => window.open(mapsUrl(row.lat, row.lng), "_blank"));
+  backdrop.querySelector("#btn-date-route").addEventListener("click", () => {
+    closeSheet();
+    drawRoute(row);
+  });
+
+  const gcal = backdrop.querySelector("#btn-gcal");
+  if (gcal) gcal.addEventListener("click", () => window.open(googleCalendarUrl(row), "_blank"));
+  const ics = backdrop.querySelector("#btn-ics");
+  if (ics) ics.addEventListener("click", () => downloadIcs(row));
+
+  const memBtn = backdrop.querySelector("#btn-date-memory");
+  if (memBtn) memBtn.addEventListener("click", () => openMemoryForm({ lat: row.lat, lng: row.lng, name: row.place_name }));
+
+  const respond = async (status, btn) => {
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    const { error } = await supabase.from("dates").update({ status }).eq("id", row.id);
+    if (error) {
+      toast("No se pudo responder", "alert");
+      openDateDetail(row);
+      return;
+    }
+    const updated = { ...row, status };
+    addDateMarker(updated);
+    if (status === "accepted") {
+      toast("¡Cita confirmada!", "calendarHeart");
+      confetti();
+      vibrate([50, 40, 50]);
+    } else {
+      toast("Le avisamos a tu pareja", "calendar");
+    }
+    openDateDetail(updated);
+  };
+  const accept = backdrop.querySelector("#btn-accept-date");
+  if (accept) accept.addEventListener("click", () => respond("accepted", accept));
+  const decline = backdrop.querySelector("#btn-decline-date");
+  if (decline) decline.addEventListener("click", () => respond("declined", decline));
+
+  const del = backdrop.querySelector("#btn-delete-date");
+  if (del) {
+    del.addEventListener("click", () => {
+      openSheet(`
+        <h2>${past ? "¿Quitar esta cita del mapa?" : "¿Cancelar esta cita?"}</h2>
+        <div class="sub">Se eliminará para los dos.</div>
+        <div class="btn-row">
+          <button class="big-btn btn-ghost" id="btn-keep-date">No, mantener</button>
+          <button class="big-btn btn-primary" id="btn-confirm-delete-date">Sí, quitar</button>
+        </div>
+      `);
+      document.getElementById("btn-keep-date").addEventListener("click", () => openDateDetail(row));
+      document.getElementById("btn-confirm-delete-date").addEventListener("click", async () => {
+        await supabase.from("dates").delete().eq("id", row.id);
+        removeDateMarker(row.id);
+        closeSheet();
+        toast(past ? "Cita quitada del mapa" : "Cita cancelada", "trash");
+      });
+    });
+  }
+}
+
+document.getElementById("btn-dates").addEventListener("click", () => {
+  const all = Object.values(state.datesById);
+  const upcoming = all.filter((d) => !isPast(d)).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  const past = all.filter(isPast).sort((a, b) => new Date(b.starts_at) - new Date(a.starts_at));
+  const row = (d) => `
+    <button class="choice-card date-row" data-id="${d.id}">
+      ${dateBlock(d.starts_at, true)}
+      <div>
+        <div class="label">${escapeHtml(d.title)}</div>
+        <div class="desc">${escapeHtml(new Date(d.starts_at).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }))} · ${dateStatusLabel(d)}${d.place_name ? " · " + escapeHtml(d.place_name) : ""}</div>
+      </div>
+    </button>
+  `;
+  const body = all.length
+    ? `${upcoming.length ? `<div class="list-title">Próximas</div><div class="choice-row">${upcoming.map(row).join("")}</div>` : ""}
+       ${past.length ? `<div class="list-title${upcoming.length ? " spaced" : ""}">Pasadas</div><div class="choice-row">${past.map(row).join("")}</div>` : ""}`
+    : `<div class="sub">Todavía no tienen citas. Toca un lugar del mapa y elige Agendar una cita.</div>`;
+  const backdrop = openSheet(`
+    <h2>${icon("calendarHeart")} Citas</h2>
+    <div class="sub">Sus planes juntos</div>
+    ${body}
+  `);
+  backdrop.querySelectorAll(".date-row").forEach((el) => {
+    el.addEventListener("click", () => {
+      const d = state.datesById[el.dataset.id];
+      state.map.flyTo({ center: [d.lng, d.lat], zoom: 16, duration: 1400, essential: true });
+      openDateDetail(d);
+    });
+  });
+});
+
 document.getElementById("btn-missions").addEventListener("click", () => {
   const list = Object.values(state.missionsById).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   const rows = list.length
@@ -2778,7 +4308,9 @@ async function enablePush() {
     bootApp();
   }
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") checkStillLinked();
+    if (document.visibilityState !== "visible") return;
+    checkStillLinked();
+    if (state.coupleId && state.streak) refreshStreakUi();
   });
 })();
 </script>

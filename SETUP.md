@@ -197,6 +197,23 @@ La base de datos está cerrada con Row Level Security:
 
 Si un teléfono pierde su sesión (por ejemplo, al borrar los datos de Safari), la app lo avisa y hay que volver a vincularse con un código nuevo.
 
+### 12.1 CAPTCHA invisible (Cloudflare Turnstile)
+
+Evita que un bot cree miles de sesiones o parejas falsas. Solo se usa la primera vez que un teléfono abre la app; quien ya está vinculado no lo nota.
+
+1. Crea una cuenta gratis en **dash.cloudflare.com** y ve a **Turnstile → Add widget**.
+2. **Widget name:** `Nuestro Mapa`. **Hostname:** `hd6vpgyj85-rgb.github.io`. **Widget Mode:** **Invisible**. Dale **Create**.
+3. Copia la **Site Key** (es pública) y ponla en `config.js`, en `TURNSTILE_SITE_KEY`. Espera un minuto a que GitHub Pages publique el cambio.
+4. Copia la **Secret Key** (es privada, nunca la subas al repositorio). En Supabase ve a **Authentication → Attack Protection**, activa **Enable Captcha protection**, elige **Turnstile by Cloudflare**, pega la Secret Key y dale **Save**.
+
+Haz el paso 3 antes del 4: si activas el captcha en Supabase sin la Site Key en `config.js`, los teléfonos nuevos no podrán entrar.
+
+### 12.2 Política de seguridad de contenido (CSP)
+
+`index.html` y `admin.html` traen una etiqueta `Content-Security-Policy`: el navegador solo ejecuta el código de este sitio (`app.js`, `admin.js`, `config.js`) y de las librerías conocidas (MapLibre, Supabase, Turnstile), y solo se conecta a los servicios que usa la app. Si alguien lograra inyectar código, el navegador lo bloquearía y no podría mandar datos a otro servidor.
+
+Si algún día agregas un servicio externo nuevo (otro mapa, otra API, otra fuente), hay que agregar su dominio a esa etiqueta o el navegador lo va a bloquear.
+
 ## Nota de privacidad
 
 No hay login con contraseña: la sesión anónima vive en el navegador de cada teléfono. Si alguien toma tu teléfono desbloqueado puede ver el mapa, igual que cualquier otra app. Los links de las fotos son públicos para quien los tenga, pero son largos y aleatorios, así que no se pueden adivinar.

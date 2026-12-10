@@ -5418,6 +5418,7 @@ function checkAchievements() {
     }
   }
   updateHubBadge(unlocked);
+  checkChallenges();
 }
 
 function updateHubBadge(unlocked = unlockedIds()) {
@@ -7709,6 +7710,233 @@ async function shareWrappedCard(s, y) {
   toast("Imagen guardada en tus descargas", "download");
 }
 
+const SEASONS = [
+  { name: "Año nuevo", icon: "sparkles" }, { name: "Mes del amor", icon: "heart" }, { name: "Primavera", icon: "tree" },
+  { name: "Días de sol", icon: "sun" }, { name: "Mayo bonito", icon: "star" }, { name: "Verano", icon: "iceCream" },
+  { name: "Vacaciones", icon: "compass" }, { name: "Fin de verano", icon: "sun" }, { name: "Mes patrio", icon: "flame" },
+  { name: "Otoño", icon: "coffee" }, { name: "Noches largas", icon: "moon" }, { name: "Fin de año", icon: "sparkles" }
+];
+
+const CHALLENGE_POOL = [
+  { id: "cafe-new", group: "cafe", icon: "coffee", goal: 3, title: "Visiten 3 cafés nuevos", desc: "Cafeterías donde nunca habían dejado un recuerdo", calc: (w) => w.newPlaces("cafe") },
+  { id: "food-new", group: "food", icon: "utensils", goal: 3, title: "Prueben 3 restaurantes nuevos", desc: "Lugares para comer que todavía no conocían", calc: (w) => w.newPlaces("food") },
+  { id: "sweet", group: "sweet", icon: "iceCream", goal: 2, title: "Algo dulce", desc: "Recuerdos en 2 lugares de postres", calc: (w) => w.placesCat("sweet") },
+  { id: "park", group: "park", icon: "tree", goal: 2, title: "Al aire libre", desc: "Recuerdos en 2 parques o plazas", calc: (w) => w.placesCat("park") },
+  { id: "fun", group: "fun", icon: "film", goal: 1, title: "Noche de película", desc: "Un recuerdo en el cine o el teatro", calc: (w) => w.placesCat("fun") },
+  { id: "photos", group: "memories", icon: "camera", goal: 5, title: "5 recuerdos con foto", desc: "Llenen su galería de este mes", calc: (w) => w.mems.filter((m) => m.photo_url).length },
+  { id: "places", group: "memories", icon: "pin", goal: 5, title: "5 lugares distintos", desc: "Dejen recuerdos en 5 sitios diferentes", calc: (w) => new Set(w.mems.map(placeKey)).size },
+  { id: "missions", group: "missions", icon: "target", goal: 3, title: "Cumplan 3 misiones", desc: "Pídanse cosas y cúmplanlas", calc: (w) => w.missions },
+  { id: "dates", group: "dates", icon: "calendarHeart", goal: 2, title: "2 citas este mes", desc: "Agenden y vayan a 2 citas", calc: (w) => w.dates },
+  { id: "streak", group: "streak", icon: "flame", goal: 7, title: "Una semana encendida", desc: "7 días seguidos con chispa de los dos", calc: (w) => w.streak },
+  { id: "wish", group: "wish", icon: "star", goal: 1, title: "Cumplan un sueño", desc: "Visiten un lugar de su wishlist", calc: (w) => w.wishes },
+  { id: "voice", group: "voice", icon: "mic", goal: 3, title: "Con su voz", desc: "3 recuerdos o mensajes con nota de voz", calc: (w) => w.voices },
+  { id: "songs", group: "songs", icon: "music", goal: 2, title: "Banda sonora", desc: "2 recuerdos con canción", calc: (w) => w.mems.filter((m) => m.song).length }
+];
+
+function seededRandom(seedStr) {
+  let h = 1779033703 ^ seedStr.length;
+  for (let i = 0; i < seedStr.length; i++) {
+    h = Math.imul(h ^ seedStr.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  let a = h >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function monthKey(y, m) {
+  return `${y}-${pad2(m + 1)}`;
+}
+
+function challengesFor(y, m) {
+  const rnd = seededRandom(`${state.coupleId}|${monthKey(y, m)}`);
+  const pool = CHALLENGE_POOL.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const out = [];
+  const groups = new Set();
+  for (const c of pool) {
+    if (groups.has(c.group)) continue;
+    groups.add(c.group);
+    out.push(c);
+    if (out.length === 3) break;
+  }
+  return out;
+}
+
+function challengeWindow(y, m) {
+  const start = new Date(y, m, 1).getTime();
+  const end = new Date(y, m + 1, 1).getTime();
+  const within = (iso) => {
+    if (!iso) return false;
+    const t = new Date(iso).getTime();
+    return t >= start && t < end;
+  };
+  const mems = Object.values(state.memoriesById).filter((r) => within(r.created_at));
+  const pastDates = Object.values(state.datesById).filter((d) => d.status !== "declined" && isPast(d));
+  const visits = Object.values(state.memoriesById).map((r) => ({ cat: r.cat, at: r.created_at, lat: r.lat, lng: r.lng }))
+    .concat(pastDates.map((d) => ({ cat: d.cat, at: d.starts_at, lat: d.lat, lng: d.lng })));
+  const firstSeen = new Map();
+  visits.forEach((v) => {
+    if (!v.cat) return;
+    const k = `${v.cat}|${Number(v.lat).toFixed(4)},${Number(v.lng).toFixed(4)}`;
+    const t = new Date(v.at).getTime();
+    if (!firstSeen.has(k) || t < firstSeen.get(k)) firstSeen.set(k, t);
+  });
+  const newPlaces = (cat) => [...firstSeen.entries()].filter(([k, t]) => k.startsWith(cat + "|") && t >= start && t < end).length;
+  const placesCat = (cat) => new Set(visits.filter((v) => v.cat === cat && within(v.at)).map((v) => `${Number(v.lat).toFixed(4)},${Number(v.lng).toFixed(4)}`)).size;
+  const days = [...state.streakDays.keys()].filter((d) => d.startsWith(monthKey(y, m) + "-") && state.streakDays.get(d).size >= 2).sort();
+  let streak = 0;
+  let run = 0;
+  let prev = null;
+  days.forEach((d) => {
+    run = prev && shiftDay(prev, 1) === d ? run + 1 : 1;
+    streak = Math.max(streak, run);
+    prev = d;
+  });
+  return {
+    mems,
+    newPlaces,
+    placesCat,
+    missions: Object.values(state.missionsById).filter((x) => x.status === "completed" && within(x.completed_at || x.created_at)).length,
+    dates: Object.values(state.datesById).filter((d) => d.status === "accepted" && isPast(d) && within(d.starts_at)).length,
+    wishes: Object.values(state.wishesById).filter((w) => within(w.done_at)).length,
+    voices: mems.filter((r) => r.voice_url).length + Object.values(state.snapsById).filter((s) => s.kind === "voice" && within(s.created_at)).length,
+    streak
+  };
+}
+
+function monthChallenges(y, m) {
+  const w = challengeWindow(y, m);
+  const list = challengesFor(y, m).map((c) => {
+    const value = Math.max(0, Number(c.calc(w)) || 0);
+    return { ...c, value, done: value >= c.goal };
+  });
+  return { y, m, key: monthKey(y, m), season: SEASONS[m], list, done: list.filter((c) => c.done).length, complete: list.every((c) => c.done) };
+}
+
+function challengeMonths() {
+  const now = new Date();
+  const created = state.couple && state.couple.created_at ? new Date(state.couple.created_at) : now;
+  const out = [];
+  let y = now.getFullYear();
+  let m = now.getMonth();
+  for (let k = 0; k < 24; k++) {
+    if (new Date(y, m + 1, 1) <= new Date(created.getFullYear(), created.getMonth(), 1)) break;
+    out.push([y, m]);
+    m -= 1;
+    if (m < 0) { m = 11; y -= 1; }
+  }
+  return out;
+}
+
+function monthName(m) {
+  return MONTHS_LONG[m];
+}
+
+function daysLeftInMonth() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+}
+
+function checkChallenges() {
+  if (!state.loaded || !state.coupleId) return;
+  const now = new Date();
+  const cur = monthChallenges(now.getFullYear(), now.getMonth());
+  const seen = readIds("np_ch_seen");
+  const ids = cur.list.filter((c) => c.done).map((c) => `${cur.key}:${c.id}`).concat(cur.complete ? [`${cur.key}:all`] : []);
+  if (!seen) {
+    localStorage.setItem("np_ch_seen", JSON.stringify(ids));
+    return;
+  }
+  const fresh = ids.filter((id) => !seen.has(id));
+  if (!fresh.length) return;
+  fresh.forEach((id) => seen.add(id));
+  localStorage.setItem("np_ch_seen", JSON.stringify([...seen].slice(-200)));
+  const freshCount = fresh.filter((id) => !id.endsWith(":all")).length;
+  let step = cur.done - freshCount;
+  fresh.forEach((id) => {
+    const cid = id.split(":")[1];
+    if (cid === "all") {
+      queueAchievementPop({ icon: cur.season.icon, kicker: "Insignia del mes", name: `${cur.season.name} ${cur.y}`, desc: `Cumplieron los 3 retos de ${monthName(cur.m)}. La insignia ya es suya.`, btn: "¡Somos imparables!" });
+      return;
+    }
+    const c = cur.list.find((x) => x.id === cid);
+    if (!c) return;
+    step += 1;
+    queueAchievementPop({ icon: c.icon, kicker: "Reto del mes cumplido", name: c.title, desc: step >= 3 ? `Con este completan los 3 retos de ${monthName(cur.m)}.` : step === 2 ? "Llevan 2 de 3. Solo falta uno para ganar la insignia del mes." : `Llevan 1 de 3 retos de ${monthName(cur.m)}.`, btn: "¡Vamos por más!" });
+  });
+}
+
+function challengeDoneIds(cur) {
+  return cur.list.filter((c) => c.done).map((c) => `${cur.key}:${c.id}`);
+}
+
+function hubChallengeMeta() {
+  const now = new Date();
+  const cur = monthChallenges(now.getFullYear(), now.getMonth());
+  const left = daysLeftInMonth();
+  const viewed = readIds("np_ch_viewed") || new Set();
+  return {
+    title: `Retos de ${monthName(cur.m)}`,
+    meta: cur.complete ? `Insignia de ${monthName(cur.m)} ganada` : `${cur.done} de 3 cumplidos · ${left === 1 ? "último día" : `quedan ${left} días`}`,
+    dot: challengeDoneIds(cur).filter((id) => !viewed.has(id)).length
+  };
+}
+
+function badgeHtml(mc, big = false) {
+  return `<div class="rt-badge${mc.complete ? " on" : ""}${big ? " big" : ""}">
+    <span class="rt-badge-ico">${icon(mc.season.icon, mc.season.icon === "heart" || mc.season.icon === "star")}</span>
+    <span class="rt-badge-m">${escapeHtml(monthName(mc.m).slice(0, 3))}</span>
+    ${mc.complete ? "" : `<span class="rt-badge-lock">${icon("lock")}</span>`}
+  </div>`;
+}
+
+function openChallenges() {
+  const now = new Date();
+  const cur = monthChallenges(now.getFullYear(), now.getMonth());
+  const left = daysLeftInMonth();
+  const past = challengeMonths().slice(1).map(([y, m]) => monthChallenges(y, m));
+  const earned = past.filter((p) => p.complete).length + (cur.complete ? 1 : 0);
+  localStorage.setItem("np_ch_viewed", JSON.stringify(challengeDoneIds(cur)));
+  const cards = cur.list.map((c, i) => `
+    <div class="rt-card${c.done ? " done" : ""}" style="animation-delay:${0.1 + i * 0.07}s">
+      <div class="ico-box ${c.done ? "done" : "dim"}">${icon(c.done ? "check" : c.icon)}</div>
+      <div class="rt-main">
+        <div class="label">${escapeHtml(c.title)}</div>
+        <div class="desc">${escapeHtml(c.desc)}</div>
+        <div class="rt-bar"><i data-w="${Math.min(1, c.value / c.goal) * 100}"></i></div>
+      </div>
+      <div class="rt-v">${Math.min(c.value, c.goal)}<small>/${c.goal}</small></div>
+    </div>`).join("");
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("trophy")} Retos del mes</h2>
+    <div class="sub">Cumplan los 3 antes de que termine el mes y ganen la insignia</div>
+    <div class="rt-hero">
+      ${badgeHtml(cur, true)}
+      <div>
+        <div class="rt-season">${escapeHtml(cur.season.name)}</div>
+        <div class="rt-month">${escapeHtml(monthName(cur.m))} ${cur.y}</div>
+        <div class="rt-left">${cur.complete ? "¡Insignia ganada!" : `${cur.done} de 3 cumplidos · ${left === 1 ? "último día" : `quedan ${left} días`}`}</div>
+      </div>
+    </div>
+    <div class="rt-list">${cards}</div>
+    ${past.length ? `<div class="list-title spaced">Sus insignias · ${earned}</div><div class="rt-badges">${past.map((p) => `<div class="rt-past">${badgeHtml(p)}<span>${escapeHtml(monthName(p.m).slice(0, 3))} ${String(p.y).slice(2)}</span></div>`).join("")}</div>` : ""}
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    backdrop.querySelectorAll(".rt-bar i").forEach((b) => { b.style.width = b.dataset.w + "%"; });
+  }));
+}
+
 function openHub() {
   const photos = memoriesWithPhotos().length;
   const unlocked = unlockedIds();
@@ -7718,6 +7946,7 @@ function openHub() {
   const otd = todaysMemories();
   const daysMeta = hubDaysMeta();
   const capsMeta = hubCapsMeta();
+  const chMeta = hubChallengeMeta();
   const ex = state.explore || { pct: 0, cells: 0, km2: 0 };
   const exploreHtml = fog.on ? `
     <button class="explore-card" id="hub-explore" style="width:100%; text-align:left; color:var(--text);">
@@ -7749,6 +7978,7 @@ function openHub() {
       ${tile("hub-wish", "star", "wish", "Wishlist", pendingWishes ? `${pendingWishes} por visitar` : "Lugares soñados")}
       ${tile("hub-days", "calendarHeart", "date", "Fechas importantes", escapeHtml(daysMeta.meta), daysMeta.dot)}
       ${tile("hub-caps", "lock", "dim", "Cápsulas del tiempo", escapeHtml(capsMeta.meta), capsMeta.dot)}
+      ${tile("hub-challenges", "trophy", "alt", escapeHtml(chMeta.title), escapeHtml(chMeta.meta), chMeta.dot, true)}
       ${tile("hub-wrapped", "sparkles", "alt", `Su ${wrappedDefaultYear()} juntos`, "Su año en tarjetas para compartir", 0, true)}
       ${tile("hub-roulette", "dice", "date", "Ruleta de cita", "Que decida la suerte", 0, true)}
       ${otd.length ? tile("hub-otd", "history", "done", "Un día como hoy", otd[0].a.label, 0, true) : ""}
@@ -7771,6 +8001,7 @@ function openHub() {
   backdrop.querySelector("#hub-wish").addEventListener("click", openWishList);
   backdrop.querySelector("#hub-days").addEventListener("click", () => openSpecialDays());
   backdrop.querySelector("#hub-caps").addEventListener("click", () => openCapsules());
+  backdrop.querySelector("#hub-challenges").addEventListener("click", openChallenges);
   backdrop.querySelector("#hub-wrapped").addEventListener("click", () => {
     closeSheet();
     openWrapped();

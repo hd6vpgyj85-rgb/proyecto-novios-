@@ -13,9 +13,9 @@
   ];
   const KIND = Object.fromEntries(KINDS.map((k) => [k.key, k]));
   const STICKERS = [
-    ["random", "Aleatorio"], ["pato", "Patito"], ["osito", "Osito de peluche"], ["rosa", "Rosa"], ["ramo", "Ramo de rosas"],
-    ["carta", "Carta de amor"], ["regalo", "Regalo sorpresa"], ["globo", "Globo de corazón"], ["cafe", "Café para dos"],
-    ["cupcake", "Cupcake"], ["anillo", "Anillo"], ["luna", "Luna enamorada"], ["corazon", "Corazón de cristal"]
+    ["random", "Aleatorio"], ["osito", "Osito de peluche"], ["pato", "Patito de peluche"], ["conejo", "Conejita de peluche"],
+    ["corazon", "Corazón con listón"], ["rosa", "Rosa"], ["carta", "Carta de amor"], ["regalo", "Caja de regalo"],
+    ["pastel", "Pastel"], ["ramo", "Ramo de flores"], ["champana", "Champaña"], ["anillo", "Anillo"], ["diamante", "Diamante"]
   ];
   const STICKER_NAME = Object.fromEntries(STICKERS);
 
@@ -361,7 +361,7 @@
         <div class="nfc-head">
           <div class="grow">
             <h2>${icon("gift")}Peluches NFC</h2>
-            <p>Genera códigos para las etiquetas NFC de tus peluches. Cada código desbloquea su sticker holográfico una sola vez.</p>
+            <p>Genera códigos para las etiquetas NFC de tus peluches. Cada código desbloquea su regalo animado una sola vez.</p>
           </div>
           <button class="btn btn-primary btn-sm" id="btn-codes-new">${icon("plus")}Generar</button>
         </div>
@@ -783,7 +783,7 @@
   }
 
   function downloadCsv(rows, name) {
-    const lines = [["codigo", "sticker", "lote", "enlace", "canjeado"].join(",")];
+    const lines = [["codigo", "regalo", "lote", "enlace", "canjeado"].join(",")];
     rows.forEach((r) => lines.push([codeFmt(r.code), STICKER_NAME[r.sticker || "random"] || r.sticker, r.batch || "", codeUrl(r.code), r.redeemed_at ? "si" : "no"].map(csvCell).join(",")));
     const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
@@ -856,10 +856,10 @@
     const w = openModal(`
       <div class="mi lim">${icon("gift")}</div>
       <h3>Generar códigos</h3>
-      <p>Crea un código por peluche. Grábalo en su etiqueta NFC como enlace: al acercar el teléfono se abre la app y desbloquea el sticker.</p>
+      <p>Crea un código por peluche. Grábalo en su etiqueta NFC como enlace: al acercar el teléfono se abre la app y desbloquea el regalo.</p>
       <div class="field">
-        <label for="gc-sticker">Sticker que desbloquea</label>
-        <select id="gc-sticker" class="plain">${STICKERS.map(([k, n]) => `<option value="${k}"${k === "pato" ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <label for="gc-sticker">Regalo que desbloquea</label>
+        <select id="gc-sticker" class="plain">${STICKERS.map(([k, n]) => `<option value="${k}"${k === "osito" ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
       </div>
       <div class="field two">
         <div><label for="gc-count">Cantidad</label><input id="gc-count" class="plain" type="number" inputmode="numeric" min="1" max="500" value="10"></div>

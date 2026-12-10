@@ -2378,7 +2378,7 @@ function openMemoryDetail(row) {
     <h2>${icon("heart", true)} Un recuerdo de ustedes</h2>
     <div class="meta-line">${row.place_name ? escapeHtml(row.place_name) + " · " : ""}${formatDate(row.created_at)} · dejado por ${escapeHtml(author)}</div>
     ${anniv ? `<div class="place-pill">${icon("history")}${escapeHtml(anniv.label)} · un día como hoy</div>` : ""}
-    ${row.photo_url && safeUrl(row.photo_url) ? `<button class="detail-photo-wrap" id="btn-photo" aria-label="Ver foto completa"><img class="detail-photo" src="${escapeHtml(row.photo_url)}" alt=""><span class="zoom-hint">${icon("expand")}Ver foto</span></button>` : ""}
+    ${row.photo_url && safeUrl(row.photo_url) ? `<button class="detail-photo-wrap" id="btn-photo" aria-label="Ver foto completa"><img class="detail-photo" data-media="${escapeHtml(row.photo_url)}" alt=""><span class="zoom-hint">${icon("expand")}Ver foto</span></button>` : ""}
     ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}
     ${row.voice_url && safeUrl(row.voice_url) ? voicePlayerHtml(row.voice_url) : ""}
     ${row.song ? songHtml(row.song) : ""}
@@ -2403,12 +2403,12 @@ function openLightbox(src, thumb, captionHtml, onMap = null) {
   lb.innerHTML = `
     <div class="lb-top">
       <div class="lb-group">
-        <a class="lb-btn" href="${escapeHtml(src)}" target="_blank" rel="noopener" aria-label="Abrir original">${icon("download")}</a>
+        <a class="lb-btn" data-media="${escapeHtml(src)}" target="_blank" rel="noopener" aria-label="Abrir original">${icon("download")}</a>
         ${onMap ? `<button class="lb-btn" id="lb-map" aria-label="Ver en el mapa">${icon("pin")}</button>` : ""}
       </div>
       <button class="lb-btn" id="lb-close" aria-label="Cerrar">${icon("x")}</button>
     </div>
-    <div class="lb-stage"><img src="${escapeHtml(src)}" alt=""></div>
+    <div class="lb-stage"><img data-media="${escapeHtml(src)}" alt=""></div>
     ${captionHtml ? `<div class="lb-caption">${captionHtml}</div>` : ""}
   `;
   document.body.appendChild(lb);
@@ -3394,6 +3394,88 @@ function unseenInstants() {
     .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
 }
 
+const SIGN_TTL = 3600;
+const signCache = new Map();
+let signQueue = null;
+
+function storagePath(url) {
+  const idx = url ? url.indexOf("/memories/") : -1;
+  if (idx < 0) return null;
+  try {
+    return decodeURIComponent(url.slice(idx + 10).split("?")[0]);
+  } catch (e) {
+    return null;
+  }
+}
+
+function signedNow(url) {
+  if (!url || /^(blob|data):/.test(url)) return url || null;
+  const path = storagePath(url);
+  if (!path) return url;
+  const hit = signCache.get(path);
+  return hit && hit.exp > Date.now() + 120000 ? hit.url : null;
+}
+
+async function flushSign() {
+  const q = signQueue;
+  signQueue = null;
+  const paths = [...q.keys()];
+  const found = {};
+  try {
+    const bucket = supabase.storage.from("memories");
+    if (typeof bucket.createSignedUrls === "function") {
+      for (let i = 0; i < paths.length; i += 100) {
+        const { data } = await bucket.createSignedUrls(paths.slice(i, i + 100), SIGN_TTL);
+        (data || []).forEach((d) => {
+          const u = d && !d.error && (d.signedUrl || d.signedURL);
+          if (u && d.path) found[d.path] = u;
+        });
+      }
+    }
+  } catch (e) {}
+  q.forEach((entry, path) => {
+    const u = found[path];
+    if (u) signCache.set(path, { url: u, exp: Date.now() + SIGN_TTL * 1000 });
+    entry.resolvers.forEach((r) => r(u || entry.original));
+  });
+}
+
+function signMedia(url) {
+  const now = signedNow(url);
+  if (now) return Promise.resolve(now);
+  const path = storagePath(url);
+  return new Promise((resolve) => {
+    if (!signQueue) {
+      signQueue = new Map();
+      setTimeout(flushSign, 0);
+    }
+    const entry = signQueue.get(path) || { original: url, resolvers: [] };
+    entry.resolvers.push(resolve);
+    signQueue.set(path, entry);
+  });
+}
+
+function hydrateMedia(root) {
+  if (!root || root.nodeType !== 1) return;
+  const els = root.matches("[data-media]") ? [root] : [];
+  root.querySelectorAll("[data-media]").forEach((el) => els.push(el));
+  els.forEach((el) => {
+    const url = el.getAttribute("data-media");
+    el.removeAttribute("data-media");
+    signMedia(url).then((u) => {
+      if (el.tagName === "A") el.href = u;
+      else el.src = u;
+    });
+  });
+  const voices = root.matches("[data-voice]") ? [root] : [];
+  root.querySelectorAll("[data-voice]").forEach((el) => voices.push(el));
+  voices.forEach((el) => signMedia(el.dataset.voice));
+}
+
+new MutationObserver((muts) => {
+  muts.forEach((m) => m.addedNodes.forEach(hydrateMedia));
+}).observe(document.body, { childList: true, subtree: true });
+
 async function removeStoredPhoto(url) {
   const idx = url ? url.indexOf("/memories/") : -1;
   if (idx < 0) return;
@@ -3424,7 +3506,12 @@ function updateInstantStack() {
   const url = list.length ? list[list.length - 1].photo_url : "";
   if (thumb.dataset.url !== url) {
     thumb.dataset.url = url;
-    thumb.style.backgroundImage = url ? `url("${url.replace(/"/g, "%22")}")` : "";
+    thumb.style.backgroundImage = "";
+    if (url) {
+      signMedia(url).then((u) => {
+        if (thumb.dataset.url === url) thumb.style.backgroundImage = `url("${u.replace(/"/g, "%22")}")`;
+      });
+    }
   }
   btn.setAttribute("aria-label", list.length ? `Ver ${list.length} ${list.length === 1 ? "instantánea" : "instantáneas"}` : "Tomar instantánea");
 }
@@ -3715,7 +3802,7 @@ function openInstantViewer(startId) {
       v.classList.remove("paused");
       schedule(INSTANT_SECONDS);
       markInstantViewed(row.id);
-      if (list[i + 1]) new Image().src = list[i + 1].photo_url;
+      if (list[i + 1]) signMedia(list[i + 1].photo_url).then((u) => { new Image().src = u; });
       if (document.activeElement === input) pause();
     };
     img.onload = go;
@@ -3724,8 +3811,11 @@ function openInstantViewer(startId) {
       markInstantViewed(row.id);
       next();
     };
-    img.src = row.photo_url;
-    if (img.complete && img.naturalWidth) go();
+    signMedia(row.photo_url).then((u) => {
+      if (done || idx !== i) return;
+      img.src = u;
+      if (img.complete && img.naturalWidth) go();
+    });
   }
   function next() {
     if (done) return;
@@ -5431,7 +5521,7 @@ function openOtd(m, a) {
     <h2>${icon("history")} Un día como hoy</h2>
     <div class="sub">${more > 0 ? `Y ${more} ${more === 1 ? "recuerdo más" : "recuerdos más"} de este mismo día` : "Un recuerdo de ustedes cumple hoy"}</div>
     <div class="otd-card">
-      ${photo ? `<img src="${escapeHtml(m.photo_url)}" alt="">` : ""}
+      ${photo ? `<img data-media="${escapeHtml(m.photo_url)}" alt="">` : ""}
       <div class="body">
         <span class="when">${icon("history")}${escapeHtml(a.label)}</span>
         ${m.note ? `<p class="love-note">“${escapeHtml(m.note)}”</p>` : ""}
@@ -5502,7 +5592,8 @@ function toggleVoice(url) {
     return;
   }
   stopVoice();
-  const a = new Audio(url);
+  const ready = signedNow(url);
+  const a = new Audio(ready || undefined);
   a.preload = "auto";
   voice.audio = a;
   voice.url = url;
@@ -5514,10 +5605,19 @@ function toggleVoice(url) {
     paintVoice(url, false);
   });
   a.addEventListener("error", () => {
+    if (!a.src) return;
     toast("No se pudo reproducir la nota de voz", "alert");
     stopVoice();
   });
-  a.play().catch(() => {});
+  if (ready) {
+    a.play().catch(() => {});
+  } else {
+    signMedia(url).then((u) => {
+      if (voice.audio !== a) return;
+      a.src = u;
+      a.play().catch(() => {});
+    });
+  }
 }
 
 document.addEventListener("click", (e) => {
@@ -5998,7 +6098,7 @@ function openGallery() {
     let i = 0;
     body = groups.map((g) => `
       <div class="gallery-month">${escapeHtml(g.label)}</div>
-      <div class="gallery-grid">${g.items.map((m) => `<button class="g-item" data-id="${m.id}" style="--i:${Math.min(i++, 24)}"><img src="${escapeHtml(m.photo_url)}" alt="" loading="lazy"></button>`).join("")}</div>
+      <div class="gallery-grid">${g.items.map((m) => `<button class="g-item" data-id="${m.id}" style="--i:${Math.min(i++, 24)}"><img data-media="${escapeHtml(m.photo_url)}" alt="" loading="lazy"></button>`).join("")}</div>
     `).join("");
   }
   const backdrop = openSheet(`

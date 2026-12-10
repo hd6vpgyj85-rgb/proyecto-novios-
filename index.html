@@ -1020,6 +1020,259 @@
   }
   .snap-viewer .sv-hint { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; font-size: 12px; color: var(--muted); z-index: 2; }
 
+  .instant-stack {
+    position: absolute;
+    left: 14px;
+    bottom: calc(102px + env(safe-area-inset-bottom));
+    width: 54px; height: 62px;
+    z-index: 500;
+    background: none;
+    overflow: visible;
+    padding: 0;
+    animation: popIn .7s var(--spring) both 1s;
+    transition: transform .3s var(--spring);
+  }
+  .instant-stack:active { transform: scale(0.9); }
+  .instant-stack .card {
+    position: absolute;
+    inset: 3px 7px;
+    border-radius: 11px;
+    border: 2px solid rgba(255, 255, 255, 0.75);
+    background: #3b146b;
+    box-shadow: 0 6px 16px rgba(26, 8, 51, 0.55);
+    overflow: hidden;
+    transition: transform .4s var(--spring);
+  }
+  .instant-stack .card:nth-child(1) { transform: rotate(-13deg) translate(-5px, 2px); opacity: 0.55; }
+  .instant-stack .card:nth-child(2) { transform: rotate(9deg) translate(5px, 1px); opacity: 0.8; }
+  .instant-stack:hover .card:nth-child(1) { transform: rotate(-18deg) translate(-8px, 2px); }
+  .instant-stack:hover .card:nth-child(2) { transform: rotate(14deg) translate(8px, 1px); }
+  .instant-stack .card.top { display: grid; place-items: center; color: var(--yellow); font-size: 19px; background: linear-gradient(160deg, #4a1a7e, #2a0b4d); }
+  .instant-stack .thumb { position: absolute; inset: -6px; background: center / cover no-repeat; filter: blur(5px) saturate(1.2); opacity: 0; transition: opacity .4s; }
+  .instant-stack .card.top > span { position: relative; display: flex; }
+  .instant-stack.has .card.top { border-color: var(--yellow); animation: ringPulse 1.6s ease-out infinite; }
+  .instant-stack.has .thumb { opacity: 1; }
+  .instant-stack.has .card.top > span { color: #fff; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.6)); }
+  .instant-stack .badge { top: -6px; right: -2px; }
+
+  .ic-cam { position: fixed; inset: 0; z-index: 4500; background: #000; animation: snapIn .3s var(--spring) both; overflow: hidden; }
+  .ic-cam.closing { animation: fadeOut .25s ease both; }
+  .ic-cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .ic-cam.front video { transform: scaleX(-1); }
+  .ic-top {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: calc(12px + env(safe-area-inset-top)) 14px 24px;
+    background: linear-gradient(rgba(0, 0, 0, 0.55), transparent);
+  }
+  .ic-round {
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 19px;
+    transition: transform .25s var(--spring);
+  }
+  .ic-round:active { transform: scale(0.88); }
+  .ic-title { text-align: center; font-weight: 700; font-size: 16px; color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
+  .ic-title small { display: block; font-weight: 500; font-size: 12px; color: rgba(255, 255, 255, 0.8); margin-top: 1px; }
+  .ic-bottom {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    z-index: 2;
+    padding: 40px 20px calc(20px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .ic-cam input.ic-caption {
+    width: min(100%, 420px);
+    background: rgba(0, 0, 0, 0.38);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 100px;
+    color: #fff;
+    text-align: center;
+    padding: 12px 18px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: none;
+  }
+  .ic-cam input.ic-caption::placeholder { color: rgba(255, 255, 255, 0.7); }
+  .ic-cam input.ic-caption:focus { border-color: var(--yellow); background: rgba(0, 0, 0, 0.5); box-shadow: none; }
+  .ic-controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: min(100%, 340px); }
+  .ic-controls .ic-round:last-child { justify-self: end; }
+  .ic-shutter {
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    background: transparent;
+    border: 5px solid #fff;
+    display: grid;
+    place-items: center;
+    overflow: visible;
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.35);
+  }
+  .ic-shutter::after { content: ''; width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(135deg, #fff, #ffe7d1); transition: transform .2s var(--spring); }
+  .ic-shutter:active::after { transform: scale(0.84); }
+  .ic-shutter:disabled { opacity: 0.4; }
+  .ic-hint { font-size: 12px; color: rgba(255, 255, 255, 0.75); text-align: center; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
+  .ic-msg { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; text-align: center; padding: 30px; color: var(--muted); font-size: 15px; line-height: 1.5; background: radial-gradient(circle at 50% 40%, #3b146b, #0b0418 70%); }
+  .ic-msg .i { display: block; margin: 0 auto 14px; font-size: 46px; color: var(--yellow); }
+  .ic-msg .big-btn { margin-top: 18px; }
+  .ic-flash { position: absolute; inset: 0; z-index: 5; background: #fff; pointer-events: none; animation: icFlash .4s ease-out forwards; }
+  @keyframes icFlash { from { opacity: 0.95; } to { opacity: 0; } }
+  .ic-fly {
+    position: fixed;
+    left: 0; top: 0;
+    width: 100vw; height: 100vh;
+    object-fit: cover;
+    transform-origin: 0 0;
+    z-index: 4550;
+    pointer-events: none;
+    transition: transform .75s cubic-bezier(.55, 0, .2, 1), opacity .75s ease-in, border-radius .75s;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  }
+  .ic-undo {
+    position: fixed;
+    left: 50%;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 4600;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: min(calc(100vw - 28px), 380px);
+    padding: 8px 8px 8px 8px;
+    border-radius: 18px;
+    background: rgba(26, 8, 51, 0.94);
+    border: 1px solid var(--line);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+    animation: undoIn .45s var(--spring) both;
+    overflow: hidden;
+  }
+  .ic-undo.closing { animation: fadeOut .25s ease both; }
+  @keyframes undoIn { from { transform: translate(-50%, 30px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+  .ic-undo img { width: 40px; height: 52px; object-fit: cover; border-radius: 9px; flex-shrink: 0; }
+  .ic-undo .txt { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; color: var(--text); }
+  .ic-undo .txt small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+  .ic-undo button { padding: 11px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); color: var(--yellow); font-weight: 700; font-size: 14px; }
+  .ic-undo .bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--sunset-h); transform-origin: 0 50%; animation: icBar 4s linear forwards; }
+  @keyframes icBar { to { transform: scaleX(0); } }
+
+  .sv-bars { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 4px; z-index: 3; }
+  .sv-bars span { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.28); overflow: hidden; }
+  .sv-bars span i { display: block; height: 100%; width: 100%; background: #fff; transform: scaleX(0); transform-origin: 0 50%; }
+  .sv-bars span.done i { transform: none; }
+  .sv-bars span.on i { animation: svGrow 7s linear forwards; }
+  .snap-viewer.paused .sv-bars span.on i { animation-play-state: paused; }
+  @keyframes svGrow { to { transform: none; } }
+  .snap-viewer .sv-head .who { flex: 1; min-width: 0; }
+  .snap-viewer .sv-head .ic-round { width: 38px; height: 38px; font-size: 17px; text-shadow: none; }
+  .snap-viewer .sv-caption { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .sv-reply {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 24px 12px calc(14px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.65));
+  }
+  .sv-reply input {
+    flex: 1;
+    min-width: 0;
+    border-radius: 100px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    color: #fff;
+    padding: 11px 16px;
+    box-shadow: none;
+  }
+  .sv-reply input::placeholder { color: rgba(255, 255, 255, 0.75); }
+  .sv-reply input:focus { background: rgba(0, 0, 0, 0.55); border-color: #fff; box-shadow: none; }
+  .sv-react { width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0; background: rgba(0, 0, 0, 0.3); color: #fff; font-size: 19px; display: grid; place-items: center; transition: transform .25s var(--spring), color .2s; }
+  .sv-react:active { transform: scale(0.82); }
+  .sv-react.on { color: var(--coral-pink); background: rgba(255, 255, 255, 0.92); }
+  .sv-react.send { background: linear-gradient(135deg, var(--magenta), var(--coral-pink)); }
+  .sv-reply.typing .sv-react:not(.send) { display: none; }
+  .sv-reply:not(.typing) .sv-react.send { display: none; }
+  @media (min-width: 768px) {
+    .sv-reply { padding-left: max(12px, calc(50% - 280px)); padding-right: max(12px, calc(50% - 280px)); }
+    .snap-viewer .sv-caption { left: 50%; right: auto; width: min(520px, 90%); transform: translateX(-50%); }
+  }
+  .sv-burst { position: absolute; left: 50%; top: 45%; z-index: 4; font-size: 120px; color: var(--coral-pink); pointer-events: none; filter: drop-shadow(0 0 30px rgba(243, 106, 120, 0.8)); animation: svBurst .9s var(--spring) forwards; }
+  @keyframes svBurst { 0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0; } 35% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; } 100% { transform: translate(-50%, -80%) scale(0.9); opacity: 0; } }
+
+  .bubble .rp { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; opacity: 0.8; margin-bottom: 3px; }
+  .bubble .rp .i { font-size: 13px; }
+  .bubble .rx { display: inline-flex; color: var(--coral-pink); margin-left: 4px; vertical-align: middle; }
+  .bubble.mine .rx { color: #fff; }
+
+  .ico-box.instant { background: linear-gradient(135deg, var(--orange), var(--yellow)); color: #3a1500; box-shadow: 0 6px 16px rgba(255, 155, 85, 0.4); }
+  .arch-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
+  .arch-item { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: rgba(255, 255, 255, 0.05); padding: 0; animation: popIn .5s var(--spring) both; }
+  .arch-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .arch-item .st { position: absolute; left: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 100px; background: rgba(0, 0, 0, 0.6); color: #fff; }
+  .arch-item .st .i { font-size: 12px; }
+  .arch-item .st.rx .i { color: var(--coral-pink); }
+  .recap-card {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    border-radius: 22px;
+    text-align: left;
+    color: var(--text);
+    background: radial-gradient(circle at 12% 50%, rgba(255, 155, 85, 0.22), transparent 60%), rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 180, 88, 0.35);
+  }
+  .recap-card .stk { position: relative; width: 56px; height: 66px; flex-shrink: 0; }
+  .recap-card .stk img { position: absolute; inset: 4px 8px; width: 40px; height: 58px; object-fit: cover; border-radius: 9px; border: 2px solid #fff; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
+  .recap-card .stk img:nth-child(1) { transform: rotate(-12deg) translateX(-5px); }
+  .recap-card .stk img:nth-child(2) { transform: rotate(10deg) translateX(5px); }
+  .recap-card .ttl { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 0.05em; line-height: 1; }
+  .recap-card .txt { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .recap-card .go { margin-left: auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--sunset-h); color: #2a0a26; flex-shrink: 0; }
+  .recap-card .go .i { fill: currentColor; stroke: none; }
+  .snap-preview.contain { object-fit: contain; background: #0b0418; height: min(52vh, 440px); }
+  .arch-caption { font-size: 16px; line-height: 1.45; margin-bottom: 10px; color: var(--text); }
+  .arch-status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); margin-bottom: 14px; }
+  .arch-status .i { color: var(--yellow); }
+
+  .recap { position: fixed; inset: 0; z-index: 4700; background: #0b0418; overflow: hidden; animation: snapIn .35s var(--spring) both; }
+  .recap.closing { animation: fadeOut .3s ease both; }
+  .rc-slide { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; }
+  .rc-slide.on { opacity: 1; }
+  .rc-slide img { width: 100%; height: 100%; object-fit: cover; }
+  .rc-slide.on img { animation: kenA 3.2s ease-out both; }
+  .rc-slide.alt.on img { animation-name: kenB; }
+  @keyframes kenA { from { transform: scale(1.18) translate(2%, 2%); } to { transform: scale(1.02); } }
+  @keyframes kenB { from { transform: scale(1.02); } to { transform: scale(1.18) translate(-2%, -1%); } }
+  .rc-slide .cap { position: absolute; left: 20px; right: 20px; bottom: calc(40px + env(safe-area-inset-bottom)); text-align: center; font-size: 18px; font-weight: 600; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8); }
+  .rc-slide .when { position: absolute; left: 0; right: 0; top: calc(34px + env(safe-area-inset-top)); text-align: center; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.85); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7); }
+  .rc-title { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; text-align: center; gap: 6px; background: radial-gradient(circle at 50% 45%, rgba(201, 52, 155, 0.55), rgba(11, 4, 24, 0.92) 70%); transition: opacity .6s ease; pointer-events: none; }
+  .rc-title small { font-size: 12px; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--yellow); }
+  .rc-title strong { font-family: 'Bebas Neue', sans-serif; font-size: 54px; line-height: 0.95; letter-spacing: 0.03em; }
+  .rc-title span { font-size: 14px; color: var(--muted); }
+  .rc-title.out { opacity: 0; }
+  .recap .sv-bars { z-index: 3; }
+  .recap .sv-bars span.on i { animation-duration: 3s; }
+  .recap .rc-close { position: absolute; top: calc(22px + env(safe-area-inset-top)); right: 14px; z-index: 4; }
+
   .mk-date {
     background: linear-gradient(135deg, var(--coral-pink), var(--orange) 60%, var(--yellow));
     color: #3a1500;
@@ -2095,6 +2348,7 @@
     <button id="btn-locate" aria-label="Mi ubicación"><span data-icon="locate"></span></button>
   </div>
   <button class="fab" id="fab-add" aria-label="Agregar"><span data-icon="plus"></span></button>
+  <button class="instant-stack hidden" id="instant-stack" aria-label="Tomar instantánea"><span class="card"></span><span class="card"></span><span class="card top"><i class="thumb"></i><span data-icon="camera"></span></span><span class="badge hidden">0</span></button>
   <button class="streak-btn" id="btn-streak" aria-label="Racha"><span class="flame" data-icon="flame" data-fill="1"></span><span class="count" id="streak-count">0</span><span class="badge hidden" id="badge-streak">0</span></button>
 </div>
 
@@ -2659,6 +2913,11 @@ async function leaveLocally(reason) {
     }
   } catch (e) {}
   Object.keys(localStorage).filter((k) => k.startsWith("np_")).forEach((k) => localStorage.removeItem(k));
+  try {
+    const db = archiveDbP ? await archiveDbP.catch(() => null) : null;
+    if (db) db.close();
+    if (window.indexedDB) indexedDB.deleteDatabase(ARCHIVE_DB);
+  } catch (e) {}
   sessionStorage.setItem("np_unlinked", reason);
   location.replace(location.pathname);
 }
@@ -3285,6 +3544,7 @@ async function loadAll() {
     }
   } else if (deepStreak) {
     openStreakSheet();
+    if (unseenInstants().length) openInstantViewer();
   } else if (deepMission && state.missionsById[deepMission]) {
     const m = state.missionsById[deepMission];
     state.map.flyTo({ center: [m.lng, m.lat], zoom: 16, duration: 1600 });
@@ -3570,8 +3830,26 @@ function subscribeRealtime() {
       refreshStreakUi();
     })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "snaps", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
-      state.snapsById[payload.new.id] = payload.new;
+      const row = payload.new;
+      const prev = state.snapsById[row.id];
+      state.snapsById[row.id] = row;
+      if (row.sender === state.deviceId && row.kind === "photo" && prev) {
+        if (row.reaction && prev.reaction !== row.reaction) {
+          const r = REACTIONS.find((x) => x.key === row.reaction);
+          toast(`${partnerLabel(true)} reaccionó a tu instantánea`, r ? r.icon : "heart", 3400);
+          vibrate([30, 40, 30]);
+        } else if (row.viewed_at && !prev.viewed_at) {
+          toast(`${partnerLabel(true)} vio tu instantánea`, "eye", 2800);
+        }
+      }
       refreshStreakUi();
+    })
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "snaps" }, (payload) => {
+      const id = payload.old && payload.old.id;
+      if (id && state.snapsById[id]) {
+        delete state.snapsById[id];
+        refreshStreakUi();
+      }
     })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "streak_days", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
       addStreakDay(payload.new.day, payload.new.device_id);
@@ -4166,6 +4444,7 @@ async function loadStreak() {
   });
   state.snapsById = {};
   (snaps || []).forEach((r) => { state.snapsById[r.id] = r; });
+  purgeExpiredInstants();
   state.streak = computeStreak();
   state.lastTodayDone = state.streak.todayDone;
   refreshStreakUi();
@@ -4219,7 +4498,7 @@ function computeStreak() {
 function unreadSnaps() {
   const seen = Number(localStorage.getItem("np_snaps_seen") || 0);
   return Object.values(state.snapsById).filter((r) => r.sender !== state.deviceId && (
-    (r.kind === "photo" && !r.viewed_at && r.photo_url) ||
+    (r.kind === "photo" && !r.viewed_at && r.photo_url && !instantExpired(r)) ||
     ((r.kind === "text" || r.kind === "voice") && new Date(r.created_at).getTime() > seen)
   )).length;
 }
@@ -4237,6 +4516,7 @@ function refreshStreakUi() {
   const live = document.getElementById("streak-live");
   if (live) live.innerHTML = streakLiveHtml();
   const feed = document.getElementById("snap-feed");
+  updateInstantStack();
   if (feed) {
     localStorage.setItem("np_snaps_seen", String(Date.now()));
     setBadge(document.getElementById("badge-streak"), unreadSnaps());
@@ -4333,20 +4613,26 @@ function snapBubbleHtml(r, extra) {
   const side = mine ? "mine" : "theirs";
   const t = `<span class="t">${escapeHtml(chatTime(r.created_at))}</span>`;
   if (r.kind === "text") {
-    return `<div class="bubble ${side} ${extra}">${escapeHtml(r.body)}${t}</div>`;
+    const rp = r.reply_to ? `<span class="rp">${icon("camera")}${mine ? "Respondiste a su instantánea" : "Respondió a tu instantánea"}</span>` : "";
+    return `<div class="bubble ${side} ${extra}">${rp}${escapeHtml(r.body)}${t}</div>`;
   }
   if (r.kind === "voice") {
     return r.voice_url && safeUrl(r.voice_url)
       ? `<div class="bubble voice ${side} ${extra}">${voicePlayerHtml(r.voice_url)}${t}</div>`
       : `<div class="bubble snap ${side} ${extra}">${icon("mic")}<span>Nota de voz${t}</span></div>`;
   }
+  const rx = r.reaction ? `<span class="rx">${reactionIcon(r.reaction)}</span>` : "";
+  const expired = instantExpired(r);
   if (mine) {
-    return `<div class="bubble snap ${side} ${extra}">${icon(r.viewed_at ? "eye" : "send")}<span>${r.viewed_at ? "Instantánea vista" : "Instantánea enviada"}${t}</span></div>`;
+    if (r.viewed_at) return `<div class="bubble snap ${side} ${extra}">${icon("eye")}<span>Instantánea vista${rx}${t}</span></div>`;
+    if (expired) return `<div class="bubble snap viewed ${side} ${extra}">${icon("clock")}<span>Instantánea expirada${t}</span></div>`;
+    return `<div class="bubble snap ${side} ${extra}">${icon("send")}<span>Instantánea enviada${t}</span></div>`;
   }
-  if (!r.viewed_at && r.photo_url) {
+  if (!r.viewed_at && r.photo_url && !expired) {
     return `<button class="bubble snap unseen ${extra}" data-snap="${r.id}">${icon("camera")}<span>Instantánea nueva · Toca para ver${t}</span></button>`;
   }
-  return `<div class="bubble snap viewed ${side} ${extra}">${icon("eye")}<span>Instantánea vista${t}</span></div>`;
+  if (!r.viewed_at) return `<div class="bubble snap viewed ${side} ${extra}">${icon("clock")}<span>Instantánea expirada${t}</span></div>`;
+  return `<div class="bubble snap viewed ${side} ${extra}">${icon("eye")}<span>Instantánea vista${rx}${t}</span></div>`;
 }
 
 function renderSnapFeed(feed, initial = false) {
@@ -4492,9 +4778,7 @@ function bindComposer(backdrop, prefill = "") {
     if (action.dataset.mode === "send") submit();
     else startChatRecording(backdrop);
   });
-  box.querySelector("#cmp-photo").addEventListener("click", () => {
-    if (!needsPartner()) pickSnapPhoto("camera");
-  });
+  box.querySelector("#cmp-photo").addEventListener("click", () => openInstantCamera());
   box.querySelector("#cmp-gallery").addEventListener("click", () => {
     if (!needsPartner()) pickSnapPhoto("gallery");
   });
@@ -4570,7 +4854,7 @@ function openStreakSheet(opts = {}) {
   });
   feed.addEventListener("click", (e) => {
     const b = e.target.closest("[data-snap]");
-    if (b && state.snapsById[b.dataset.snap]) openSnapViewer(state.snapsById[b.dataset.snap]);
+    if (b && state.snapsById[b.dataset.snap]) openInstantViewer(b.dataset.snap);
   });
   feed.addEventListener("scroll", () => {
     const stick = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 90;
@@ -4649,7 +4933,8 @@ function openSnapPreview(file, source = "camera") {
     try {
       const blob = await compressImage(file, 1280, 0.8);
       const caption = backdrop.querySelector("#input-snap-caption").value.trim();
-      await sendSnap("photo", { blob, text: caption });
+      const saved = await sendSnap("photo", { blob, text: caption });
+      archivePut({ id: saved.id, couple: state.coupleId, blob, caption, created_at: saved.created_at }).catch(() => {});
       URL.revokeObjectURL(url);
       openStreakSheet();
       toast("Instantánea enviada", "send");
@@ -4661,7 +4946,7 @@ function openSnapPreview(file, source = "camera") {
   });
 }
 
-async function sendSnap(kind, { blob, text, onSaved }) {
+async function sendSnap(kind, { blob, text, onSaved, replyTo }) {
   let photoUrl = null;
   let voiceUrl = null;
   if (kind === "voice") voiceUrl = await uploadVoice(blob);
@@ -4672,7 +4957,7 @@ async function sendSnap(kind, { blob, text, onSaved }) {
     photoUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
   }
   const day = localDay();
-  const { data: saved, error } = await supabase.from("snaps").insert({
+  const row = {
     couple_id: state.coupleId,
     sender: state.deviceId,
     kind,
@@ -4680,7 +4965,13 @@ async function sendSnap(kind, { blob, text, onSaved }) {
     voice_url: voiceUrl,
     body: text || null,
     day
-  }).select().single();
+  };
+  if (replyTo) row.reply_to = replyTo;
+  let { data: saved, error } = await supabase.from("snaps").insert(row).select().single();
+  if (error && replyTo) {
+    delete row.reply_to;
+    ({ data: saved, error } = await supabase.from("snaps").insert(row).select().single());
+  }
   if (error) throw error;
   if (onSaved) onSaved(saved);
   state.snapsById[saved.id] = saved;
@@ -4690,52 +4981,683 @@ async function sendSnap(kind, { blob, text, onSaved }) {
   );
   vibrate(30);
   addStreakDay(day, state.deviceId);
+  return saved;
 }
 
-function openSnapViewer(row) {
-  if (!row.photo_url || !safeUrl(row.photo_url)) return;
+const INSTANT_TTL = 86400000;
+const INSTANT_SECONDS = 7000;
+const REACTIONS = [
+  { key: "heart", icon: "heart", label: "Me encanta" },
+  { key: "flame", icon: "flame", label: "Fuego" },
+  { key: "sparkles", icon: "sparkles", label: "Wow" }
+];
+
+function reactionIcon(key) {
+  const r = REACTIONS.find((x) => x.key === key);
+  return r ? icon(r.icon, true) : "";
+}
+
+function instantExpired(r) {
+  return r.kind === "photo" && !r.viewed_at && Date.now() - new Date(r.created_at).getTime() > INSTANT_TTL;
+}
+
+function unseenInstants() {
+  return Object.values(state.snapsById)
+    .filter((r) => r.kind === "photo" && r.sender !== state.deviceId && !r.viewed_at && r.photo_url && safeUrl(r.photo_url) && !instantExpired(r))
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+}
+
+async function removeStoredPhoto(url) {
+  const idx = url ? url.indexOf("/memories/") : -1;
+  if (idx < 0) return;
+  try {
+    await supabase.storage.from("memories").remove([decodeURIComponent(url.slice(idx + 10).split("?")[0])]);
+  } catch (e) {}
+}
+
+async function purgeExpiredInstants() {
+  const expired = Object.values(state.snapsById).filter((r) => instantExpired(r) && r.photo_url);
+  for (const r of expired) {
+    const url = r.photo_url;
+    state.snapsById[r.id] = { ...r, photo_url: null };
+    await supabase.from("snaps").update({ photo_url: null }).eq("id", r.id);
+    removeStoredPhoto(url);
+  }
+  if (expired.length) refreshStreakUi();
+}
+
+function updateInstantStack() {
+  const btn = document.getElementById("instant-stack");
+  if (!btn) return;
+  const list = unseenInstants();
+  btn.classList.toggle("hidden", !state.coupleId);
+  btn.classList.toggle("has", list.length > 0);
+  setBadge(btn.querySelector(".badge"), list.length);
+  const thumb = btn.querySelector(".thumb");
+  const url = list.length ? list[list.length - 1].photo_url : "";
+  if (thumb.dataset.url !== url) {
+    thumb.dataset.url = url;
+    thumb.style.backgroundImage = url ? `url("${url.replace(/"/g, "%22")}")` : "";
+  }
+  btn.setAttribute("aria-label", list.length ? `Ver ${list.length} ${list.length === 1 ? "instantánea" : "instantáneas"}` : "Tomar instantánea");
+}
+
+const cam = { stream: null, facing: "user", el: null };
+
+function stopCamera() {
+  if (cam.stream) cam.stream.getTracks().forEach((t) => t.stop());
+  cam.stream = null;
+}
+
+function closeInstantCamera() {
+  stopCamera();
+  if (!cam.el) return;
+  const el = cam.el;
+  cam.el = null;
+  el.classList.add("closing");
+  setTimeout(() => el.remove(), 250);
+}
+
+async function startCameraStream(el) {
+  const video = el.querySelector("video");
+  const msg = el.querySelector("#ic-msg");
+  stopCamera();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: cam.facing, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false });
+    if (cam.el !== el) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    cam.stream = stream;
+    video.srcObject = stream;
+    el.classList.toggle("front", cam.facing === "user");
+    msg.classList.add("hidden");
+    await video.play().catch(() => {});
+  } catch (e) {
+    if (cam.el !== el) return;
+    msg.classList.remove("hidden");
+    msg.innerHTML = `<div>${icon("camera")}Permite el acceso a la cámara para tomar instantáneas.<button class="big-btn btn-pink" type="button" id="ic-system">${icon("camera")}<span>Usar la cámara del celular</span></button></div>`;
+    msg.querySelector("#ic-system").addEventListener("click", () => {
+      closeInstantCamera();
+      pickSnapPhoto("camera");
+    });
+  }
+}
+
+function captureFrame(video, mirror) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const target = video.clientWidth / Math.max(1, video.clientHeight);
+  let sw = vw;
+  let sh = vh;
+  if (vw / vh > target) sw = vh * target;
+  else sh = vw / target;
+  const sx = (vw - sw) / 2;
+  const sy = (vh - sh) / 2;
+  const scale = Math.min(1, 1440 / Math.max(sw, sh));
+  const c = document.createElement("canvas");
+  c.width = Math.round(sw * scale);
+  c.height = Math.round(sh * scale);
+  const ctx = c.getContext("2d");
+  if (mirror) {
+    ctx.translate(c.width, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return new Promise((resolve) => c.toBlob(resolve, "image/jpeg", 0.82));
+}
+
+function openInstantCamera(opts = {}) {
+  if (needsPartner()) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    pickSnapPhoto("camera");
+    return;
+  }
+  closeInstantCamera();
+  const el = document.createElement("div");
+  el.className = "ic-cam front";
+  el.innerHTML = `
+    <video playsinline muted autoplay></video>
+    <div class="ic-msg hidden" id="ic-msg"></div>
+    <div class="ic-top">
+      <button class="ic-round" type="button" id="ic-close" aria-label="Cerrar">${icon("x")}</button>
+      <div class="ic-title">Instantánea<small>${opts.replyTo ? "Respuesta para" : "Para"} ${escapeHtml(partnerLabel())}</small></div>
+      <button class="ic-round" type="button" id="ic-archive" aria-label="Tus instantáneas">${icon("history")}</button>
+    </div>
+    <div class="ic-bottom">
+      <input class="ic-caption" id="ic-caption" maxlength="120" placeholder="Escribe algo antes de tomarla" enterkeyhint="done" autocomplete="off">
+      <div class="ic-controls">
+        <span></span>
+        <button class="ic-shutter" type="button" id="ic-shot" aria-label="Tomar y enviar"></button>
+        <button class="ic-round" type="button" id="ic-flip" aria-label="Cambiar cámara">${icon("rotate")}</button>
+      </div>
+      <div class="ic-hint">Se envía al tomarla y desaparece cuando la ve</div>
+    </div>
+  `;
+  document.body.appendChild(el);
+  cam.el = el;
+  const video = el.querySelector("video");
+  const caption = el.querySelector("#ic-caption");
+  startCameraStream(el);
+  el.querySelector("#ic-close").addEventListener("click", closeInstantCamera);
+  el.querySelector("#ic-archive").addEventListener("click", () => {
+    closeInstantCamera();
+    openInstantArchive();
+  });
+  el.querySelector("#ic-flip").addEventListener("click", () => {
+    cam.facing = cam.facing === "user" ? "environment" : "user";
+    startCameraStream(el);
+  });
+  caption.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") caption.blur();
+  });
+  el.querySelector("#ic-shot").addEventListener("click", async (e) => {
+    if (!cam.stream || !video.videoWidth) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const flash = document.createElement("div");
+    flash.className = "ic-flash";
+    el.appendChild(flash);
+    vibrate(25);
+    const blob = await captureFrame(video, cam.facing === "user");
+    if (!blob) {
+      btn.disabled = false;
+      toast("No se pudo tomar la foto", "alert");
+      return;
+    }
+    const text = caption.value.trim();
+    closeInstantCamera();
+    queueInstant(blob, text, opts.replyTo);
+  });
+}
+
+function flyToStack(url) {
+  const target = document.getElementById("instant-stack");
+  const r = target && !target.classList.contains("hidden") ? target.getBoundingClientRect() : { left: innerWidth / 2 - 27, top: innerHeight - 140, width: 54, height: 62 };
+  const img = document.createElement("img");
+  img.className = "ic-fly";
+  img.src = url;
+  document.body.appendChild(img);
+  const sc = r.height / innerHeight;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    img.style.transform = `translate(${r.left + r.width / 2 - (innerWidth * sc) / 2}px, ${r.top}px) scale(${sc})`;
+    img.style.opacity = "0.15";
+    img.style.borderRadius = "60px";
+  }));
+  setTimeout(() => img.remove(), 820);
+}
+
+function queueInstant(blob, caption, replyTo) {
+  const url = URL.createObjectURL(blob);
+  flyToStack(url);
+  document.querySelectorAll(".ic-undo").forEach((b) => b.remove());
+  const bar = document.createElement("div");
+  bar.className = "ic-undo";
+  bar.innerHTML = `<img src="${url}" alt=""><div class="txt">Instantánea enviada<small>Para ${escapeHtml(partnerLabel())}</small></div><button type="button">Deshacer</button><i class="bar"></i>`;
+  document.body.appendChild(bar);
+  const hide = () => {
+    bar.classList.add("closing");
+    setTimeout(() => bar.remove(), 250);
+  };
+  const timer = setTimeout(async () => {
+    hide();
+    try {
+      const saved = await sendSnap("photo", { blob, text: caption, replyTo });
+      archivePut({ id: saved.id, couple: state.coupleId, blob, caption, created_at: saved.created_at }).catch(() => {});
+    } catch (e) {
+      toast("No se pudo enviar tu instantánea", "alert");
+    }
+    URL.revokeObjectURL(url);
+  }, 4000);
+  bar.querySelector("button").addEventListener("click", () => {
+    clearTimeout(timer);
+    hide();
+    URL.revokeObjectURL(url);
+    toast("Instantánea cancelada", "x");
+  });
+}
+
+async function markInstantViewed(id) {
+  const cur = state.snapsById[id];
+  if (!cur || cur.viewed_at) return;
+  const viewedAt = new Date().toISOString();
+  const url = cur.photo_url;
+  state.snapsById[id] = { ...cur, viewed_at: viewedAt, photo_url: null };
+  refreshStreakUi();
+  await supabase.from("snaps").update({ viewed_at: viewedAt, photo_url: null }).eq("id", id);
+  removeStoredPhoto(url);
+}
+
+async function reactToInstant(id, key) {
+  const cur = state.snapsById[id];
+  if (cur) state.snapsById[id] = { ...cur, reaction: key };
+  vibrate([20, 30, 20]);
+  const { error } = await supabase.from("snaps").update({ reaction: key }).eq("id", id);
+  if (error) toast("No se pudo enviar tu reacción", "alert");
+  else refreshStreakUi();
+}
+
+function openInstantViewer(startId) {
+  let list = unseenInstants();
+  if (startId) {
+    const i = list.findIndex((r) => r.id === startId);
+    if (i > 0) list = list.slice(i);
+  }
+  if (!list.length) {
+    toast("No hay instantáneas por ver", "camera");
+    return;
+  }
+  document.querySelectorAll(".snap-viewer").forEach((x) => x.remove());
   const v = document.createElement("div");
   v.className = "snap-viewer";
   v.innerHTML = `
-    <div class="sv-bar"><i></i></div>
-    <div class="sv-head"><div class="av">${icon("heart", true)}</div><div>${escapeHtml(partnerLabel(true))}<small>${escapeHtml(snapTime(row.created_at))}</small></div></div>
-    <img src="${escapeHtml(row.photo_url)}" alt="">
-    ${row.body ? `<div class="sv-caption">${escapeHtml(row.body)}</div>` : ""}
-    <div class="sv-hint">Se borra al cerrar · toca para cerrar</div>
+    <div class="sv-bars">${list.map(() => "<span><i></i></span>").join("")}</div>
+    <div class="sv-head"><div class="av">${icon("heart", true)}</div><div class="who">${escapeHtml(partnerLabel(true))}<small></small></div><button class="ic-round sv-close" type="button" aria-label="Cerrar">${icon("x")}</button></div>
+    <img alt="">
+    <div class="sv-caption hidden"></div>
+    <div class="sv-reply">
+      <input maxlength="280" placeholder="Responder..." enterkeyhint="send" autocomplete="off">
+      ${REACTIONS.map((r) => `<button class="sv-react" type="button" data-react="${r.key}" aria-label="${r.label}">${icon(r.icon, true)}</button>`).join("")}
+      <button class="sv-react cam" type="button" aria-label="Responder con instantánea">${icon("camera")}</button>
+      <button class="sv-react send" type="button" aria-label="Enviar respuesta">${icon("send")}</button>
+    </div>
   `;
   document.body.appendChild(v);
-  const photoUrl = row.photo_url;
-  let done = false;
+  const img = v.querySelector("img");
+  const bars = [...v.querySelectorAll(".sv-bars span")];
+  const cap = v.querySelector(".sv-caption");
+  const when = v.querySelector(".who small");
+  const reply = v.querySelector(".sv-reply");
+  const input = reply.querySelector("input");
+  let idx = -1;
+  let shown = -1;
   let timer = null;
-  const finish = async () => {
+  let startedAt = 0;
+  let remaining = INSTANT_SECONDS;
+  let paused = false;
+  let done = false;
+  let pressAt = 0;
+  const close = () => {
     if (done) return;
     done = true;
     clearTimeout(timer);
+    document.removeEventListener("keydown", onKey);
     v.classList.add("closing");
     setTimeout(() => v.remove(), 250);
-    const viewedAt = new Date().toISOString();
-    state.snapsById[row.id] = { ...row, viewed_at: viewedAt, photo_url: null };
-    refreshStreakUi();
-    await supabase.from("snaps").update({ viewed_at: viewedAt, photo_url: null }).eq("id", row.id);
-    const idx = photoUrl.indexOf("/memories/");
-    if (idx > -1) {
-      try {
-        await supabase.storage.from("memories").remove([decodeURIComponent(photoUrl.slice(idx + 10))]);
-      } catch (e) {}
+  };
+  const schedule = (ms) => {
+    clearTimeout(timer);
+    startedAt = Date.now();
+    remaining = ms;
+    timer = setTimeout(next, ms);
+  };
+  const pause = () => {
+    if (paused || done || shown !== idx) return;
+    paused = true;
+    v.classList.add("paused");
+    clearTimeout(timer);
+    remaining -= Date.now() - startedAt;
+  };
+  const resume = () => {
+    if (!paused || done) return;
+    paused = false;
+    v.classList.remove("paused");
+    schedule(Math.max(800, remaining));
+  };
+  const paintReactions = () => {
+    const cur = state.snapsById[list[idx].id];
+    reply.querySelectorAll("[data-react]").forEach((b) => b.classList.toggle("on", !!cur && cur.reaction === b.dataset.react));
+  };
+  function show(i) {
+    idx = i;
+    const row = list[i];
+    bars.forEach((b, j) => {
+      b.classList.toggle("done", j < i);
+      b.classList.remove("on");
+    });
+    when.textContent = relativeTime(row.created_at);
+    cap.textContent = row.body || "";
+    cap.classList.toggle("hidden", !row.body);
+    paintReactions();
+    const go = () => {
+      if (done || idx !== i || shown === i) return;
+      shown = i;
+      void bars[i].offsetWidth;
+      bars[i].classList.add("on");
+      paused = false;
+      v.classList.remove("paused");
+      schedule(INSTANT_SECONDS);
+      markInstantViewed(row.id);
+      if (list[i + 1]) new Image().src = list[i + 1].photo_url;
+      if (document.activeElement === input) pause();
+    };
+    img.onload = go;
+    img.onerror = () => {
+      if (idx !== i) return;
+      markInstantViewed(row.id);
+      next();
+    };
+    img.src = row.photo_url;
+    if (img.complete && img.naturalWidth) go();
+  }
+  function next() {
+    if (done) return;
+    if (idx + 1 < list.length) show(idx + 1);
+    else close();
+  }
+  const sendReply = async () => {
+    const text = input.value.trim();
+    if (!text) return;
+    const row = list[idx];
+    input.value = "";
+    reply.classList.remove("typing");
+    input.blur();
+    try {
+      await sendSnap("text", { text, replyTo: row.id });
+      toast("Respuesta enviada", "send");
+    } catch (e) {
+      toast("No se pudo enviar tu respuesta", "alert");
     }
   };
-  const img = v.querySelector("img");
-  const start = () => {
-    v.classList.add("playing");
-    timer = setTimeout(finish, 7000);
-  };
-  if (img.complete && img.naturalWidth) start();
-  else {
-    img.addEventListener("load", start, { once: true });
-    img.addEventListener("error", finish, { once: true });
+  function onKey(e) {
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowRight" && document.activeElement !== input) next();
   }
-  v.addEventListener("click", finish);
+  document.addEventListener("keydown", onKey);
+  v.querySelector(".sv-close").addEventListener("click", close);
+  v.addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".sv-reply, .sv-head")) return;
+    pressAt = Date.now();
+    pause();
+  });
+  v.addEventListener("pointerup", (e) => {
+    if (e.target.closest(".sv-reply, .sv-head")) return;
+    if (document.activeElement !== input) resume();
+  });
+  v.addEventListener("click", (e) => {
+    if (e.target.closest(".sv-reply, .sv-head")) return;
+    if (document.activeElement === input) {
+      input.blur();
+      return;
+    }
+    if (Date.now() - pressAt > 350) return;
+    next();
+  });
+  input.addEventListener("focus", pause);
+  input.addEventListener("blur", () => setTimeout(() => {
+    if (document.activeElement !== input && !reply.classList.contains("typing")) resume();
+  }, 50));
+  input.addEventListener("input", () => reply.classList.toggle("typing", !!input.value.trim()));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      sendReply();
+    }
+  });
+  reply.querySelector(".send").addEventListener("pointerdown", (e) => e.preventDefault());
+  reply.querySelector(".send").addEventListener("click", () => {
+    sendReply().then(resume);
+  });
+  reply.querySelectorAll("[data-react]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const key = b.dataset.react;
+      const burst = document.createElement("div");
+      burst.className = "sv-burst";
+      burst.innerHTML = reactionIcon(key);
+      v.appendChild(burst);
+      setTimeout(() => burst.remove(), 950);
+      reactToInstant(list[idx].id, key).then(paintReactions);
+      reply.querySelectorAll("[data-react]").forEach((x) => x.classList.toggle("on", x === b));
+    });
+  });
+  reply.querySelector(".cam").addEventListener("click", () => {
+    const id = list[idx].id;
+    close();
+    openInstantCamera({ replyTo: id });
+  });
+  show(0);
 }
+
+const ARCHIVE_DB = "np-instants";
+let archiveDbP = null;
+
+function archiveDb() {
+  if (!window.indexedDB) return Promise.reject(new Error("indexedDB"));
+  if (!archiveDbP) {
+    archiveDbP = new Promise((resolve, reject) => {
+      const req = indexedDB.open(ARCHIVE_DB, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("items", { keyPath: "id" });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    archiveDbP.catch(() => { archiveDbP = null; });
+  }
+  return archiveDbP;
+}
+
+function archiveTx(mode, fn) {
+  return archiveDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("items", mode);
+    const req = fn(tx.objectStore("items"));
+    tx.oncomplete = () => resolve(req ? req.result : undefined);
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+
+function archivePut(item) {
+  return archiveTx("readwrite", (st) => st.put(item));
+}
+
+function archiveDelete(id) {
+  return archiveTx("readwrite", (st) => st.delete(id));
+}
+
+async function archiveList() {
+  const all = (await archiveTx("readonly", (st) => st.getAll())) || [];
+  const cutoff = Date.now() - 365 * 86400000;
+  const keep = [];
+  all.forEach((it) => {
+    if (new Date(it.created_at).getTime() < cutoff) archiveDelete(it.id).catch(() => {});
+    else if (it.couple === state.coupleId) keep.push(it);
+  });
+  return keep.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+}
+
+function archiveUrl(it) {
+  const u = URL.createObjectURL(it.blob);
+  state.archiveUrls.push(u);
+  return u;
+}
+
+function releaseArchiveUrls() {
+  (state.archiveUrls || []).forEach((u) => URL.revokeObjectURL(u));
+  state.archiveUrls = [];
+}
+
+function archiveBadge(it) {
+  const row = state.snapsById[it.id];
+  if (!row) return "";
+  if (row.viewed_at) return row.reaction ? `<span class="st rx">${reactionIcon(row.reaction)}Vista</span>` : `<span class="st">${icon("eye")}Vista</span>`;
+  if (instantExpired(row)) return `<span class="st">${icon("clock")}Expiró</span>`;
+  return `<span class="st">${icon("send")}Sin abrir</span>`;
+}
+
+async function openInstantArchive() {
+  let items = [];
+  try {
+    items = await archiveList();
+  } catch (e) {}
+  releaseArchiveUrls();
+  const urls = new Map(items.map((it) => [it.id, archiveUrl(it)]));
+  const groups = [];
+  items.forEach((it) => {
+    const label = new Date(it.created_at).toLocaleDateString("es-MX", { month: "long", year: "numeric" });
+    const g = groups[groups.length - 1];
+    if (g && g.label === label) g.items.push(it);
+    else groups.push({ label, items: [it] });
+  });
+  const recap = items.length >= 2 ? `
+    <button class="recap-card" id="btn-recap" type="button">
+      <div class="stk">${items.slice(0, 2).map((it) => `<img src="${urls.get(it.id)}" alt="">`).join("")}</div>
+      <div><div class="ttl">Ver recap</div><div class="txt">${Math.min(items.length, 30)} instantáneas en un mini video</div></div>
+      <span class="go">${icon("play")}</span>
+    </button>` : "";
+  const body = items.length
+    ? groups.map((g) => `<div class="gallery-month">${escapeHtml(g.label)}</div><div class="arch-grid">${g.items.map((it, i) => `<button class="arch-item" type="button" data-arch="${it.id}" style="animation-delay:${Math.min(i, 12) * 0.04}s"><img src="${urls.get(it.id)}" alt="" loading="lazy">${archiveBadge(it)}</button>`).join("")}</div>`).join("")
+    : `<div class="chat-empty">${icon("camera")}<strong>Aún no tomas instantáneas</strong>Las que envíes se guardan aquí, solo para ti, durante un año.</div><button class="big-btn btn-pink" id="btn-arch-new" type="button">${icon("camera")}<span>Tomar una</span></button>`;
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("camera")} Instantáneas</h2>
+    <div class="sub">${icon("lock")} Solo tú ves este archivo · se guarda un año en este celular</div>
+    ${recap}
+    ${body}
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  const newBtn = backdrop.querySelector("#btn-arch-new");
+  if (newBtn) newBtn.addEventListener("click", () => {
+    closeSheet();
+    openInstantCamera();
+  });
+  const recapBtn = backdrop.querySelector("#btn-recap");
+  if (recapBtn) recapBtn.addEventListener("click", () => openRecap(items.slice(0, 30).reverse()));
+  backdrop.querySelectorAll("[data-arch]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const it = items.find((x) => x.id === b.dataset.arch);
+      if (it) openArchiveItem(it, urls.get(it.id));
+    });
+  });
+}
+
+function openArchiveItem(it, src) {
+  const row = state.snapsById[it.id];
+  const canUndo = !!row && !row.viewed_at && !instantExpired(row);
+  let status = "Enviada";
+  let statusIcon = "send";
+  if (row && row.viewed_at) {
+    status = `${partnerLabel(true)} la vio`;
+    statusIcon = "eye";
+  } else if (row && instantExpired(row)) {
+    status = "Expiró sin que la abriera";
+    statusIcon = "clock";
+  } else if (row) {
+    status = `${partnerLabel(true)} todavía no la abre`;
+  }
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("camera")} Instantánea</h2>
+    <div class="sub">${escapeHtml(formatLongDate(it.created_at))}</div>
+    <img class="snap-preview contain" src="${src}" alt="">
+    ${it.caption ? `<div class="arch-caption">${escapeHtml(it.caption)}</div>` : ""}
+    <div class="arch-status">${icon(statusIcon)}<span>${escapeHtml(status)}</span>${row && row.reaction ? `<span class="rx" style="color:var(--coral-pink);display:inline-flex;">${reactionIcon(row.reaction)}</span>` : ""}</div>
+    <div class="btn-row">
+      <button class="big-btn btn-ghost" id="btn-arch-back" type="button">${icon("history")}<span>Archivo</span></button>
+      ${canUndo
+        ? `<button class="big-btn btn-pink" id="btn-arch-undo" type="button">${icon("x")}<span>Deshacer envío</span></button>`
+        : `<button class="big-btn btn-ghost" id="btn-arch-del" type="button">${icon("trash")}<span>Borrar</span></button>`}
+    </div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  backdrop.querySelector("#btn-arch-back").addEventListener("click", openInstantArchive);
+  const undo = backdrop.querySelector("#btn-arch-undo");
+  if (undo) undo.addEventListener("click", async () => {
+    undo.disabled = true;
+    undo.innerHTML = spinner();
+    const cur = state.snapsById[it.id];
+    const { error } = await supabase.from("snaps").delete().eq("id", it.id);
+    if (error) {
+      toast("No se pudo deshacer el envío", "alert");
+      undo.disabled = false;
+      undo.innerHTML = `${icon("x")}<span>Deshacer envío</span>`;
+      return;
+    }
+    if (cur && cur.photo_url) removeStoredPhoto(cur.photo_url);
+    delete state.snapsById[it.id];
+    await archiveDelete(it.id).catch(() => {});
+    refreshStreakUi();
+    toast("Envío deshecho", "x");
+    openInstantArchive();
+  });
+  const del = backdrop.querySelector("#btn-arch-del");
+  if (del) del.addEventListener("click", async () => {
+    await archiveDelete(it.id).catch(() => {});
+    toast("Borrada de tu archivo", "trash");
+    openInstantArchive();
+  });
+}
+
+function openRecap(items) {
+  if (!items.length) return;
+  closeSheet();
+  const el = document.createElement("div");
+  el.className = "recap";
+  const urls = items.map((it) => URL.createObjectURL(it.blob));
+  const fmt = (iso) => new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+  const first = fmt(items[0].created_at);
+  const last = fmt(items[items.length - 1].created_at);
+  el.innerHTML = `
+    <div class="sv-bars">${items.map(() => "<span><i></i></span>").join("")}</div>
+    <button class="ic-round rc-close" type="button" aria-label="Cerrar">${icon("x")}</button>
+    ${items.map((it, i) => `<div class="rc-slide${i % 2 ? " alt" : ""}"><img src="${urls[i]}" alt=""><div class="when">${escapeHtml(fmt(it.created_at))}</div>${it.caption ? `<div class="cap">${escapeHtml(it.caption)}</div>` : ""}</div>`).join("")}
+    <div class="rc-title"><small>Recap</small><strong>${escapeHtml(first === last ? first : `${first} – ${last}`)}</strong><span>${items.length} instantáneas para ${escapeHtml(partnerLabel())}</span></div>
+  `;
+  document.body.appendChild(el);
+  const slides = [...el.querySelectorAll(".rc-slide")];
+  const bars = [...el.querySelectorAll(".sv-bars span")];
+  let i = -1;
+  let timer = null;
+  let done = false;
+  const close = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    el.classList.add("closing");
+    setTimeout(() => {
+      el.remove();
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    }, 300);
+  };
+  const step = () => {
+    if (done) return;
+    i += 1;
+    if (i >= slides.length) {
+      close();
+      return;
+    }
+    slides.forEach((s, j) => s.classList.toggle("on", j === i));
+    bars.forEach((b, j) => {
+      b.classList.toggle("done", j < i);
+      b.classList.toggle("on", j === i);
+    });
+    timer = setTimeout(step, 3000);
+  };
+  el.querySelector(".rc-close").addEventListener("click", (e) => {
+    e.stopPropagation();
+    close();
+  });
+  el.addEventListener("click", () => {
+    if (i < 0) return;
+    clearTimeout(timer);
+    step();
+  });
+  setTimeout(() => {
+    el.querySelector(".rc-title").classList.add("out");
+    step();
+  }, 1900);
+}
+
+document.getElementById("instant-stack").addEventListener("click", () => {
+  if (needsPartner()) return;
+  if (unseenInstants().length) openInstantViewer();
+  else openInstantCamera();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && cam.el) closeInstantCamera();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && cam.el) closeInstantCamera();
+});
 
 document.getElementById("btn-streak").addEventListener("click", () => openStreakSheet());
 
@@ -6068,7 +6990,7 @@ function openGreetSheet(kind) {
   `);
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
   bindQuickChips(backdrop, () => openStreakSheet());
-  backdrop.querySelector("#btn-greet-photo").addEventListener("click", () => pickSnapPhoto());
+  backdrop.querySelector("#btn-greet-photo").addEventListener("click", () => openInstantCamera());
   backdrop.querySelector("#btn-greet-voice").addEventListener("click", () => {
     if (!needsPartner()) openStreakSheet({ record: true });
   });
@@ -6523,9 +7445,10 @@ function openHub() {
     ${exploreHtml}
     <div class="hub-grid">
       ${tile("hub-gallery", "image", "", "Galería", `${photos} ${photos === 1 ? "foto" : "fotos"}`)}
+      ${tile("hub-instants", "camera", "instant", "Instantáneas", "Tu archivo y recap", unseenInstants().length)}
       ${tile("hub-ach", "award", "alt", "Logros", `${unlocked.length} de ${visibleAchievements().length}`, newAch)}
       ${tile("hub-wish", "star", "wish", "Wishlist", pendingWishes ? `${pendingWishes} por visitar` : "Lugares soñados")}
-      ${tile("hub-roulette", "dice", "date", "Ruleta de cita", "Que decida la suerte")}
+      ${tile("hub-roulette", "dice", "date", "Ruleta de cita", "Que decida la suerte", 0, true)}
       ${otd.length ? tile("hub-otd", "history", "done", "Un día como hoy", otd[0].a.label, 0, true) : ""}
       ${tile("hub-settings", "sliders", "dim", "Ajustes", "Mapa, recordatorios y más", 0, true)}
     </div>
@@ -6533,6 +7456,14 @@ function openHub() {
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
   backdrop.querySelectorAll(".hub-tile").forEach((el, i) => { el.style.animationDelay = 0.08 + i * 0.05 + "s"; });
   backdrop.querySelector("#hub-gallery").addEventListener("click", openGallery);
+  backdrop.querySelector("#hub-instants").addEventListener("click", () => {
+    if (unseenInstants().length) {
+      closeSheet();
+      openInstantViewer();
+    } else {
+      openInstantArchive();
+    }
+  });
   backdrop.querySelector("#hub-ach").addEventListener("click", openAchievements);
   backdrop.querySelector("#hub-wish").addEventListener("click", openWishList);
   backdrop.querySelector("#hub-roulette").addEventListener("click", openRoulette);

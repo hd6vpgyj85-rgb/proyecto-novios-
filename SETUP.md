@@ -133,7 +133,8 @@ Qué manda:
 14. **Wishlist:** al tocar un lugar del mapa, **Guardar en wishlist**. Aparece con una estrella en el mapa; cuando vayan, **Ya fuimos** la marca como cumplida y les abre el recuerdo.
 15. **Notas de voz:** se pueden agregar a un recuerdo o mandar como chispa de la racha (botón **Voz**).
 16. **Galería:** todas las fotos de sus recuerdos ordenadas por mes. Al abrir una foto, el botón del pin los lleva a ese lugar del mapa.
-17. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos, notas de voz, misiones, citas, wishlist e instantáneas de esa pareja.
+17. **Instantáneas:** el montoncito de fotos sobre la flama abre la cámara. Puedes escribir un texto antes, y la foto se envía al tomarla (tienes 4 segundos para **Deshacer**). Tu pareja la ve una sola vez y desaparece; si no la abre en 24 horas, expira. Al verla puede reaccionar, responder con texto o con otra instantánea. Cuando te llega una, el montoncito brilla y muestra cuántas tienes sin ver. Las que tú envías quedan en **Nosotros → Instantáneas**, un archivo que solo tú ves en tu celular durante un año, con un **recap** en mini video. Desde ahí también puedes deshacer el envío de una que todavía no ha abierto.
+18. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos, notas de voz, misiones, citas, wishlist e instantáneas de esa pareja.
 
 ### Nota importante para iPhone
 

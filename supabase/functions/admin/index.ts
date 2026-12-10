@@ -73,9 +73,20 @@ async function listFiles(folder: string): Promise<FileRow[]> {
 
 function kindOf(name: string) {
   if (name.startsWith("voice-")) return "voice";
+  if (name.startsWith("video-") || name.startsWith("poster-")) return "video";
   if (name.startsWith("cap-")) return "memory";
   if (name.startsWith("snap-")) return "snap";
   return "memory";
+}
+
+const MEDIA_COLS = ["photo_url", "voice_url", "video_url", "video_poster"];
+
+async function memoryCols(base: string) {
+  const { error } = await db().from("memories").select("video_url, video_poster").limit(1);
+  if (!error) return `${base}, video_url, video_poster`;
+  const code = String((error as any).code || "");
+  if (code === "42703" || code === "PGRST204" || /column .*does not exist|could not find .*column/i.test(String(error.message || ""))) return base;
+  throw error;
 }
 
 async function selectAll(table: string, columns: string, coupleId?: string) {
@@ -114,7 +125,7 @@ async function capsuleRefs(coupleId?: string) {
 function refSet(rows: any[]) {
   const set = new Set<string>();
   rows.forEach((r) => {
-    ["photo_url", "voice_url"].forEach((k) => {
+    MEDIA_COLS.forEach((k) => {
       const url = r[k];
       if (!url) return;
       const i = String(url).indexOf(`/${BUCKET}/`);
@@ -125,7 +136,7 @@ function refSet(rows: any[]) {
 }
 
 function storageStats(files: FileRow[], refs: Set<string>) {
-  const s = { bytes: 0, files: files.length, memory: 0, snap: 0, voice: 0, unused: 0, memoryFiles: 0, snapFiles: 0, voiceFiles: 0, unusedFiles: 0 };
+  const s = { bytes: 0, files: files.length, memory: 0, snap: 0, voice: 0, video: 0, unused: 0, memoryFiles: 0, snapFiles: 0, voiceFiles: 0, videoFiles: 0, unusedFiles: 0 };
   files.forEach((f) => {
     s.bytes += f.size;
     if (!refs.has(f.path)) {
@@ -133,7 +144,7 @@ function storageStats(files: FileRow[], refs: Set<string>) {
       s.unusedFiles += 1;
       return;
     }
-    const k = kindOf(f.name) as "memory" | "snap" | "voice";
+    const k = kindOf(f.name) as "memory" | "snap" | "voice" | "video";
     s[k] += f.size;
     s[`${k}Files` as "memoryFiles"] += 1;
   });
@@ -208,10 +219,11 @@ async function setDefaultLimit(mb: unknown) {
 }
 
 async function summary() {
+  const memCols = await memoryCols("id, couple_id, created_at, photo_url, voice_url");
   const [couples, devices, memories, missions, dates, snaps, wishes, streak, locations, rootItems, capRows] = await Promise.all([
     selectAll("couples", "*"),
     selectAll("devices", "id, couple_id, role, name, created_at, tz, push_subscription, morning_at, night_at"),
-    selectAll("memories", "id, couple_id, created_at, photo_url, voice_url"),
+    selectAll("memories", memCols),
     selectAll("missions", "couple_id, status, created_at"),
     selectAll("dates", "couple_id, created_at"),
     selectAll("snaps", "couple_id, created_at, photo_url, voice_url"),
@@ -279,9 +291,10 @@ async function summary() {
 async function coupleDetail(id: string) {
   const { data: couple } = await db().from("couples").select("*").eq("id", id).maybeSingle();
   if (!couple) return null;
+  const memCols = await memoryCols("id, couple_id, author_device, place_name, note, cat, created_at, photo_url, voice_url");
   const [devices, memories, snaps, missions, dates, wishes, locations, files, capRows] = await Promise.all([
     selectAll("devices", "id, couple_id, role, name, created_at, tz, push_subscription, morning_at, night_at", id),
-    selectAll("memories", "id, couple_id, author_device, place_name, note, cat, created_at, photo_url, voice_url", id),
+    selectAll("memories", memCols, id),
     selectAll("snaps", "id, couple_id, sender, kind, day, created_at, viewed_at, photo_url, voice_url", id),
     selectAll("missions", "id, couple_id, title, status, created_at, completed_at", id),
     selectAll("dates", "id, couple_id, title, place_name, starts_at, status, created_at", id),
@@ -298,9 +311,11 @@ async function coupleDetail(id: string) {
     return i >= 0 ? decodeURIComponent(String(url).slice(i + BUCKET.length + 2).split("?")[0]) : null;
   };
   memories.forEach((m: any) => {
-    ["photo_url", "voice_url"].forEach((k) => {
+    MEDIA_COLS.forEach((k) => {
       const p = m[k] && pathOf(m[k]);
-      if (p) owners.set(p, { type: "memory", label: m.place_name || "Recuerdo", detail: m.note || null, by: names.get(m.author_device) || null, at: m.created_at });
+      const what = k === "video_url" ? "Video" : k === "video_poster" ? "Portada del video" : null;
+      const detail = [what, m.note || null].filter(Boolean).join(" · ") || null;
+      if (p) owners.set(p, { type: "memory", label: m.place_name || "Recuerdo", detail, by: names.get(m.author_device) || null, at: m.created_at });
     });
   });
   snaps.forEach((s: any) => {
@@ -417,9 +432,10 @@ async function selectStrict(table: string, columns: string) {
 }
 
 async function cleanUnused() {
+  const memCols = await memoryCols("photo_url, voice_url");
   const [couples, memories, snaps, rootItems, capRows] = await Promise.all([
     selectStrict("couples", "id"),
-    selectStrict("memories", "photo_url, voice_url"),
+    selectStrict("memories", memCols),
     selectStrict("snaps", "photo_url, voice_url"),
     listFolder(""),
     capsuleRefs()

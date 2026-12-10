@@ -226,6 +226,9 @@ const ICONS = {
   lock: '<rect width="16" height="11" x="4" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   map: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
   arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  cloudOff: '<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/>',
+  backspace: '<path d="M10 5a2 2 0 0 0-1.34.52l-6.33 5.74a1 1 0 0 0 0 1.48l6.33 5.74A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/>',
   rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
   book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
   chevronLeft: '<path d="m15 18-6-6 6-6"/>',
@@ -670,6 +673,7 @@ document.getElementById("btn-join-couple").addEventListener("click", async () =>
 });
 
 async function bootApp() {
+  showLock();
   document.getElementById("screen-pairing").classList.add("hidden");
   document.getElementById("screen-app").classList.remove("hidden");
   state.deviceId = localStorage.getItem(LS.deviceId);
@@ -798,6 +802,13 @@ const NAME = ["coalesce", ["get", "name:es"], ["get", "name:latin"], ["get", "na
 const EMPTY = { type: "FeatureCollection", features: [] };
 const OUTING_CUTOFF_MS = 5 * 3600 * 1000;
 const outing = { active: null, idx: 0, markers: [], anim: null, play: null };
+const OFFLINE_DB = "np-offline";
+const SNAPSHOT_KEY = "np_snapshot_";
+const offline = { dbP: null, flushing: false, snapTimer: null };
+const LOCK_KEY = "np_lock";
+const LOCK_FAIL_KEY = "np_lock_fail";
+const PIN_LEN = 4;
+const lockState = { open: false, hiddenAt: 0, pickerAt: 0 };
 
 function mapStyle() {
   const fadeIn = (from, to, max = 1) => ["interpolate", ["linear"], ["zoom"], from, 0, to, max];
@@ -1345,18 +1356,30 @@ function createMarker(lat, lng, cls, iconName, onClick) {
 async function loadAll() {
   if (state.claimP) await state.claimP;
   if (state.leaving) return;
-  const [{ data: memories }, { data: missions }, { data: dates }, { data: wishes }, { data: couple }] = await Promise.all([
+  let [{ data: memories, error: memErr }, { data: missions }, { data: dates }, { data: wishes }, { data: couple }] = await Promise.all([
     supabase.from("memories").select("*").eq("couple_id", state.coupleId),
     supabase.from("missions").select("*").eq("couple_id", state.coupleId),
     supabase.from("dates").select("*").eq("couple_id", state.coupleId),
     supabase.from("wishes").select("*").eq("couple_id", state.coupleId),
     supabase.from("couples").select("*").eq("id", state.coupleId).maybeSingle()
   ]);
+  let snap = null;
+  if (memErr && isNetworkError(memErr)) {
+    state.offlineBoot = true;
+    snap = readSnapshot();
+    if (snap) ({ memories, missions, dates, wishes, couple } = snap);
+  }
   state.couple = couple || null;
   applyExploreMode();
   const extrasP = loadExtras();
   loadQuota();
   await loadStreak();
+  if (snap && Array.isArray(snap.days)) {
+    state.streakDays = new Map(snap.days.map(([d, list]) => [d, new Set(list)]));
+    state.streak = computeStreak();
+    state.lastTodayDone = state.streak.todayDone;
+    refreshStreakUi();
+  }
   (memories || []).forEach(addMemoryMarker);
   (missions || []).forEach((m) => addMissionMarker(m));
   (dates || []).forEach((d) => addDateMarker(d));
@@ -1366,6 +1389,8 @@ async function loadAll() {
   refreshVisited();
   checkAchievements();
   loadLocations();
+  saveSnapshot();
+  restorePending();
   const params = new URLSearchParams(location.search);
   const deepMission = params.get("mission");
   const deepDate = params.get("date");
@@ -2204,6 +2229,7 @@ async function resync() {
     loadExtras().then(() => { refreshDaysSheet(); refreshCapsSheet(); });
     loadQuota();
     checkAchievements();
+    saveSnapshot();
   } catch (e) {
   } finally {
     sync.busy = false;
@@ -2248,6 +2274,7 @@ function onResume() {
   reconnectRealtime();
   resync();
   checkVersion();
+  flushQueue();
 }
 
 document.addEventListener("visibilitychange", onResume);
@@ -2366,28 +2393,35 @@ function openMemoryForm(latlng) {
     const btn = e.currentTarget;
     btn.disabled = true;
     btn.innerHTML = spinner();
+    let item = null;
+    const keepOffline = async () => {
+      await queueMemory(item);
+      closeSheet();
+      toast("Sin señal: tu recuerdo quedó guardado y se sube solo cuando vuelva la conexión", "cloudOff", 4800);
+      const pt = screenPoint(item.lat, item.lng);
+      heartBurst(pt.x, pt.y - 20, 12);
+      vibrate(40);
+    };
     try {
-      let photoUrl = null;
-      if (photoFile) {
-        const path = `${state.coupleId}/${uid()}.jpg`;
-        const blob = await compressImage(photoFile);
-        photoUrl = await putFile(path, blob, "image/jpeg");
-      }
-      const voiceUrl = voiceBlob ? await uploadVoice(voiceBlob) : null;
-      const placeName = await placeNameFor(latlng);
-      const { data: saved, error } = await supabase.from("memories").insert({
-        couple_id: state.coupleId,
-        author_device: state.deviceId,
+      item = {
+        id: newMemoryId(),
+        couple: state.coupleId,
+        author: state.deviceId,
         lat: latlng.lat,
         lng: latlng.lng,
-        place_name: placeName,
+        place_name: latlng.name || null,
         note: note || null,
         song: song || null,
-        photo_url: photoUrl,
-        voice_url: voiceUrl,
-        cat: latlng.catKey || null
-      }).select().single();
-      if (error) throw error;
+        cat: latlng.catKey || null,
+        photo: photoFile ? await compressImage(photoFile) : null,
+        voice: voiceBlob || null,
+        created_at: new Date().toISOString()
+      };
+      if (isOffline()) {
+        await keepOffline();
+        return;
+      }
+      const saved = await uploadMemory(item);
       addMemoryMarker(saved);
       closeSheet();
       toast("Recuerdo guardado en el mapa", "heart");
@@ -2395,6 +2429,12 @@ function openMemoryForm(latlng) {
       heartBurst(pt.x, pt.y - 20, 18);
       vibrate(40);
     } catch (err) {
+      if (item && isNetworkError(err)) {
+        try {
+          await keepOffline();
+          return;
+        } catch (e2) {}
+      }
       toast(saveErrorText(err, "No se pudo guardar. Intenta de nuevo."), "alert", 5000);
       btn.disabled = false;
       btn.innerHTML = `${icon("heart")}<span>Guardar recuerdo</span>`;
@@ -4632,6 +4672,7 @@ function openSettings() {
     <div class="settings-group">Recordatorios</div>
     ${reminderRow("morning_at", "sun", "Buenos días", "Para mandarle algo al despertar", "08:00")}
     ${reminderRow("night_at", "moon", "Buenas noches", "Y para no perder la racha", "22:30")}
+    <div id="privacy-slot"></div>
     ${spaceCardHtml() || '<div id="space-slot"></div>'}
     <div class="field" style="margin-top:18px;">
       <label>Tu nombre</label>
@@ -4646,6 +4687,7 @@ function openSettings() {
 
   backdrop.querySelector("#btn-unlink").addEventListener("click", () => openUnlinkConfirm());
   loadQuota();
+  mountPrivacy(backdrop);
 
   const locToggle = backdrop.querySelector("#toggle-loc");
   locToggle.addEventListener("click", async () => {
@@ -5293,6 +5335,7 @@ function scheduleRefresh() {
     refreshVisited();
     checkAchievements();
     checkLevel();
+    saveSnapshot();
   }, 250);
 }
 
@@ -8347,6 +8390,703 @@ function openOutings() {
   backdrop.querySelectorAll(".out-row").forEach((b) => b.addEventListener("click", () => showOuting(list[Number(b.dataset.i)])));
 }
 
+function offlineDb() {
+  if (!window.indexedDB) return Promise.reject(new Error("indexedDB"));
+  if (!offline.dbP) {
+    offline.dbP = new Promise((resolve, reject) => {
+      const req = indexedDB.open(OFFLINE_DB, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("queue", { keyPath: "id" });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    offline.dbP.catch(() => { offline.dbP = null; });
+  }
+  return offline.dbP;
+}
+
+function offlineTx(mode, fn) {
+  return offlineDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("queue", mode);
+    const req = fn(tx.objectStore("queue"));
+    tx.oncomplete = () => resolve(req ? req.result : undefined);
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+
+async function queueList() {
+  try {
+    const all = (await offlineTx("readonly", (st) => st.getAll())) || [];
+    return all.filter((it) => it.couple === state.coupleId).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+  } catch (e) {
+    return [];
+  }
+}
+
+function isOffline() {
+  return navigator.onLine === false;
+}
+
+function isNetworkError(err) {
+  if (!err) return false;
+  if (err.code === "quota") return false;
+  const msg = String(err.message || err.error || err.details || err || "").toLowerCase();
+  return isOffline() || msg.includes("failed to fetch") || msg.includes("network") || msg.includes("load failed") || msg.includes("fetch") || String(err.status || err.statusCode || "") === "0";
+}
+
+function newMemoryId() {
+  if (window.crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+function alreadyExists(err) {
+  const msg = String((err && (err.message || err.error)) || "").toLowerCase();
+  return msg.includes("already exists") || msg.includes("duplicate") || String((err && (err.statusCode || err.status)) || "") === "409";
+}
+
+async function uploadMemory(item) {
+  let photoUrl = item.photo_url || null;
+  let voiceUrl = item.voice_url || null;
+  if (item.photo && !photoUrl) {
+    const path = `${item.couple}/${item.id}.jpg`;
+    try {
+      photoUrl = await putFile(path, item.photo, "image/jpeg");
+    } catch (e) {
+      if (!alreadyExists(e)) throw e;
+      photoUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+    }
+  }
+  if (item.voice && !voiceUrl) {
+    const type = (item.voice.type || "audio/webm").split(";")[0];
+    const path = `${item.couple}/voice-${item.id}.${audioExt(type)}`;
+    try {
+      voiceUrl = await putFile(path, item.voice, type);
+    } catch (e) {
+      if (!alreadyExists(e)) throw e;
+      voiceUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+    }
+  }
+  const placeName = item.place_name || (await placeNameFor({ lat: item.lat, lng: item.lng }).catch(() => null));
+  const row = {
+    id: item.id,
+    couple_id: item.couple,
+    author_device: item.author,
+    lat: item.lat,
+    lng: item.lng,
+    place_name: placeName || null,
+    note: item.note || null,
+    song: item.song || null,
+    photo_url: photoUrl,
+    voice_url: voiceUrl,
+    cat: item.cat || null
+  };
+  if (item.queued) row.created_at = item.created_at;
+  const { data, error } = await supabase.from("memories").insert(row).select().single();
+  if (error) {
+    if (String(error.code) === "23505") {
+      const { data: existing } = await supabase.from("memories").select("*").eq("id", item.id).maybeSingle();
+      if (existing) return existing;
+    }
+    throw error;
+  }
+  return data;
+}
+
+async function queueMemory(item) {
+  const rec = { ...item, queued: true };
+  await offlineTx("readwrite", (st) => st.put(rec));
+  addPendingMarker(rec);
+  await refreshNetPill();
+  return rec;
+}
+
+function addPendingMarker(item) {
+  const key = "q_" + item.id;
+  if (state.markers[key]) state.markers[key].remove();
+  state.markers[key] = createMarker(item.lat, item.lng, "mk-pending", "clock", () => openPendingDetail(item));
+}
+
+function removePendingMarker(id) {
+  const key = "q_" + id;
+  if (state.markers[key]) {
+    state.markers[key].remove();
+    delete state.markers[key];
+  }
+}
+
+function openPendingDetail(item) {
+  const url = item.photo ? URL.createObjectURL(item.photo) : null;
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("clock")} Recuerdo por subir</h2>
+    <div class="meta-line">${item.place_name ? escapeHtml(item.place_name) + " · " : ""}${formatDate(item.created_at)}</div>
+    <div class="pending-note">${icon("cloudOff")}<span>${item.error ? escapeHtml(item.error) : "Lo guardaste sin señal. Se sube solo en cuanto vuelva la conexión y entonces tu pareja también lo verá."}</span></div>
+    ${url ? `<img class="detail-photo pending-photo" src="${url}" alt="">` : ""}
+    ${item.note ? `<p class="love-note">“${escapeHtml(item.note)}”</p>` : ""}
+    ${item.voice ? `<div class="pending-chip">${icon("mic")}Nota de voz guardada</div>` : ""}
+    ${item.song ? `<div class="pending-chip">${icon("music")}${escapeHtml(item.song)}</div>` : ""}
+    <button class="big-btn btn-pink" id="btn-pending-retry">${icon("rotate")}<span>Intentar subir ahora</span></button>
+    <button class="big-btn btn-ghost" id="btn-pending-drop">${icon("trash")}<span>Descartar</span></button>
+  `);
+  const done = () => { if (url) URL.revokeObjectURL(url); };
+  backdrop.querySelector("#close-detail").addEventListener("click", () => { done(); closeSheet(); });
+  backdrop.querySelector("#btn-pending-retry").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    if (isOffline()) {
+      toast("Todavía no hay señal. Se subirá solo cuando vuelva", "cloudOff", 3600);
+      return;
+    }
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    await flushQueue(true);
+    done();
+    closeSheet();
+  });
+  backdrop.querySelector("#btn-pending-drop").addEventListener("click", async () => {
+    await offlineTx("readwrite", (st) => st.delete(item.id)).catch(() => {});
+    removePendingMarker(item.id);
+    refreshNetPill();
+    done();
+    closeSheet();
+    toast("Recuerdo descartado", "trash");
+  });
+}
+
+async function flushQueue(manual = false) {
+  if (offline.flushing || isOffline() || !state.coupleId) return;
+  const items = await queueList();
+  if (!items.length) {
+    refreshNetPill();
+    return;
+  }
+  offline.flushing = true;
+  refreshNetPill();
+  let sent = 0;
+  let failed = null;
+  try {
+    if (supabase.auth && !(await ensureSession())) throw new Error("network");
+    for (const item of items) {
+      try {
+        const saved = await uploadMemory(item);
+        await offlineTx("readwrite", (st) => st.delete(item.id)).catch(() => {});
+        removePendingMarker(item.id);
+        addMemoryMarker(saved);
+        sent += 1;
+      } catch (err) {
+        if (isNetworkError(err)) break;
+        failed = saveErrorText(err, "No se pudo subir este recuerdo");
+        await offlineTx("readwrite", (st) => st.put({ ...item, error: failed })).catch(() => {});
+      }
+    }
+  } catch (e) {}
+  offline.flushing = false;
+  await refreshNetPill();
+  if (sent) {
+    toast(sent === 1 ? "Se subió el recuerdo que guardaste sin conexión" : `Se subieron ${sent} recuerdos que guardaste sin conexión`, "heart", 4200);
+    vibrate(40);
+    saveSnapshot();
+  }
+  if (failed && (manual || !sent)) toast(failed, "alert", 5000);
+}
+
+async function restorePending() {
+  const items = await queueList();
+  items.forEach(addPendingMarker);
+  refreshNetPill();
+  if (items.length && !isOffline()) setTimeout(() => flushQueue(), 1500);
+}
+
+async function refreshNetPill() {
+  const n = (await queueList()).length;
+  let pill = document.getElementById("net-pill");
+  const off = isOffline();
+  if (!off && !n) {
+    if (pill) {
+      pill.classList.add("closing");
+      setTimeout(() => pill.remove(), 260);
+    }
+    return;
+  }
+  const label = off
+    ? (n ? `Sin conexión · ${n} por subir` : "Sin conexión · lo que guardes se sube después")
+    : offline.flushing ? `Subiendo ${n === 1 ? "1 recuerdo" : `${n} recuerdos`}…` : `${n === 1 ? "1 recuerdo" : `${n} recuerdos`} por subir`;
+  if (!pill) {
+    pill = document.createElement("button");
+    pill.className = "net-pill";
+    pill.id = "net-pill";
+    pill.addEventListener("click", () => {
+      if (isOffline()) toast("Sin señal. Puedes seguir guardando recuerdos y se suben solos al volver", "cloudOff", 4200);
+      else flushQueue(true);
+    });
+    document.getElementById("screen-app").appendChild(pill);
+  }
+  pill.classList.remove("closing");
+  pill.classList.toggle("off", off);
+  pill.classList.toggle("busy", !off && offline.flushing);
+  pill.innerHTML = `${!off && offline.flushing ? spinner() : icon(off ? "cloudOff" : "clock")}<span>${escapeHtml(label)}</span>`;
+}
+
+function saveSnapshot() {
+  if (!state.coupleId || !state.loaded || state.offlineBoot) return;
+  clearTimeout(offline.snapTimer);
+  offline.snapTimer = setTimeout(() => {
+    try {
+      const snap = {
+        at: new Date().toISOString(),
+        couple: state.couple,
+        memories: Object.values(state.memoriesById),
+        missions: Object.values(state.missionsById),
+        dates: Object.values(state.datesById),
+        wishes: Object.values(state.wishesById),
+        days: [...(state.streakDays || new Map()).entries()].slice(0, 400).map(([day, set]) => [day, [...set]])
+      };
+      localStorage.setItem(SNAPSHOT_KEY + state.coupleId, JSON.stringify(snap));
+    } catch (e) {}
+  }, 800);
+}
+
+function readSnapshot() {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_KEY + state.coupleId);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+window.addEventListener("online", () => {
+  refreshNetPill();
+  if (state.offlineBoot && state.loaded) {
+    state.offlineBoot = false;
+    sync.last = 0;
+    resync();
+  }
+  setTimeout(() => flushQueue(), 1200);
+});
+window.addEventListener("offline", () => refreshNetPill());
+setInterval(() => {
+  if (!isOffline() && state.coupleId && !offline.flushing && document.querySelector(".mk-pending")) flushQueue();
+}, 30000);
+
+function lockCfg() {
+  try {
+    const c = JSON.parse(localStorage.getItem(LOCK_KEY) || "null");
+    return c && c.hash && c.salt ? c : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveLockCfg(c) {
+  if (c) localStorage.setItem(LOCK_KEY, JSON.stringify(c));
+  else localStorage.removeItem(LOCK_KEY);
+}
+
+function b64(buf) {
+  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+
+function unb64(s) {
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+}
+
+async function pinHash(pin, saltB64, iters) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: unb64(saltB64), iterations: iters }, key, 256);
+  return b64(bits);
+}
+
+async function makeLock(pin, prev = null) {
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+  const iters = 150000;
+  return { salt, iters, hash: await pinHash(pin, salt, iters), bio: prev ? prev.bio : null, after: prev ? prev.after : 0 };
+}
+
+async function pinMatches(pin) {
+  const c = lockCfg();
+  if (!c) return true;
+  const h = await pinHash(pin, c.salt, c.iters || 150000);
+  let diff = h.length ^ c.hash.length;
+  for (let i = 0; i < Math.max(h.length, c.hash.length); i++) diff |= (h.charCodeAt(i) || 0) ^ (c.hash.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
+async function bioAvailable() {
+  try {
+    return !!(window.PublicKeyCredential && navigator.credentials && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+  } catch (e) {
+    return false;
+  }
+}
+
+function bioName() {
+  return /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? "Face ID o Touch ID" : "huella o rostro";
+}
+
+async function bioRegister() {
+  const cred = await navigator.credentials.create({
+    publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp: { name: "Nuestro Mapa" },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "nuestro-mapa", displayName: "Nuestro Mapa" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+      timeout: 60000,
+      attestation: "none"
+    }
+  });
+  return cred ? b64(cred.rawId) : null;
+}
+
+async function bioVerify() {
+  const c = lockCfg();
+  if (!c || !c.bio) return false;
+  try {
+    const res = await navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        allowCredentials: [{ type: "public-key", id: unb64(c.bio), transports: ["internal"] }],
+        userVerification: "required",
+        timeout: 60000
+      }
+    });
+    return !!res;
+  } catch (e) {
+    return false;
+  }
+}
+
+function lockFails() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCK_FAIL_KEY) || "null") || { n: 0, until: 0 };
+  } catch (e) {
+    return { n: 0, until: 0 };
+  }
+}
+
+function pinPad({ mode, title, sub, onPin, onCancel, onBio, onForgot }) {
+  const el = document.createElement("div");
+  el.className = `lock-screen ${mode}`;
+  el.innerHTML = `
+    <div class="ls-inner">
+      <div class="ls-logo">${icon(mode === "unlock" ? "lock" : "key")}</div>
+      <h2 class="ls-title">${escapeHtml(title)}</h2>
+      <div class="ls-sub">${escapeHtml(sub || "")}</div>
+      <div class="ls-dots">${"<i></i>".repeat(PIN_LEN)}</div>
+      <div class="ls-msg" role="status"></div>
+      <div class="ls-pad">
+        ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="ls-key" data-k="${n}">${n}</button>`).join("")}
+        ${onBio ? `<button class="ls-key fn" data-k="bio" aria-label="Usar ${escapeHtml(bioName())}">${icon("scan")}</button>` : `<span></span>`}
+        <button class="ls-key" data-k="0">0</button>
+        <button class="ls-key fn" data-k="del" aria-label="Borrar">${icon("backspace")}</button>
+      </div>
+      <div class="ls-foot">
+        ${onCancel ? `<button class="ls-link" data-k="cancel">Cancelar</button>` : ""}
+        ${onForgot ? `<button class="ls-link" data-k="forgot">Olvidé mi PIN</button>` : ""}
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  let val = "";
+  let busy = false;
+  const dots = [...el.querySelectorAll(".ls-dots i")];
+  const msg = el.querySelector(".ls-msg");
+  const paint = () => dots.forEach((d, i) => d.classList.toggle("on", i < val.length));
+  const api = {
+    el,
+    setTitle(t, s) {
+      el.querySelector(".ls-title").textContent = t;
+      el.querySelector(".ls-sub").textContent = s || "";
+    },
+    error(text) {
+      val = "";
+      paint();
+      msg.textContent = text || "";
+      el.querySelector(".ls-dots").classList.remove("shake");
+      void el.offsetWidth;
+      el.querySelector(".ls-dots").classList.add("shake");
+      vibrate([40, 40, 40]);
+    },
+    message(text) {
+      msg.textContent = text || "";
+    },
+    reset() {
+      val = "";
+      paint();
+    },
+    close() {
+      document.removeEventListener("keydown", onKey);
+      el.classList.add("closing");
+      setTimeout(() => el.remove(), 320);
+    }
+  };
+  const press = async (k) => {
+    if (busy) return;
+    if (k === "cancel") return onCancel && onCancel(api);
+    if (k === "forgot") return onForgot && onForgot(api);
+    if (k === "bio") return onBio && onBio(api);
+    if (k === "del") {
+      val = val.slice(0, -1);
+      paint();
+      return;
+    }
+    if (val.length >= PIN_LEN) return;
+    val += k;
+    msg.textContent = "";
+    paint();
+    vibrate(8);
+    if (val.length === PIN_LEN) {
+      busy = true;
+      el.classList.add("busy");
+      const pin = val;
+      await new Promise((r) => setTimeout(r, 120));
+      try {
+        await onPin(pin, api);
+      } finally {
+        busy = false;
+        el.classList.remove("busy");
+      }
+    }
+  };
+  el.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => press(b.dataset.k)));
+  const onKey = (e) => {
+    if (/^[0-9]$/.test(e.key)) press(e.key);
+    else if (e.key === "Backspace") press("del");
+    else if (e.key === "Escape" && onCancel) press("cancel");
+  };
+  document.addEventListener("keydown", onKey);
+  return api;
+}
+
+function showLock() {
+  const cfg = lockCfg();
+  if (!cfg || lockState.open) return;
+  lockState.open = true;
+  document.documentElement.classList.add("locked");
+  let pad = null;
+  const finish = () => {
+    localStorage.removeItem(LOCK_FAIL_KEY);
+    lockState.open = false;
+    lockState.hiddenAt = 0;
+    document.documentElement.classList.remove("locked");
+    pad.close();
+  };
+  const tryBio = async (api, auto = false) => {
+    api.message("");
+    if (await bioVerify()) finish();
+    else if (!auto) api.message(`No se pudo verificar con ${bioName()}. Usa tu PIN`);
+  };
+  pad = pinPad({
+    mode: "unlock",
+    title: "Nuestro Mapa",
+    sub: "Escribe tu PIN para entrar",
+    onBio: cfg.bio ? tryBio : null,
+    onForgot: (api) => forgotPin(api, finish),
+    onPin: async (pin, api) => {
+      const f = lockFails();
+      if (f.until > Date.now()) {
+        api.error(`Demasiados intentos. Espera ${Math.ceil((f.until - Date.now()) / 1000)} s`);
+        return;
+      }
+      if (await pinMatches(pin)) {
+        finish();
+        return;
+      }
+      const n = f.n + 1;
+      const wait = n >= 5 && n % 5 === 0 ? Math.min(3600, 30 * 2 ** (n / 5 - 1)) * 1000 : 0;
+      localStorage.setItem(LOCK_FAIL_KEY, JSON.stringify({ n, until: wait ? Date.now() + wait : 0 }));
+      api.error(wait ? `PIN incorrecto. Espera ${Math.round(wait / 1000)} s para intentar de nuevo` : "PIN incorrecto");
+    }
+  });
+  if (cfg.bio && document.visibilityState === "visible") setTimeout(() => { if (lockState.open) tryBio(pad, true); }, 350);
+}
+
+function forgotPin(api, finish) {
+  const code = (localStorage.getItem(LS.code) || "").toUpperCase();
+  const box = document.createElement("div");
+  box.className = "ls-forgot";
+  box.innerHTML = `
+    <div class="lf-card">
+      <h3>¿Olvidaste tu PIN?</h3>
+      <p>Escribe el código de pareja (el que usaron para vincularse) y se quitará el bloqueo de este teléfono.</p>
+      <input id="lf-code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CÓDIGO">
+      <div class="lf-err"></div>
+      <div class="lf-acts">
+        <button class="big-btn btn-ghost" id="lf-cancel">Cancelar</button>
+        <button class="big-btn btn-primary" id="lf-go">Quitar bloqueo</button>
+      </div>
+    </div>`;
+  api.el.appendChild(box);
+  const input = box.querySelector("#lf-code");
+  setTimeout(() => input.focus(), 80);
+  box.querySelector("#lf-cancel").addEventListener("click", () => box.remove());
+  const go = () => {
+    const v = input.value.trim().toUpperCase();
+    if (code && v === code) {
+      saveLockCfg(null);
+      box.remove();
+      finish();
+      toast("Bloqueo quitado. Puedes poner un PIN nuevo en Ajustes", "lock", 4200);
+    } else {
+      box.querySelector(".lf-err").textContent = "Ese no es su código de pareja";
+      vibrate([40, 40, 40]);
+    }
+  };
+  box.querySelector("#lf-go").addEventListener("click", go);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+}
+
+function setupPin(onDone, prev = null) {
+  let first = null;
+  const pad = pinPad({
+    mode: "setup",
+    title: prev ? "Nuevo PIN" : "Elige un PIN",
+    sub: "4 números que solo tú sepas",
+    onCancel: (api) => {
+      api.close();
+      onDone(false);
+    },
+    onPin: async (pin, api) => {
+      if (!first) {
+        if (/^(\d)\1{3}$/.test(pin) || "0123456789".includes(pin) || "9876543210".includes(pin)) {
+          api.error("Muy fácil de adivinar. Elige otro");
+          return;
+        }
+        first = pin;
+        api.reset();
+        api.setTitle("Confírmalo", "Escríbelo otra vez");
+        return;
+      }
+      if (pin !== first) {
+        first = null;
+        api.setTitle(prev ? "Nuevo PIN" : "Elige un PIN", "4 números que solo tú sepas");
+        api.error("No coinciden. Empecemos de nuevo");
+        return;
+      }
+      saveLockCfg(await makeLock(pin, prev));
+      api.close();
+      onDone(true);
+    }
+  });
+  return pad;
+}
+
+function verifyPinThen(title, onOk) {
+  pinPad({
+    mode: "setup",
+    title,
+    sub: "Escribe tu PIN actual",
+    onCancel: (api) => api.close(),
+    onPin: async (pin, api) => {
+      if (await pinMatches(pin)) {
+        api.close();
+        onOk();
+      } else {
+        api.error("PIN incorrecto");
+      }
+    }
+  });
+}
+
+async function privacySectionHtml() {
+  const cfg = lockCfg();
+  const bio = cfg ? await bioAvailable() : false;
+  const after = cfg ? cfg.after || 0 : 0;
+  return `
+    <div class="settings-group">Privacidad</div>
+    <div class="settings-row">
+      <div class="label">${icon("lock")}<div>Bloquear con PIN<span class="hint">Pide un PIN al abrir la app en este teléfono</span></div></div>
+      <div class="toggle ${cfg ? "on" : ""}" id="toggle-lock"><div class="knob"></div></div>
+    </div>
+    ${cfg && bio ? `
+    <div class="settings-row">
+      <div class="label">${icon("scan")}<div>Usar ${escapeHtml(bioName())}<span class="hint">Para entrar sin escribir el PIN</span></div></div>
+      <div class="toggle ${cfg.bio ? "on" : ""}" id="toggle-bio"><div class="knob"></div></div>
+    </div>` : ""}
+    ${cfg ? `
+    <div class="settings-row">
+      <div class="label">${icon("clock")}<div>Pedirlo<span class="hint">Cuando vuelves a la app</span></div></div>
+      <div class="lock-after" id="lock-after">
+        ${[[0, "Siempre"], [60, "1 min"], [300, "5 min"]].map(([v, t]) => `<button data-after="${v}" class="${after === v ? "on" : ""}">${t}</button>`).join("")}
+      </div>
+    </div>
+    <button class="big-btn btn-ghost" id="btn-change-pin" style="margin-top:10px;">${icon("key")}<span>Cambiar PIN</span></button>` : ""}`;
+}
+
+async function mountPrivacy(backdrop) {
+  const slot = backdrop.querySelector("#privacy-slot");
+  if (!slot) return;
+  slot.innerHTML = await privacySectionHtml();
+  const rerender = () => mountPrivacy(backdrop);
+  const lockT = slot.querySelector("#toggle-lock");
+  lockT.addEventListener("click", () => {
+    if (lockCfg()) {
+      verifyPinThen("Quitar el bloqueo", () => {
+        saveLockCfg(null);
+        toast("Bloqueo con PIN desactivado", "lock");
+        rerender();
+      });
+      return;
+    }
+    setupPin((ok) => {
+      if (ok) toast("Listo: la app pedirá tu PIN al abrirse", "lock", 3600);
+      rerender();
+    });
+  });
+  const bioT = slot.querySelector("#toggle-bio");
+  if (bioT) {
+    bioT.addEventListener("click", async () => {
+      const cfg = lockCfg();
+      if (!cfg) return;
+      if (cfg.bio) {
+        saveLockCfg({ ...cfg, bio: null });
+        rerender();
+        return;
+      }
+      try {
+        const id = await bioRegister();
+        if (!id) throw new Error("none");
+        saveLockCfg({ ...lockCfg(), bio: id });
+        toast(`Listo: puedes entrar con ${bioName()}`, "scan", 3600);
+      } catch (e) {
+        toast(`No se pudo activar ${bioName()}`, "alert", 3600);
+      }
+      rerender();
+    });
+  }
+  slot.querySelectorAll("[data-after]").forEach((b) => b.addEventListener("click", () => {
+    const cfg = lockCfg();
+    if (!cfg) return;
+    saveLockCfg({ ...cfg, after: Number(b.dataset.after) });
+    slot.querySelectorAll("[data-after]").forEach((x) => x.classList.toggle("on", x === b));
+  }));
+  const ch = slot.querySelector("#btn-change-pin");
+  if (ch) {
+    ch.addEventListener("click", () => verifyPinThen("Cambiar PIN", () => setupPin((ok) => {
+      if (ok) toast("PIN actualizado", "key");
+    }, lockCfg())));
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!lockCfg() || !state.coupleId) return;
+  if (document.visibilityState === "hidden") {
+    if (!lockState.open) lockState.hiddenAt = Date.now();
+    return;
+  }
+  const cfg = lockCfg();
+  const away = Date.now() - lockState.hiddenAt;
+  const picking = lockState.pickerAt && lockState.hiddenAt - lockState.pickerAt < 3000;
+  if (lockState.hiddenAt && !picking && away >= Math.max(5, cfg.after || 0) * 1000) showLock();
+  lockState.pickerAt = 0;
+});
+
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.matches && e.target.matches('input[type="file"]')) lockState.pickerAt = Date.now();
+}, true);
+
 function openHub() {
   const photos = memoriesWithPhotos().length;
   const unlocked = unlockedIds();
@@ -8516,6 +9256,15 @@ async function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   try {
     await navigator.serviceWorker.register("./sw.js");
+    const reg = await navigator.serviceWorker.ready;
+    const send = () => {
+      const urls = performance.getEntriesByType("resource").map((e) => e.name)
+        .filter((u) => /^https:\/\/(unpkg\.com|esm\.sh|fonts\.googleapis\.com|fonts\.gstatic\.com|tiles\.openfreemap\.org)\//.test(u) || (u.startsWith(location.origin) && !/\/(rest|auth|storage|functions)\/v1\//.test(u)));
+      urls.push(new URL("./index.html", location.href).href, new URL("./app.js", location.href).href);
+      if (reg.active) reg.active.postMessage({ type: "precache", urls: [...new Set(urls)] });
+    };
+    send();
+    setTimeout(send, 12000);
   } catch (e) {}
 }
 

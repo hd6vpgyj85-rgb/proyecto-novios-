@@ -462,6 +462,63 @@ async function cleanUnused() {
   return { ok: true, files: real.length, bytes: real.reduce((a, f) => a + f.size, 0) };
 }
 
+const STICKER_KEYS = ["rosa", "carta", "globo", "cafe", "pato", "regalo", "ramo", "cupcake", "osito", "anillo", "luna", "corazon"];
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function newGiftCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  let out = "";
+  for (const b of bytes) out += CODE_CHARS[b % 32];
+  return out;
+}
+
+async function createGiftCodes(stickerIn: unknown, countIn: unknown, batchIn: unknown) {
+  const sticker = String(stickerIn || "random");
+  if (sticker !== "random" && !STICKER_KEYS.includes(sticker)) return { status: 400, body: { error: "bad_sticker" } };
+  const count = Math.floor(Number(countIn));
+  if (!Number.isFinite(count) || count < 1 || count > 500) return { status: 400, body: { error: "bad_count" } };
+  const batch = String(batchIn || "").trim().slice(0, 60) || null;
+  const made: string[] = [];
+  for (let round = 0; round < 6 && made.length < count; round++) {
+    const want = new Set<string>();
+    while (want.size < count - made.length) want.add(newGiftCode());
+    const rows = [...want].map((code) => ({ code, sticker: sticker === "random" ? null : sticker, batch }));
+    const { data, error } = await db().from("gift_codes").upsert(rows, { onConflict: "code", ignoreDuplicates: true }).select("code");
+    if (error) {
+      if (String((error as any).code || "") === "42P01") return { status: 400, body: { error: "missing_table" } };
+      throw error;
+    }
+    made.push(...(data || []).map((r: any) => r.code));
+  }
+  return { status: 200, body: { ok: true, sticker, batch, codes: made } };
+}
+
+async function listGiftCodes(batchIn: unknown) {
+  const rows: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    let q = db().from("gift_codes").select("code, sticker, batch, created_at, redeemed_at").order("created_at", { ascending: false }).range(from, from + 999);
+    if (typeof batchIn === "string") q = batchIn ? q.eq("batch", batchIn) : q.is("batch", null);
+    const { data, error } = await q;
+    if (error) {
+      if (String((error as any).code || "") === "42P01") return { status: 400, body: { error: "missing_table" } };
+      throw error;
+    }
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  if (typeof batchIn === "string") return { status: 200, body: { codes: rows } };
+  const groups = new Map<string, any>();
+  for (const r of rows) {
+    const key = `${r.batch || ""}\u0000${r.sticker || "random"}`;
+    const g = groups.get(key) || { batch: r.batch || "", sticker: r.sticker || "random", total: 0, redeemed: 0, created_at: r.created_at };
+    g.total += 1;
+    if (r.redeemed_at) g.redeemed += 1;
+    if (r.created_at > g.created_at) g.created_at = r.created_at;
+    groups.set(key, g);
+  }
+  return { status: 200, body: { batches: [...groups.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) } };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { status: 200, headers: CORS });
   if (req.method !== "POST") return json({ error: "not_found" }, 404);
@@ -493,6 +550,14 @@ Deno.serve(async (req) => {
     }
     if (body.action === "set_default_limit") {
       const r = await setDefaultLimit(body.mb);
+      return json(r.body, r.status);
+    }
+    if (body.action === "gift_codes_create") {
+      const r = await createGiftCodes(body.sticker, body.count, body.batch);
+      return json(r.body, r.status);
+    }
+    if (body.action === "gift_codes") {
+      const r = await listGiftCodes(body.batch);
       return json(r.body, r.status);
     }
     if (body.action === "check") return json({ ok: true });

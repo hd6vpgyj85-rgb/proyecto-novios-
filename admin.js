@@ -12,6 +12,12 @@
     { key: "unused", label: "Sin usar", short: "Sin usar", color: "var(--s-unused)" }
   ];
   const KIND = Object.fromEntries(KINDS.map((k) => [k.key, k]));
+  const STICKERS = [
+    ["random", "Aleatorio"], ["pato", "Patito"], ["osito", "Osito de peluche"], ["rosa", "Rosa"], ["ramo", "Ramo de rosas"],
+    ["carta", "Carta de amor"], ["regalo", "Regalo sorpresa"], ["globo", "Globo de corazón"], ["cafe", "Café para dos"],
+    ["cupcake", "Cupcake"], ["anillo", "Anillo"], ["luna", "Luna enamorada"], ["corazon", "Corazón de cristal"]
+  ];
+  const STICKER_NAME = Object.fromEntries(STICKERS);
 
   const ICONS = {
     heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
@@ -32,11 +38,14 @@
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
     check: '<path d="M21.8 10A10 10 0 1 1 17 3.34"/><path d="m9 11 3 3L22 4"/>',
     gauge: '<path d="M12 14 15.5 9.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+    gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    copy: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'
   };
   const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
 
-  const S = { token: null, name: null, data: null, detail: null, q: "", sort: "size", filter: "all", fsort: "size", view: "list", loading: false };
+  const S = { codes: null, codesErr: "", token: null, name: null, data: null, detail: null, q: "", sort: "size", filter: "all", fsort: "size", view: "list", loading: false };
   const $ = (id) => document.getElementById(id);
   const app = $("app");
 
@@ -348,6 +357,16 @@
         </div>
         ${d.default_storage_mb === null || d.default_storage_mb === undefined ? "" : `<button class="btn btn-ghost btn-sm" id="btn-default-limit">Cambiar</button>`}
       </div>
+      <div class="card nfc-card" style="animation-delay:.24s">
+        <div class="nfc-head">
+          <div class="grow">
+            <h2>${icon("gift")}Peluches NFC</h2>
+            <p>Genera códigos para las etiquetas NFC de tus peluches. Cada código desbloquea su sticker holográfico una sola vez.</p>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-codes-new">${icon("plus")}Generar</button>
+        </div>
+        <div class="nfc-batches" id="nfc-batches"></div>
+      </div>
       <div class="toolbar">
         <h3>Parejas</h3>
         <div class="seg-ctl" role="tablist">
@@ -363,6 +382,9 @@
     paintRows();
     if ($("btn-clean")) $("btn-clean").addEventListener("click", () => confirmClean(t));
     if ($("btn-default-limit")) $("btn-default-limit").addEventListener("click", editDefaultLimit);
+    $("btn-codes-new").addEventListener("click", newCodes);
+    paintBatches();
+    if (!S.codes && !S.codesErr) loadBatches();
     $("q").addEventListener("input", (e) => { S.q = e.target.value; paintRows(); });
     app.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
       S.sort = b.dataset.sort;
@@ -648,6 +670,8 @@
 
   function actionError(e) {
     if (e && e.detail === "needs_schema") return "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase.";
+    if (e && e.detail === "missing_table") return "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase.";
+    if (e && e.detail === "bad_count") return "La cantidad debe ser de 1 a 500.";
     if (e && e.detail === "bad_limit") return "Escribe un número entero de megas, de 0 a 102400.";
     if (e && e.code === 409) return "El código no coincide.";
     if (e && e.code === 404) return "Esa pareja ya no existe.";
@@ -743,6 +767,151 @@
       toast(r.files ? `${pl(r.files, "archivo borrado", "archivos borrados")} · ${bytes(r.bytes)} liberados` : "No había archivos para borrar");
       refresh();
     }));
+  }
+
+  function codeFmt(c) {
+    return `${c.slice(0, 5)}-${c.slice(5)}`;
+  }
+
+  function codeUrl(c) {
+    return new URL(`./?regalo=${c}`, location.href).href;
+  }
+
+  function csvCell(v) {
+    const t = String(v == null ? "" : v);
+    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  }
+
+  function downloadCsv(rows, name) {
+    const lines = [["codigo", "sticker", "lote", "enlace", "canjeado"].join(",")];
+    rows.forEach((r) => lines.push([codeFmt(r.code), STICKER_NAME[r.sticker || "random"] || r.sticker, r.batch || "", codeUrl(r.code), r.redeemed_at ? "si" : "no"].map(csvCell).join(",")));
+    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(name || "codigos").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") || "codigos"}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  async function loadBatches() {
+    try {
+      const r = await call("gift_codes");
+      S.codes = r.batches || [];
+      S.codesErr = "";
+    } catch (e) {
+      S.codesErr = e && e.detail === "missing_table" ? "Para usar los peluches NFC corre de nuevo schema.sql en Supabase." : e && e.code === 400 ? "Vuelve a desplegar la función admin con el código nuevo para generar códigos." : "No se pudieron cargar los códigos.";
+    }
+    paintBatches();
+  }
+
+  function paintBatches() {
+    const el = $("nfc-batches");
+    if (!el) return;
+    if (S.codesErr) {
+      el.innerHTML = `<div class="nfc-empty">${esc(S.codesErr)}</div>`;
+      return;
+    }
+    if (!S.codes) {
+      el.innerHTML = `<div class="nfc-empty"><span class="spin-sm"></span>Cargando lotes…</div>`;
+      return;
+    }
+    if (!S.codes.length) {
+      el.innerHTML = `<div class="nfc-empty">Todavía no has generado códigos.</div>`;
+      return;
+    }
+    el.innerHTML = S.codes.map((b, i) => {
+      const pct = b.total ? (b.redeemed / b.total) * 100 : 0;
+      return `
+        <div class="nfc-row">
+          <div class="grow">
+            <div class="nb">${esc(STICKER_NAME[b.sticker] || b.sticker)}${b.batch ? ` <span class="tag">${esc(b.batch)}</span>` : ""}</div>
+            <div class="ns">${b.redeemed} de ${pl(b.total, "código canjeado", "códigos canjeados")} · ${esc(fmtDate(b.created_at))}</div>
+            <div class="meter"><i style="width:${pct}%"></i></div>
+          </div>
+          <button class="btn btn-ghost btn-sm" data-csv="${i}">${icon("download")}CSV</button>
+        </div>`;
+    }).join("");
+    el.querySelectorAll("[data-csv]").forEach((b) => b.addEventListener("click", async () => {
+      const g = S.codes[Number(b.dataset.csv)];
+      if (!g || b.disabled) return;
+      b.disabled = true;
+      const label = b.innerHTML;
+      b.innerHTML = `<span class="spin-sm"></span>CSV`;
+      try {
+        const r = await call("gift_codes", { batch: g.batch });
+        const rows = (r.codes || []).filter((c) => (c.sticker || "random") === g.sticker);
+        downloadCsv(rows, `${g.batch || "codigos"} ${STICKER_NAME[g.sticker] || g.sticker}`);
+      } catch (e) {
+        if (e && e.code === 401) handleError(e);
+        else toast("No se pudo descargar el CSV");
+      }
+      b.disabled = false;
+      b.innerHTML = label;
+    }));
+  }
+
+  function newCodes() {
+    const w = openModal(`
+      <div class="mi lim">${icon("gift")}</div>
+      <h3>Generar códigos</h3>
+      <p>Crea un código por peluche. Grábalo en su etiqueta NFC como enlace: al acercar el teléfono se abre la app y desbloquea el sticker.</p>
+      <div class="field">
+        <label for="gc-sticker">Sticker que desbloquea</label>
+        <select id="gc-sticker" class="plain">${STICKERS.map(([k, n]) => `<option value="${k}"${k === "pato" ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
+      </div>
+      <div class="field two">
+        <div><label for="gc-count">Cantidad</label><input id="gc-count" class="plain" type="number" inputmode="numeric" min="1" max="500" value="10"></div>
+        <div><label for="gc-batch">Lote (opcional)</label><input id="gc-batch" class="plain" maxlength="60" placeholder="Ej. Navidad" autocomplete="off"></div>
+      </div>
+      <div class="err"></div>
+      <div class="acts">
+        <button class="btn btn-ghost" id="gc-cancel">Cancelar</button>
+        <button class="btn btn-primary" id="gc-go">Generar</button>
+      </div>`);
+    const go = w.querySelector("#gc-go");
+    const count = w.querySelector("#gc-count");
+    go.dataset.label = `${icon("gift")}Generar`;
+    go.innerHTML = go.dataset.label;
+    const valid = () => {
+      const n = Number(count.value);
+      return Number.isInteger(n) && n >= 1 && n <= 500;
+    };
+    count.addEventListener("input", () => { go.disabled = !valid(); });
+    w.querySelector("#gc-cancel").addEventListener("click", closeModal);
+    go.addEventListener("click", () => runModal(w, go, "Generando…", async () => {
+      const sticker = w.querySelector("#gc-sticker").value;
+      const batch = w.querySelector("#gc-batch").value.trim();
+      const r = await call("gift_codes_create", { sticker, count: Number(count.value), batch });
+      const rows = (r.codes || []).map((code) => ({ code, sticker: sticker === "random" ? null : sticker, batch }));
+      S.codes = null;
+      loadBatches();
+      codesReady(rows, sticker, batch);
+    }));
+  }
+
+  function codesReady(rows, sticker, batch) {
+    const name = `${batch || "codigos"} ${STICKER_NAME[sticker] || sticker}`;
+    const w = openModal(`
+      <div class="mi ok">${icon("check")}</div>
+      <h3>${pl(rows.length, "código listo", "códigos listos")}</h3>
+      <p>${esc(STICKER_NAME[sticker] || sticker)}${batch ? ` · ${esc(batch)}` : ""}. Graba cada enlace en una etiqueta NFC (NTAG213 o NTAG215) con la app NFC Tools: Escribir → Agregar registro → URL.</p>
+      <div class="code-list">${rows.slice(0, 50).map((r) => `<div><b>${codeFmt(r.code)}</b><span>${esc(codeUrl(r.code))}</span></div>`).join("")}${rows.length > 50 ? `<div class="more">y ${rows.length - 50} más en el CSV</div>` : ""}</div>
+      <div class="err"></div>
+      <div class="acts">
+        <button class="btn btn-ghost" id="gc-copy">${icon("copy")}Copiar</button>
+        <button class="btn btn-primary" id="gc-csv">${icon("download")}Descargar CSV</button>
+      </div>`);
+    w.querySelector("#gc-csv").addEventListener("click", () => downloadCsv(rows, name));
+    w.querySelector("#gc-copy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(rows.map((r) => codeUrl(r.code)).join("\n"));
+        toast("Enlaces copiados");
+      } catch (_) {
+        w.querySelector(".err").textContent = "Tu navegador no dejó copiar. Usa el CSV.";
+      }
+    });
   }
 
   function errorText(e) {

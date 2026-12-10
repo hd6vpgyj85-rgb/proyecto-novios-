@@ -386,6 +386,34 @@ async function petPush(deviceId) {
   }
 }
 
+const STICKER_NAMES = {
+  rosa: "una rosa", carta: "una carta de amor", globo: "un globo de corazón", cafe: "un café para dos",
+  pato: "un patito", regalo: "un regalo sorpresa", ramo: "un ramo de rosas", cupcake: "un cupcake",
+  osito: "un osito de peluche", anillo: "un anillo", luna: "una luna enamorada", corazon: "un corazón de cristal"
+};
+
+async function giftPush(giftId) {
+  if (!UUID_RE.test(String(giftId || ""))) return;
+  const since = new Date(Date.now() - FRESH_MS).toISOString();
+  const { data: claimed } = await supabase
+    .from("gifts")
+    .update({ pushed_at: new Date().toISOString() })
+    .eq("id", giftId)
+    .eq("source", "box")
+    .is("pushed_at", null)
+    .gt("created_at", since)
+    .select("id, from_device, to_device, note");
+  const g = (claimed || [])[0];
+  if (!g) return;
+  let who = "Tu pareja";
+  if (g.from_device) {
+    const { data: d } = await supabase.from("devices").select("name").eq("id", g.from_device).maybeSingle();
+    if (d && d.name) who = d.name;
+  }
+  const body = g.note ? `${who} te mandó una caja sorpresa: "${String(g.note).slice(0, 80)}"` : `${who} te mandó una caja sorpresa. Ábrela para ver qué sticker te tocó.`;
+  await sendTo(g.to_device, "Te llegó un regalo", body, "./?gifts=1", "np-gift");
+}
+
 const DL_FRESH_MS = 6 * 3600 * 1000;
 
 async function downloadPush(deviceId) {
@@ -469,7 +497,7 @@ Deno.serve(async (req) => {
   if (table) {
     record = await verifiedRecord(table, type, record);
     if (!record) return new Response("ignored");
-  } else if (type !== "tick" && type !== "download" && type !== "pet") {
+  } else if (type !== "tick" && type !== "download" && type !== "pet" && type !== "gift") {
     return new Response("ignored");
   }
 
@@ -481,6 +509,8 @@ Deno.serve(async (req) => {
       await downloadPush(payload.device);
     } else if (type === "pet" && !table) {
       await petPush(payload.device);
+    } else if (type === "gift" && !table) {
+      await giftPush(payload.gift);
     } else if (table === "missions" && type === "INSERT") {
       const body = record.note ? `${record.title} — ${record.note}` : record.title;
       await sendTo(record.assigned_to, "Nueva misión", body, `./?mission=${record.id}`);
@@ -521,6 +551,9 @@ Deno.serve(async (req) => {
       } else if (record.kind === "voice") {
         title = "Nota de voz";
         body = "Tu pareja te mandó una nota de voz. Toca para escucharla.";
+      } else if (record.kind === "sticker") {
+        title = "Nuevo sticker";
+        body = `Tu pareja te mandó ${STICKER_NAMES[record.body] || "un sticker"}.`;
       }
       await sendToOthers(record.couple_id, record.sender, title, body, "./?streak=1");
     }

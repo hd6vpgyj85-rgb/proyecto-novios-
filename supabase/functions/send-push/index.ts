@@ -179,8 +179,15 @@ Deno.serve(async (req) => {
       const body = record.note ? `${record.title} — ${record.note}` : record.title;
       await sendTo(record.assigned_to, "Nueva misión", body, `./?mission=${record.id}`);
     } else if (table === "missions" && type === "UPDATE") {
-      if (record.status === "completed" && old?.status !== "completed") {
-        await sendTo(record.requested_by, "Misión completada", record.title, `./?mission=${record.id}`);
+      const url = `./?mission=${record.id}`;
+      if (record.status === "review" && old?.status !== "review") {
+        await sendTo(record.requested_by, "Misión por confirmar", `Tu pareja dice que ya completó: ${record.title}. Confírmalo.`, url);
+      } else if (record.status === "completed" && old?.status === "review") {
+        await sendTo(record.assigned_to, "Misión confirmada", `Tu pareja confirmó: ${record.title}. Ganaron puntos de amor.`, url);
+      } else if (record.status === "completed" && old?.status !== "completed") {
+        await sendTo(record.requested_by, "Misión completada", record.title, url);
+      } else if (record.status === "pending" && old?.status === "review") {
+        await sendTo(record.assigned_to, "Todavía falta", `Tu pareja dice que aún no está lista: ${record.title}`, url);
       }
     } else if (table === "memories" && type === "INSERT") {
       await sendToOthers(

@@ -134,7 +134,9 @@ Qué manda:
 15. **Notas de voz:** se pueden agregar a un recuerdo o mandar como chispa de la racha (botón **Voz**).
 16. **Galería:** todas las fotos de sus recuerdos ordenadas por mes. Al abrir una foto, el botón del pin los lleva a ese lugar del mapa.
 17. **Instantáneas:** el montoncito de fotos sobre la flama abre la cámara. Puedes escribir un texto antes, y la foto se envía al tomarla (tienes 4 segundos para **Deshacer**). Tu pareja la ve una sola vez y desaparece; si no la abre en 24 horas, expira. Al verla puede reaccionar, responder con texto o con otra instantánea. Cuando te llega una, el montoncito brilla y muestra cuántas tienes sin ver. Las que tú envías quedan en **Nosotros → Instantáneas**, un archivo que solo tú ves en tu celular durante un año, con un **recap** en mini video. Desde ahí también puedes deshacer el envío de una que todavía no ha abierto.
-18. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos, notas de voz, misiones, citas, wishlist e instantáneas de esa pareja.
+18. **Nivel de pareja:** junto a su nombre aparece su nivel con corazones. Cada lugar nuevo que descubren da +30 puntos de amor, cada día de racha +10 y cada misión confirmada +20. Al llenar 5 corazones suben de nivel (y cada corazón cuesta un poco más). Tócalo para ver el detalle y los niveles que vienen.
+19. **Confirmar misiones:** cuando alguien completa una misión, a quien la pidió le llega un aviso para **Confirmar** o decir **Todavía no**. Solo las confirmadas suman al nivel.
+20. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos, notas de voz, misiones, citas, wishlist e instantáneas de esa pareja.
 
 ### Nota importante para iPhone
 

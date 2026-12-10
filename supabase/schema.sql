@@ -104,6 +104,8 @@ alter table memories add column if not exists voice_url text;
 alter table dates add column if not exists cat text;
 alter table snaps add column if not exists voice_url text;
 alter table snaps add column if not exists reaction text;
+alter table missions drop constraint if exists missions_status_check;
+alter table missions add constraint missions_status_check check (status in ('pending','review','completed'));
 alter table snaps add column if not exists reply_to uuid;
 alter table snaps drop constraint if exists snaps_kind_check;
 alter table snaps add constraint snaps_kind_check check (kind in ('photo','text','voice'));

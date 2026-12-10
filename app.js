@@ -1483,6 +1483,15 @@ function initMap() {
     const t = e.originalEvent && e.originalEvent.target;
     if (t && t.closest && t.closest(".mk-host")) return;
     const poi = poiAt(e.point);
+    if (state.dropGift) {
+      const key = state.dropGift;
+      cancelGiftDrop();
+      const props = poi ? poi.properties || {} : {};
+      const name = poi ? props["name:es"] || props["name:latin"] || props.name || null : null;
+      const at = poi ? { lat: poi.geometry.coordinates[1], lng: poi.geometry.coordinates[0], name } : { lat: e.lngLat.lat, lng: e.lngLat.lng };
+      openGiftDrop(at, key);
+      return;
+    }
     if (poi) {
       openPoiSheet(poi);
       return;
@@ -1687,10 +1696,13 @@ async function loadAll() {
   const deepPet = params.get("pet");
   const deepGifts = params.get("gifts");
   const deepCode = params.get("regalo");
+  const deepGift = params.get("gift");
   const pendingCode = localStorage.getItem(GIFT_CODE_KEY);
-  const hadDeep = !!(deepMission || deepDate || deepStreak || deepMemory || deepGreet || deepDays || deepCapsule || deepDownloads || deepPet || deepGifts || deepCode || pendingCode);
+  const hadDeep = !!(deepMission || deepDate || deepStreak || deepMemory || deepGreet || deepDays || deepCapsule || deepDownloads || deepPet || deepGifts || deepGift || deepCode || pendingCode);
   if (pendingCode && GIFT_CODE_RE.test(pendingCode)) {
     giftsP.then(() => openRedeem(pendingCode, true));
+  } else if (deepGift) {
+    giftsP.then(() => focusPlacedGift(deepGift));
   } else if (deepGifts) {
     giftsP.then(() => openGifts());
   } else if (deepPet) {
@@ -1759,7 +1771,7 @@ function introFlow() {
 function addMemoryMarker(row) {
   if (state.memoriesById[row.id]) return;
   state.memoriesById[row.id] = row;
-  state.markers["m_" + row.id] = createMarker(row.lat, row.lng, "mk-memory", "heart", () => openMemoryDetail(state.memoriesById[row.id] || row));
+  state.markers["m_" + row.id] = pinMarker(row, "memory", "mk-memory", "heart", () => openMemoryDetail(state.memoriesById[row.id] || row));
   scheduleRefresh();
 }
 
@@ -2632,6 +2644,13 @@ function openPlaceSheet(latlng, headHtml = null) {
           <div class="desc">Un lugar al que quieren ir algún día</div>
         </div>
       </button>
+      <button class="choice-card" id="choice-gift">
+        <div class="ico-box gift">${icon("gift")}</div>
+        <div>
+          <div class="label">Dejar un regalo</div>
+          <div class="desc">Una sorpresa que tu pareja abre en este lugar</div>
+        </div>
+      </button>
     </div>
   `);
   const closeBtn = backdrop.querySelector("#close-detail");
@@ -2640,6 +2659,7 @@ function openPlaceSheet(latlng, headHtml = null) {
   backdrop.querySelector("#choice-mission").addEventListener("click", () => openMissionForm(latlng));
   backdrop.querySelector("#choice-date").addEventListener("click", () => openDateForm(latlng));
   backdrop.querySelector("#choice-wish").addEventListener("click", () => openWishForm(latlng));
+  backdrop.querySelector("#choice-gift").addEventListener("click", () => openGiftDrop(latlng));
 }
 
 function placeNameFor(latlng) {
@@ -2676,10 +2696,12 @@ function openMemoryForm(latlng) {
       <label>Canción (nombre o link)</label>
       <input id="input-song" placeholder="Ej: Perfect - Ed Sheeran">
     </div>
+    ${pinGiftFieldHtml()}
     <button class="big-btn btn-pink" id="btn-save-memory">${icon("heart")}<span>Guardar recuerdo</span></button>
   `);
   const recorder = createRecorder(backdrop.querySelector("#mem-rec"));
   state.recorder = recorder;
+  const pinGift = bindPinGift(backdrop);
 
   const pick = backdrop.querySelector("#photo-pick");
   const fileInput = backdrop.querySelector("#input-photo");
@@ -2834,6 +2856,7 @@ function openMemoryForm(latlng) {
         note: note || null,
         song: song || null,
         cat: latlng.catKey || null,
+        gift: pinGift(),
         photo: photoFile ? await compressImage(photoFile) : null,
         video: videoBlob,
         poster: videoBlob && clip.poster ? clip.poster : null,
@@ -2876,6 +2899,7 @@ function openMemoryDetail(row) {
     <h2>${icon("heart", true)} Un recuerdo de ustedes</h2>
     <div class="meta-line">${row.place_name ? escapeHtml(row.place_name) + " · " : ""}${formatDate(row.created_at)} · dejado por ${escapeHtml(author)}</div>
     ${anniv ? `<div class="place-pill">${icon("history")}${escapeHtml(anniv.label)} · un día como hoy</div>` : ""}
+    ${pinGiftBadgeHtml(row)}
     ${row.photo_url && safeUrl(row.photo_url) ? `<button class="detail-photo-wrap" id="btn-photo" aria-label="Ver foto completa"><img class="detail-photo" data-media="${escapeHtml(row.photo_url)}" alt=""><span class="zoom-hint">${icon("expand")}Ver foto</span></button>` : ""}
     ${row.video_url && safeUrl(row.video_url) ? `<div class="detail-video"><video controls playsinline preload="metadata" data-media="${escapeHtml(row.video_url)}"${row.video_poster && safeUrl(row.video_poster) ? ` data-poster="${escapeHtml(row.video_poster)}"` : ""}></video></div>${canDownload() ? `<button class="link-btn dl-video" id="btn-dl-video">${icon("download")}<span>Descargar video</span></button>` : ""}` : ""}
     ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}
@@ -2887,6 +2911,7 @@ function openMemoryDetail(row) {
   `);
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
   backdrop.querySelector("#btn-manage-memory").addEventListener("click", () => openMemoryManage(row));
+  bindPinGiftBadge(backdrop, "memory", row, (r) => openMemoryDetail(state.memoriesById[r.id] || r));
   const dlVid = backdrop.querySelector("#btn-dl-video");
   if (dlVid) dlVid.addEventListener("click", () => downloadMedia(row.video_url, "video"));
   const tripBtn = backdrop.querySelector("#btn-outing-memory");
@@ -2951,11 +2976,17 @@ async function removeFiles(paths) {
 }
 
 function applyMemoryRow(row) {
-  if (!state.memoriesById[row.id]) {
+  const prev = state.memoriesById[row.id];
+  if (!prev) {
     addMemoryMarker(row);
     return;
   }
   state.memoriesById[row.id] = row;
+  if ((prev.gift || null) !== (row.gift || null)) {
+    const marker = state.markers["m_" + row.id];
+    if (marker) marker.remove();
+    state.markers["m_" + row.id] = pinMarker(row, "memory", "mk-memory", "heart", () => openMemoryDetail(state.memoriesById[row.id] || row));
+  }
   scheduleRefresh();
 }
 
@@ -5389,38 +5420,56 @@ function giftCurrent() {
   return state.streak ? state.streak.count : 0;
 }
 
-function giftPlushKeys(exceptId = null) {
+function giftPlushKeys(exceptId = null, sources = ["nfc", "box"]) {
   const set = new Set();
   giftRows().forEach((g) => {
-    if (g.id === exceptId || (g.source !== "nfc" && g.source !== "box")) return;
+    if (g.id === exceptId || !sources.includes(g.source)) return;
+    if (g.source === "admin" && !g.opened_at) return;
     const k = stickerKey(g.sticker);
     if (k) set.add(k);
   });
   return set;
 }
 
+function giftUnlockKeys(exceptId = null) {
+  return giftPlushKeys(exceptId, ["nfc", "box", "admin"]);
+}
+
 function giftOwned(key, exceptId = null) {
   const s = STICKER_BY_KEY[key];
   if (!s) return false;
-  return s.streak <= giftBest() || giftPlushKeys(exceptId).has(key);
+  return s.streak <= giftBest() || giftUnlockKeys(exceptId).has(key);
 }
 
 function giftOwnedList() {
-  const plush = giftPlushKeys();
+  const extra = giftUnlockKeys();
   const best = giftBest();
-  return STICKERS.filter((s) => s.streak <= best || plush.has(s.key));
+  return STICKERS.filter((s) => s.streak <= best || extra.has(s.key));
 }
 
 function giftHow(key) {
   const s = STICKER_BY_KEY[key];
+  if (s.streak <= giftBest()) return `Desbloqueado con su racha de ${s.streak} días`;
   if (giftPlushKeys().has(key)) return "Desbloqueado con su peluche";
+  if (giftPlushKeys(null, ["admin"]).has(key)) return "Regalo especial de Nuestro Mapa";
   return `Desbloqueado con su racha de ${s.streak} días`;
 }
 
 function giftNext() {
   const best = giftBest();
-  const plush = giftPlushKeys();
-  return STICKERS.find((s) => s.streak > best && !plush.has(s.key)) || null;
+  const extra = giftUnlockKeys();
+  return STICKERS.find((s) => s.streak > best && !extra.has(s.key)) || null;
+}
+
+function giftKind(g) {
+  return g && g.source === "nfc" ? "nfc" : g && g.source === "admin" ? "admin" : "send";
+}
+
+function giftFromLabel(g) {
+  const k = giftKind(g);
+  if (k === "nfc") return "Regalo de peluche";
+  if (k === "admin") return "Regalo de Nuestro Mapa";
+  return `Regalo de ${partnerLabel()}`;
 }
 
 function giftsToOpen() {
@@ -5435,7 +5484,7 @@ function giftsWaiting() {
 
 function giftHistory() {
   return giftRows()
-    .filter((g) => stickerKey(g.sticker) && (g.opened_at || g.from_device === state.deviceId))
+    .filter((g) => stickerKey(g.sticker) && (g.opened_at || g.from_device === state.deviceId) && (g.source !== "admin" || g.to_device === state.deviceId))
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
     .slice(0, 12);
 }
@@ -5480,6 +5529,7 @@ function refreshGiftUi() {
   const tile = document.querySelector("#hub-gifts .m");
   if (tile) tile.textContent = giftHubMeta();
   if (document.querySelector("#active-sheet .gifts-sheet")) renderGiftsSheet();
+  syncGiftMarkers();
 }
 
 function giftCheckUnlocks() {
@@ -5517,7 +5567,7 @@ function giftNotice() {
   setTimeout(() => {
     if (document.getElementById("active-sheet") || giftState.revealing) return;
     const g = inbox[0];
-    toast(g.source === "nfc" ? "Tienes un regalo de peluche sin abrir" : inbox.length === 1 ? `Tienes un regalo de ${partnerLabel()} sin abrir` : `Tienes ${inbox.length} regalos sin abrir`, "gift", 5200);
+    toast(inbox.length > 1 ? `Tienes ${inbox.length} regalos sin abrir` : g.source === "nfc" ? "Tienes un regalo de peluche sin abrir" : g.source === "admin" ? "Nuestro Mapa te mandó un regalo sin abrir" : `Tienes un regalo de ${partnerLabel()} sin abrir`, "gift", 5200);
     document.getElementById("toast").onclick = () => openGiftReveal(giftState.rows[g.id] || g);
   }, 2600);
 }
@@ -5528,9 +5578,331 @@ function pingGift(id) {
   } catch (e) {}
 }
 
+const STK_IMG = {};
+
+function svgUrl(markup) {
+  const svg = markup.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" ');
+  return URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+}
+
+function stickerImg(key) {
+  const k = stickerKey(key) || "regalo";
+  if (!STK_IMG[k]) {
+    const art = STICKER_ART[k]("gi" + k).replace(/class="sk-rise[^"]*"/g, 'class="sk-rise" opacity="0"');
+    STK_IMG[k] = svgUrl(`<svg viewBox="0 0 200 200">${art}</svg>`);
+  }
+  return STK_IMG[k];
+}
+
+function giftBoxImg(kind) {
+  const k = "box-" + kind;
+  if (!STK_IMG[k]) STK_IMG[k] = svgUrl(giftBoxSvg(kind));
+  return STK_IMG[k];
+}
+
+function createArtMarker(lat, lng, cls, src, onClick) {
+  const host = document.createElement("div");
+  host.className = "mk-host";
+  host.innerHTML = `<div class="mk-wrap"><div class="mk-art ${cls}"><img src="${src}" alt="" draggable="false"><i></i></div></div>`;
+  host.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return new maplibregl.Marker({ element: host, anchor: "bottom" }).setLngLat([lng, lat]).addTo(state.map);
+}
+
+function pinMarker(row, kind, cls, iconName, onClick) {
+  const k = row.gift && stickerKey(row.gift);
+  if (k) return createArtMarker(row.lat, row.lng, `mka-${kind}${/past/.test(cls) ? " mka-past" : ""}`, stickerImg(k), onClick);
+  return createMarker(row.lat, row.lng, cls, iconName, onClick);
+}
+
+function placedGiftState(g) {
+  if (!g.opened_at) return g.to_device === state.deviceId ? "closed" : "wait";
+  return "open";
+}
+
+function syncGiftMarkers() {
+  if (!state.map || !state.markers) return;
+  const live = new Set();
+  giftRows().forEach((g) => {
+    if (g.lat == null || g.lng == null) return;
+    const key = "g_" + g.id;
+    live.add(key);
+    const st = placedGiftState(g) + ":" + (g.sticker || "");
+    const old = state.markers[key];
+    if (old && old.npState === st) return;
+    if (old) old.remove();
+    const closed = st.startsWith("closed");
+    const src = closed ? giftBoxImg("send") : stickerImg(g.sticker);
+    const m = createArtMarker(g.lat, g.lng, `mka-gift${closed ? " mka-closed" : st.startsWith("wait") ? " mka-wait" : ""}`, src, () => openPlacedGift(giftState.rows[g.id] || g));
+    m.npState = st;
+    state.markers[key] = m;
+  });
+  Object.keys(state.markers).forEach((key) => {
+    if (key.startsWith("g_") && !live.has(key)) {
+      state.markers[key].remove();
+      delete state.markers[key];
+    }
+  });
+}
+
+function openPlacedGift(g) {
+  if (!g) return;
+  if (g.to_device === state.deviceId && !g.opened_at) {
+    openGiftReveal(g);
+    return;
+  }
+  const s = stickerInfo(g.sticker) || STICKER_BY_KEY.regalo;
+  const mine = g.from_device === state.deviceId;
+  const dist = state.myLatLng ? " · a " + formatDistance(distanceMeters(state.myLatLng, g)) : "";
+  const title = mine ? `Le dejaste ${s.a}` : `${partnerLabel(true)} te dejó ${s.a}`;
+  const backdrop = openSheet(`
+    <div class="gd" style="--gc:${s.color}">
+      <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+      <div class="gd-stage"><span class="gd-halo"></span>${stickerSvg(s.key)}</div>
+      <div class="gd-name">${escapeHtml(title)}</div>
+      <div class="meta-line pg-meta">${icon("pin")}${escapeHtml(g.place_name || "Un lugar del mapa")}${escapeHtml(dist)} · ${escapeHtml(giftDate(g.created_at))}</div>
+      ${g.note ? `<p class="love-note">“${escapeHtml(g.note)}”</p>` : ""}
+      ${mine && !g.opened_at ? `<div class="gd-how">${icon("clock")}Aún no lo abre</div>` : ""}
+      <div class="btn-row">
+        <button class="big-btn btn-ghost" id="pg-route">${icon("route")}<span>Ver ruta</span></button>
+        <button class="big-btn btn-ghost" id="pg-nav">${icon("navigate")}<span>Navegar</span></button>
+      </div>
+    </div>`);
+  backdrop.querySelector(".sheet").classList.add("gifts");
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  backdrop.querySelector("#pg-nav").addEventListener("click", () => window.open(mapsUrl(g.lat, g.lng), "_blank"));
+  backdrop.querySelector("#pg-route").addEventListener("click", () => {
+    closeSheet();
+    drawRoute({ ...g, title: s.name });
+  });
+}
+
+function focusPlacedGift(id) {
+  const g = giftState.rows[id];
+  if (!g) {
+    openGifts();
+    return;
+  }
+  if (g.lat != null && state.map) state.map.flyTo({ center: [g.lng, g.lat], zoom: 16, duration: 1600 });
+  setTimeout(() => openPlacedGift(giftState.rows[id] || g), g.lat != null ? 1200 : 0);
+}
+
+function giftPickGridHtml(owned, sel) {
+  return `<div class="stk-pick-grid gdrop-grid">${owned.map((s) => `<button class="stk-pick${s.key === sel ? " on" : ""}" type="button" data-pick="${s.key}" aria-label="${escapeHtml(s.name)}" aria-pressed="${s.key === sel}"><img src="${stickerImg(s.key)}" alt=""></button>`).join("")}</div>`;
+}
+
+function openGiftDrop(latlng, preKey = null) {
+  if (needsPartner()) return;
+  const owned = giftOwnedList();
+  let sel = owned.some((s) => s.key === preKey) ? preKey : owned.length ? owned[0].key : null;
+  const backdrop = openSheet(`
+    <h2>${icon("gift")} Dejar un regalo aquí</h2>
+    <div class="sub" id="gdrop-place">${placeSub(latlng, "Ubicando el lugar...")}</div>
+    ${owned.length ? `
+      <div class="field">
+        <label>Elige el regalo</label>
+        ${giftPickGridHtml(owned, sel)}
+      </div>
+      <div class="field">
+        <label for="gdrop-note">Nota para ${escapeHtml(partnerLabel())} (opcional)</label>
+        <input id="gdrop-note" maxlength="80" placeholder="Aquí nos conocimos" autocomplete="off">
+      </div>
+      <p class="gdrop-hint">${icon("pin")}Le aparece una caja en este lugar del mapa. La abre cuando quiera.</p>
+      <button class="big-btn btn-pink" id="gdrop-send">${icon("gift")}<span>Dejar regalo para ${escapeHtml(partnerLabel())}</span></button>`
+    : `<div class="stk-empty gdrop-empty"><span class="stk-empty-pic">${stickerSvg(STICKERS[0].key, { still: true })}</span><span><b>Aún no tienen regalos</b>Lleven ${STICKERS[0].streak} días de racha para desbloquear el primero.</span></div>
+      <button class="big-btn btn-ghost" id="gdrop-gifts">${icon("gift")}<span>Ver regalos</span></button>`}
+  `);
+  const placePromise = placeNameFor(latlng).catch(() => null);
+  placePromise.then((name) => {
+    const el = backdrop.querySelector("#gdrop-place span");
+    if (el) el.textContent = name || "Ubicación elegida en el mapa";
+  });
+  const goGifts = backdrop.querySelector("#gdrop-gifts");
+  if (goGifts) goGifts.addEventListener("click", openGifts);
+  const send = backdrop.querySelector("#gdrop-send");
+  if (!send) return;
+  backdrop.querySelectorAll(".gdrop-grid [data-pick]").forEach((b) => b.addEventListener("click", () => {
+    sel = b.dataset.pick;
+    vibrate(8);
+    backdrop.querySelectorAll(".gdrop-grid [data-pick]").forEach((x) => {
+      x.classList.toggle("on", x === b);
+      x.setAttribute("aria-pressed", String(x === b));
+    });
+  }));
+  const note = backdrop.querySelector("#gdrop-note");
+  note.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      send.click();
+    }
+  });
+  send.addEventListener("click", async () => {
+    if (send.disabled || !sel || needsPartner()) return;
+    const s = STICKER_BY_KEY[sel];
+    send.disabled = true;
+    send.innerHTML = spinner();
+    const text = note.value.trim();
+    const place = (await placePromise) || latlng.name || null;
+    const { data, error } = await rpc("send_gift", { p_sticker: s.key, p_note: text || null, p_lat: latlng.lat, p_lng: latlng.lng, p_place: place });
+    if (error || !data || data.error) {
+      send.disabled = false;
+      setBtn(send, "gift", `Dejar regalo para ${partnerLabel()}`);
+      toast(giftSendError(data && data.error, error), "alert", 4200);
+      if (data && data.error === "locked") loadGiftStatus().then(refreshGiftUi);
+      return;
+    }
+    const id = data.gift;
+    pingGift(id);
+    giftState.rows[id] = { id, couple_id: state.coupleId, from_device: state.deviceId, to_device: state.partnerId || null, source: "send", sticker: s.key, note: text || null, lat: latlng.lat, lng: latlng.lng, place_name: place, created_at: new Date().toISOString(), opened_at: null };
+    supabase.from("gifts").select("*").eq("id", id).maybeSingle().then(({ data: row }) => {
+      if (row) {
+        giftState.rows[row.id] = row;
+        syncGiftMarkers();
+      }
+    });
+    closeSheet();
+    refreshGiftUi();
+    const pt = screenPoint(latlng.lat, latlng.lng);
+    heartBurst(pt.x, pt.y - 30, 18);
+    vibrate([30, 40, 60]);
+    toast(`Le dejaste ${s.a} a ${partnerLabel()} en este lugar`, "gift", 3800);
+  });
+}
+
+function startGiftDrop(key) {
+  const s = STICKER_BY_KEY[stickerKey(key)];
+  if (!s || needsPartner()) return;
+  closeSheet();
+  cancelGiftDrop();
+  state.dropGift = s.key;
+  const bar = document.createElement("div");
+  bar.className = "drop-bar";
+  bar.id = "drop-bar";
+  bar.innerHTML = `<img src="${stickerImg(s.key)}" alt=""><span><b>Toca dónde dejar ${escapeHtml(s.a)}</b>Puede ser cualquier punto del mapa</span><button class="drop-x" aria-label="Cancelar">${icon("x")}</button>`;
+  bar.querySelector(".drop-x").addEventListener("click", cancelGiftDrop);
+  document.body.appendChild(bar);
+  requestAnimationFrame(() => bar.classList.add("in"));
+}
+
+function cancelGiftDrop() {
+  state.dropGift = null;
+  const bar = document.getElementById("drop-bar");
+  if (bar) {
+    bar.classList.remove("in");
+    setTimeout(() => bar.remove(), 260);
+  }
+}
+
+const PIN_TABLES = {
+  memory: { table: "memories", noun: "este recuerdo" },
+  wish: { table: "wishes", noun: "este lugar" },
+  date: { table: "dates", noun: "esta cita" }
+};
+
+function pinGiftFieldHtml(sel = null, label = "Marcar con un regalo (opcional)") {
+  const owned = giftOwnedList();
+  if (!owned.length) return "";
+  return `
+    <div class="field">
+      <label>${label}</label>
+      <div class="pg-row">
+        <button type="button" class="pg-opt pg-none${sel ? "" : " on"}" data-pg="" aria-pressed="${!sel}">${icon("pin")}<span>Normal</span></button>
+        ${owned.map((s) => `<button type="button" class="pg-opt${s.key === sel ? " on" : ""}" data-pg="${s.key}" aria-label="${escapeHtml(s.name)}" aria-pressed="${s.key === sel}"><img src="${stickerImg(s.key)}" alt=""></button>`).join("")}
+      </div>
+    </div>`;
+}
+
+function bindPinGift(root, sel = null) {
+  let cur = sel;
+  root.querySelectorAll(".pg-opt").forEach((b) => b.addEventListener("click", () => {
+    cur = b.dataset.pg || null;
+    vibrate(8);
+    root.querySelectorAll(".pg-opt").forEach((x) => {
+      x.classList.toggle("on", x === b);
+      x.setAttribute("aria-pressed", String(x === b));
+    });
+  }));
+  return () => cur;
+}
+
+function pinGiftBadgeHtml(row) {
+  const s = row.gift && stickerInfo(row.gift);
+  if (s) return `<button class="pg-badge" id="btn-pin-gift" style="--gc:${s.color}"><img src="${stickerImg(s.key)}" alt=""><span><b>Marcado con ${escapeHtml(s.a)}</b>Toca para cambiarlo</span></button>`;
+  if (!giftOwnedList().length) return "";
+  return `<button class="link-btn pg-link" id="btn-pin-gift">${icon("gift")}<span>Marcar con un regalo</span></button>`;
+}
+
+function bindPinGiftBadge(backdrop, kind, row, reopen) {
+  const b = backdrop.querySelector("#btn-pin-gift");
+  if (b) b.addEventListener("click", () => openPinGiftPicker(kind, row, reopen));
+}
+
+function pinGiftError(err) {
+  const msg = String((err && (err.message || err.details)) || "");
+  if (/gift_locked/.test(msg)) return "Aún no desbloquean ese regalo";
+  if (/column .*gift|gift.*column|schema cache/i.test(msg) || (err && /^(42703|PGRST204)$/.test(String(err.code)))) return "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase";
+  if (err && isNetworkError(err)) return "Necesitas conexión para cambiarlo";
+  return "No se pudo guardar. Intenta de nuevo";
+}
+
+async function insertPinned(table, row) {
+  const res = await supabase.from(table).insert(row).select().single();
+  if (!res.error || !row.gift) return res;
+  const msg = String(res.error.message || "");
+  const noColumn = /^(42703|PGRST204)$/.test(String(res.error.code)) || /gift/.test(msg) && /column|schema cache/i.test(msg);
+  if (!noColumn && !/gift_locked/.test(msg)) return res;
+  const { gift, ...rest } = row;
+  return supabase.from(table).insert(rest).select().single();
+}
+
+function applyPinRow(kind, row) {
+  if (kind === "memory") applyMemoryRow(row);
+  else if (kind === "wish") addWishMarker(row);
+  else addDateMarker(row);
+}
+
+function openPinGiftPicker(kind, row, reopen) {
+  const meta = PIN_TABLES[kind];
+  const backdrop = openSheet(`
+    <h2>${icon("gift")} Marcar con un regalo</h2>
+    <div class="sub">Así se verá ${meta.noun} en el mapa de los dos</div>
+    ${pinGiftFieldHtml(row.gift && stickerKey(row.gift), "Elige su marcador")}
+    <button class="big-btn btn-pink" id="pg-save">${icon("check")}<span>Guardar</span></button>
+    <button class="big-btn btn-ghost" id="pg-back">${icon("chevronLeft")}<span>Volver</span></button>
+  `);
+  const get = bindPinGift(backdrop, row.gift && stickerKey(row.gift));
+  backdrop.querySelector("#pg-back").addEventListener("click", () => reopen(row));
+  const save = backdrop.querySelector("#pg-save");
+  save.addEventListener("click", async () => {
+    const gift = get();
+    if ((gift || null) === (row.gift || null)) {
+      reopen(row);
+      return;
+    }
+    save.disabled = true;
+    save.innerHTML = spinner();
+    const { error } = await supabase.from(meta.table).update({ gift }).eq("id", row.id);
+    if (error) {
+      save.disabled = false;
+      setBtn(save, "check", "Guardar");
+      toast(pinGiftError(error), "alert", 4200);
+      return;
+    }
+    const next = { ...row, gift };
+    applyPinRow(kind, next);
+    vibrate(20);
+    reopen(next);
+    toast(gift ? `Listo: ${STICKER_BY_KEY[gift].name} marca ${meta.noun}` : "Volvió a su marcador normal", "gift", 3000);
+  });
+}
+
 function giftBoxSvg(kind = "send", cls = "") {
   const id = "gb" + (++stickerUid);
-  const p = kind === "nfc"
+  const p = kind === "admin"
+    ? { bf: ["#4FB2F5", "#1460B8"], bs: ["#0F4E9C", "#062C66"], lt: ["#B4E0FF", "#4FA8F0"], lf: ["#3E9CEB", "#155DB0"], ls: ["#0C4A94", "#052A60"], edge: "#D2ECFF", seam: "#021A40", r: ["#C9870A", "#FFE08A", "#D99A16"], rd: ["#9C6406", "#D9A32A", "#8E5804"], bw: ["#FFF2B8", "#F2B731", "#9C6406"], dark: "#8E5804", light: "#FFF6CC" }
+    : kind === "nfc"
     ? { bf: ["#A584FF", "#5E33CC"], bs: ["#4F2BB8", "#2A1270"], lt: ["#DCCBFF", "#9A72F6"], lf: ["#9A74FA", "#5A30C8"], ls: ["#4A26AE", "#2C1070"], edge: "#E6DAFF", seam: "#1E0A55", r: ["#1E9C74", "#B8FFE9", "#2DB98A"], rd: ["#13755A", "#3FC79A", "#0F6A4E"], bw: ["#E8FFF7", "#5FE0B6", "#13755A"], dark: "#0F6A4E", light: "#F0FFF9" }
     : { bf: ["#FF5C9A", "#B8145A"], bs: ["#A8104A", "#640428"], lt: ["#FF9CC0", "#F0397E"], lf: ["#F24A8A", "#B0145A"], ls: ["#9E0E48", "#66052E"], edge: "#FFC2D8", seam: "#4A0220", r: ["#C9870A", "#FFE08A", "#D99A16"], rd: ["#9C6406", "#D9A32A", "#8E5804"], bw: ["#FFF2B8", "#F2B731", "#9C6406"], dark: "#8E5804", light: "#FFF6CC" };
   return `<svg class="gbox ${cls}" viewBox="0 0 200 200" aria-hidden="true">
@@ -5596,9 +5968,9 @@ function giftInboxHtml() {
   const inbox = giftsToOpen();
   const waiting = giftsWaiting().length;
   const rows = inbox.map((g) => `
-    <button class="gf-inbox${g.source === "nfc" ? " nfc" : ""}" data-open="${g.id}">
-      <span class="gf-inbox-pic">${giftBoxSvg(g.source === "nfc" ? "nfc" : "send", "bob")}</span>
-      <span class="gf-inbox-txt"><b>${g.source === "nfc" ? "Regalo de peluche" : `Regalo de ${escapeHtml(partnerLabel())}`}</b><span>${g.note ? `“${escapeHtml(g.note)}”` : "Toca para abrirlo"}</span></span>
+    <button class="gf-inbox${g.source === "nfc" ? " nfc" : g.source === "admin" ? " admin" : ""}" data-open="${g.id}">
+      <span class="gf-inbox-pic">${giftBoxSvg(giftKind(g), "bob")}</span>
+      <span class="gf-inbox-txt"><b>${escapeHtml(giftFromLabel(g))}</b><span>${g.note ? `“${escapeHtml(g.note)}”` : g.lat != null ? `Te lo dejó en ${escapeHtml(g.place_name || "un lugar del mapa")}` : "Toca para abrirlo"}</span></span>
       <span class="gf-inbox-go">Abrir</span>
     </button>`).join("");
   const wait = waiting
@@ -5652,6 +6024,7 @@ function giftHistoryHtml() {
     const mine = g.from_device === state.deviceId;
     const title = g.source === "nfc"
       ? `Peluche: ${s.name}`
+      : g.source === "admin" ? `Nuestro Mapa te regaló ${s.a}`
       : mine ? `Le regalaste ${s.a}` : `${partnerLabel(true)} te regaló ${s.a}`;
     const sub = g.note ? `“${g.note}”` : mine && !g.opened_at ? "Aún no lo abre" : giftDate(g.created_at);
     return `<button class="gf-hrow" data-gift="${s.key}">
@@ -5754,7 +6127,10 @@ function openStickerDetail(key) {
         <input id="gd-note" maxlength="80" placeholder="Para que sonrías hoy" autocomplete="off">
       </div>
       <button class="big-btn btn-pink" id="gd-send">${icon("gift")}<span>Regalar a ${escapeHtml(partnerLabel())}</span></button>
-      <button class="big-btn btn-ghost" id="gd-chat">${icon("send")}<span>Mandar al chat</span></button>`
+      <div class="btn-row">
+        <button class="big-btn btn-ghost" id="gd-chat">${icon("send")}<span>Al chat</span></button>
+        <button class="big-btn btn-ghost" id="gd-map">${icon("pin")}<span>En el mapa</span></button>
+      </div>`
     : `<div class="gd-lock">
         <div class="gd-lock-top"><span>${icon("flame")}Racha de ${s.streak} días</span><b>${cur}/${s.streak}</b></div>
         <div class="pg-bar"><i style="width:${pct}%"></i></div>
@@ -5786,6 +6162,8 @@ function openStickerDetail(key) {
   if (redeem) redeem.addEventListener("click", () => openRedeem());
   const streak = backdrop.querySelector("#gd-streak");
   if (streak) streak.addEventListener("click", () => openStreakSheet());
+  const onMap = backdrop.querySelector("#gd-map");
+  if (onMap) onMap.addEventListener("click", () => startGiftDrop(s.key));
   const chat = backdrop.querySelector("#gd-chat");
   if (chat) chat.addEventListener("click", () => {
     if (needsPartner()) return;
@@ -5842,8 +6220,8 @@ function openGiftReveal(gift, onClose) {
   if (!gift || giftState.revealing) return;
   const fresh = giftState.rows[gift.id] || gift;
   giftState.revealing = true;
-  const kind = fresh.source === "nfc" ? "nfc" : "send";
-  const from = kind === "nfc" ? "Regalo de peluche" : `De ${partnerLabel()}`;
+  const kind = giftKind(fresh);
+  const from = kind === "nfc" ? "Regalo de peluche" : kind === "admin" ? "De Nuestro Mapa" : `De ${partnerLabel()}`;
   const ov = document.createElement("div");
   ov.className = "gift-reveal";
   ov.innerHTML = `
@@ -5894,7 +6272,9 @@ function openGiftReveal(gift, onClose) {
   const burst = (r) => {
     opened = true;
     const s = stickerInfo(r.sticker) || STICKER_BY_KEY.regalo;
-    const had = giftOwned(s.key, fresh.id);
+    const had = kind === "admin"
+      ? s.streak <= giftBest() || giftPlushKeys().has(s.key) || giftRows().some((o) => o.id !== fresh.id && o.source === "admin" && o.opened_at && stickerKey(o.sticker) === s.key && Math.abs(new Date(o.created_at) - new Date(fresh.created_at)) > 60000)
+      : giftOwned(s.key, fresh.id);
     giftState.rows[fresh.id] = { ...fresh, sticker: r.sticker || s.key, opened_at: r.opened_at || new Date().toISOString() };
     ov.style.setProperty("--rc", s.color);
     ov.classList.add("open");
@@ -5908,13 +6288,16 @@ function openGiftReveal(gift, onClose) {
       heartBurst(b.left + b.width / 2, b.top + b.height / 2, 16);
     }, 320);
     vibrate([60, 50, 60, 50, 140]);
+    const special = kind === "nfc" || kind === "admin";
     const tag = kind === "nfc"
       ? had ? "Ya lo tenían: ahora también es de peluche" : "¡Desbloqueado para siempre!"
+      : kind === "admin"
+      ? had ? "Ya lo tenían: guárdenlo como recuerdo" : "¡Desbloqueado! Úsenlo en el chat y en el mapa"
       : "Se guardó en su historial";
     bottom.innerHTML = `
-      <div class="gr-rar"><i></i>${kind === "nfc" ? "Edición peluche" : "Para ti"}</div>
+      <div class="gr-rar"><i></i>${kind === "nfc" ? "Edición peluche" : kind === "admin" ? "Edición especial" : "Para ti"}</div>
       <div class="gr-name">${escapeHtml(s.name)}</div>
-      <div class="gr-tag${kind === "nfc" && !had ? " new" : ""}">${escapeHtml(tag)}</div>
+      <div class="gr-tag${special && !had ? " new" : ""}">${escapeHtml(tag)}</div>
       <div class="gr-acts">
         <button class="big-btn btn-ghost" id="gr-chat">${icon("send")}<span>Mandar al chat</span></button>
         <button class="big-btn btn-primary" id="gr-done"><span>Listo</span></button>
@@ -6209,7 +6592,7 @@ function subscribeGifts() {
       giftState.rows[g.id] = g;
       giftState.loaded = true;
       if (!prev && g.to_device === state.deviceId && g.source !== "nfc" && !g.opened_at) {
-        toast(`${partnerLabel(true)} te envió un regalo`, "gift", 5200);
+        toast(g.source === "admin" ? "Nuestro Mapa te mandó un regalo" : g.lat != null ? `${partnerLabel(true)} te dejó un regalo en el mapa` : `${partnerLabel(true)} te envió un regalo`, "gift", 5200);
         document.getElementById("toast").onclick = () => openGiftReveal(giftState.rows[g.id]);
         vibrate([40, 60, 40, 60, 90]);
       } else if (prev && !prev.opened_at && g.opened_at && g.from_device === state.deviceId && g.to_device !== state.deviceId) {
@@ -7939,7 +8322,7 @@ function addDateMarker(row) {
   state.datesById[row.id] = row;
   const key = "d_" + row.id;
   if (state.markers[key]) state.markers[key].remove();
-  state.markers[key] = createMarker(row.lat, row.lng, isPast(row) ? "mk-date mk-date-past" : "mk-date", "calendarHeart", () => openDateDetail(state.datesById[row.id]));
+  state.markers[key] = pinMarker(row, "date", isPast(row) ? "mk-date mk-date-past" : "mk-date", "calendarHeart", () => openDateDetail(state.datesById[row.id]));
   updateBadge();
   scheduleRefresh();
 }
@@ -7990,9 +8373,11 @@ function openDateForm(latlng) {
       <label>Mensaje (opcional)</label>
       <textarea id="input-date-note" placeholder="Ej: Ponte guapo, yo invito"></textarea>
     </div>
+    ${pinGiftFieldHtml()}
     <button class="big-btn btn-primary" id="btn-save-date">${icon("calendarHeart")}<span>Agendar cita</span></button>
   `);
 
+  const pinGift = bindPinGift(backdrop);
   const placePromise = placeNameFor(latlng);
   placePromise.then((name) => {
     const el = backdrop.querySelector("#date-place span");
@@ -8036,7 +8421,7 @@ function openDateForm(latlng) {
     btn.innerHTML = spinner();
     try {
       const placeName = await placePromise;
-      const { data: saved, error } = await supabase.from("dates").insert({
+      const { data: saved, error } = await insertPinned("dates", {
         couple_id: state.coupleId,
         created_by: state.deviceId,
         lat: latlng.lat,
@@ -8047,8 +8432,9 @@ function openDateForm(latlng) {
         cat: latlng.catKey || null,
         note: note || null,
         starts_at: startsAt.toISOString(),
-        status: "pending"
-      }).select().single();
+        status: "pending",
+        ...(pinGift() ? { gift: pinGift() } : {})
+      });
       if (error) throw error;
       addDateMarker(saved);
       closeSheet();
@@ -8158,6 +8544,7 @@ function openDateDetail(row) {
     </div>
     ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}
     ${dateStatusPill(row)}
+    ${pinGiftBadgeHtml(row)}
   `;
   if (!mine && !past && row.status === "pending") {
     html += `
@@ -8189,6 +8576,7 @@ function openDateDetail(row) {
 
   const backdrop = openSheet(html);
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  bindPinGiftBadge(backdrop, "date", row, (r) => openDateDetail(state.datesById[r.id] || r));
   backdrop.querySelector("#btn-date-nav").addEventListener("click", () => window.open(mapsUrl(row.lat, row.lng), "_blank"));
   backdrop.querySelector("#btn-date-route").addEventListener("click", () => {
     closeSheet();
@@ -10029,7 +10417,7 @@ function addWishMarker(row) {
     state.markers[key].remove();
     delete state.markers[key];
   }
-  if (!row.done_at) state.markers[key] = createMarker(row.lat, row.lng, "mk-wish", "star", () => openWishDetail(state.wishesById[row.id]));
+  if (!row.done_at) state.markers[key] = pinMarker(row, "wish", "mk-wish", "star", () => openWishDetail(state.wishesById[row.id]));
   scheduleRefresh();
 }
 
@@ -10053,8 +10441,10 @@ function openWishForm(latlng) {
       <label>¿Por qué quieren ir? (opcional)</label>
       <textarea id="input-wish-note" placeholder="Ej: Dicen que tienen los mejores postres"></textarea>
     </div>
+    ${pinGiftFieldHtml()}
     <button class="big-btn btn-primary" id="btn-save-wish">${icon("star")}<span>Guardar en la wishlist</span></button>
   `);
+  const pinGift = bindPinGift(backdrop);
   const placePromise = placeNameFor(latlng);
   placePromise.then((name) => {
     const el = backdrop.querySelector("#wish-place span");
@@ -10067,15 +10457,16 @@ function openWishForm(latlng) {
     try {
       const placeName = await placePromise;
       const note = backdrop.querySelector("#input-wish-note").value.trim();
-      const { data: saved, error } = await supabase.from("wishes").insert({
+      const { data: saved, error } = await insertPinned("wishes", {
         couple_id: state.coupleId,
         created_by: state.deviceId,
         lat: latlng.lat,
         lng: latlng.lng,
         place_name: placeName,
         cat: latlng.catKey || null,
-        note: note || null
-      }).select().single();
+        note: note || null,
+        ...(pinGift() ? { gift: pinGift() } : {})
+      });
       if (error) throw error;
       addWishMarker(saved);
       closeSheet();
@@ -10107,7 +10498,7 @@ function openWishDetail(row) {
     </div>
     <div class="meta-line">Lo agregó ${escapeHtml(by)} · ${escapeHtml(formatDate(row.created_at))}</div>
     ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}
-    ${done ? `<div class="place-pill ok">${icon("checkCircle")}Ya fueron · ${escapeHtml(formatDate(row.done_at))}</div>` : ""}
+    ${done ? `<div class="place-pill ok">${icon("checkCircle")}Ya fueron · ${escapeHtml(formatDate(row.done_at))}</div>` : pinGiftBadgeHtml(row)}
     ${done ? "" : `<button class="big-btn btn-primary" id="btn-wish-date">${icon("calendarHeart")}<span>Agendar cita aquí</span></button>`}
     <div class="btn-row">
       ${done ? "" : `<button class="big-btn btn-pink" id="btn-wish-done">${icon("checkCircle")}<span>Ya fuimos</span></button>`}
@@ -10116,6 +10507,7 @@ function openWishDetail(row) {
     <button class="big-btn btn-ghost btn-danger" id="btn-wish-del">${icon("trash")}<span>Quitar de la wishlist</span></button>
   `);
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  bindPinGiftBadge(backdrop, "wish", row, (r) => openWishDetail(state.wishesById[r.id] || r));
   const latlng = { lat: row.lat, lng: row.lng, name: row.place_name, catKey: row.cat };
   const dateBtn = backdrop.querySelector("#btn-wish-date");
   if (dateBtn) dateBtn.addEventListener("click", () => openDateForm(latlng));
@@ -12456,8 +12848,9 @@ async function uploadMemory(item) {
   };
   if (videoUrl) row.video_url = videoUrl;
   if (videoUrl && posterUrl) row.video_poster = posterUrl;
+  if (item.gift) row.gift = item.gift;
   if (item.queued) row.created_at = item.created_at;
-  const { data, error } = await supabase.from("memories").insert(row).select().single();
+  const { data, error } = await insertPinned("memories", row);
   if (error) {
     if (String(error.code) === "23505") {
       const { data: existing } = await supabase.from("memories").select("*").eq("id", item.id).maybeSingle();

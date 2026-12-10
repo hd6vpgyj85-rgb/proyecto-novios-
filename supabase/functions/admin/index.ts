@@ -292,7 +292,7 @@ async function coupleDetail(id: string) {
   const { data: couple } = await db().from("couples").select("*").eq("id", id).maybeSingle();
   if (!couple) return null;
   const memCols = await memoryCols("id, couple_id, author_device, place_name, note, cat, created_at, photo_url, voice_url");
-  const [devices, memories, snaps, missions, dates, wishes, locations, files, capRows] = await Promise.all([
+  const [devices, memories, snaps, missions, dates, wishes, locations, files, capRows, gifts] = await Promise.all([
     selectAll("devices", "id, couple_id, role, name, created_at, tz, push_subscription, morning_at, night_at", id),
     selectAll("memories", memCols, id),
     selectAll("snaps", "id, couple_id, sender, kind, day, created_at, viewed_at, photo_url, voice_url", id),
@@ -301,7 +301,8 @@ async function coupleDetail(id: string) {
     selectAll("wishes", "id, couple_id, place_name, done_at, created_at", id),
     selectAll("locations", "device_id, couple_id, sharing, updated_at", id),
     listFiles(id),
-    capsuleRefs(id)
+    capsuleRefs(id),
+    coupleGifts(id)
   ]);
   const def = await storageDefault();
   const names = new Map(devices.map((d: any) => [d.id, d.name || (d.role === "a" ? "Quien creó el mapa" : "Pareja")]));
@@ -352,6 +353,7 @@ async function coupleDetail(id: string) {
     storage: storageStats(files, refs),
     limit: limitView(couple, def),
     default_storage_mb: def,
+    gifts,
     files: files.map((f) => ({
       name: f.name,
       size: f.size,
@@ -493,6 +495,59 @@ async function createGiftCodes(stickerIn: unknown, countIn: unknown, batchIn: un
   return { status: 200, body: { ok: true, sticker, batch, codes: made } };
 }
 
+async function pingGiftPush(ids: string[]) {
+  for (let i = 0; i < ids.length; i += 8) {
+    await Promise.all(ids.slice(i, i + 8).map((gift) =>
+      fetch(`${SUPABASE_URL}/functions/v1/send-push`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "gift", gift })
+      }).then((r) => r.body?.cancel()).catch(() => {})
+    ));
+  }
+}
+
+async function giveGift(targetIn: unknown, stickerIn: unknown, noteIn: unknown, holoIn: unknown) {
+  const sticker = String(stickerIn || "random");
+  if (sticker !== "random" && !STICKER_KEYS.includes(sticker)) return { status: 400, body: { error: "bad_sticker" } };
+  const target = String(targetIn || "");
+  if (target !== "all" && !UUID_RE.test(target)) return { status: 400, body: { error: "bad_target" } };
+  const note = String(noteIn || "").trim().slice(0, 80) || null;
+  const holo = holoIn === true;
+  const devices = await selectAll("devices", "id, couple_id", target === "all" ? undefined : target);
+  const byCouple = new Map<string, string[]>();
+  for (const d of devices) {
+    if (!d.couple_id) continue;
+    const list = byCouple.get(d.couple_id) || [];
+    list.push(d.id);
+    byCouple.set(d.couple_id, list);
+  }
+  if (!byCouple.size) return { status: target === "all" ? 200 : 404, body: target === "all" ? { ok: true, couples: 0, gifts: 0 } : { error: "not_found" } };
+  const rows: any[] = [];
+  for (const [couple, ids] of byCouple) {
+    const pick = sticker === "random" ? STICKER_KEYS[crypto.getRandomValues(new Uint32Array(1))[0] % STICKER_KEYS.length] : sticker;
+    for (const id of ids) rows.push({ couple_id: couple, to_device: id, source: "admin", sticker: pick, note, holo });
+  }
+  const made: string[] = [];
+  for (let i = 0; i < rows.length; i += 500) {
+    const { data, error } = await db().from("gifts").insert(rows.slice(i, i + 500)).select("id");
+    if (error) {
+      const code = String((error as any).code || "");
+      if (code === "42P01" || code === "23514") return { status: 400, body: { error: "needs_schema" } };
+      throw error;
+    }
+    made.push(...(data || []).map((r: any) => r.id));
+  }
+  await pingGiftPush(made);
+  return { status: 200, body: { ok: true, couples: byCouple.size, gifts: made.length, sticker: target === "all" || sticker !== "random" ? sticker : rows[0].sticker } };
+}
+
+async function coupleGifts(id: string) {
+  const { data, error } = await db().from("gifts").select("id, to_device, source, sticker, note, opened_at, created_at").eq("couple_id", id).order("created_at", { ascending: false }).limit(200);
+  if (error) return [];
+  return data || [];
+}
+
 async function listGiftCodes(batchIn: unknown) {
   const rows: any[] = [];
   for (let from = 0; ; from += 1000) {
@@ -558,6 +613,10 @@ Deno.serve(async (req) => {
     }
     if (body.action === "gift_codes") {
       const r = await listGiftCodes(body.batch);
+      return json(r.body, r.status);
+    }
+    if (body.action === "give_gift") {
+      const r = await giveGift(body.target, body.sticker, body.note, body.holo);
       return json(r.body, r.status);
     }
     if (body.action === "check") return json({ ok: true });

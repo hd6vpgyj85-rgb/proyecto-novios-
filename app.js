@@ -554,11 +554,21 @@ function videoClock(s) {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 }
 
-function pickVideoMime() {
-  if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== "function") return "";
-  if (!HTMLCanvasElement.prototype.captureStream) return "";
+function videoMimes() {
+  if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== "function") return [];
+  if (!HTMLCanvasElement.prototype.captureStream) return [];
   const opts = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
-  return opts.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+  return opts.filter((t) => MediaRecorder.isTypeSupported(t));
+}
+
+function pickVideoMime() {
+  return videoMimes()[0] || "";
+}
+
+function videoFail(reason) {
+  const e = new Error("transcode");
+  e.reason = reason;
+  return e;
 }
 
 function videoExt(type) {
@@ -627,16 +637,27 @@ function videoFrame(meta, at, maxSide = 720) {
 }
 
 function transcodeVideo(meta, start, len, onProgress) {
-  const mime = pickVideoMime();
-  if (!mime) return Promise.reject(new Error("transcode"));
+  const mimes = videoMimes();
+  if (!mimes.length) return Promise.reject(videoFail("nosupport"));
   const scale = Math.min(1, VIDEO_LONG_SIDE / Math.max(meta.w, meta.h));
   const w = Math.max(2, Math.round((meta.w * scale) / 2) * 2);
   const h = Math.max(2, Math.round((meta.h * scale) / 2) * 2);
+  const holder = document.createElement("div");
+  holder.setAttribute("aria-hidden", "true");
+  holder.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;overflow:hidden;opacity:0.01;pointer-events:none;z-index:-1;";
   const v = document.createElement("video");
   v.playsInline = true;
   v.setAttribute("playsinline", "");
+  v.setAttribute("webkit-playsinline", "");
   v.preload = "auto";
-  v.src = `${meta.url}#t=${start.toFixed(2)}`;
+  v.style.cssText = `width:${w}px;height:${h}px;`;
+  v.src = start > 0.05 ? `${meta.url}#t=${start.toFixed(2)}` : meta.url;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  holder.appendChild(v);
+  holder.appendChild(canvas);
+  document.body.appendChild(holder);
   let ac = null;
   let audio = [];
   try {
@@ -648,20 +669,26 @@ function transcodeVideo(meta, start, len, onProgress) {
     audio = dest.stream.getAudioTracks();
     if (ac.state === "suspended") ac.resume().catch(() => {});
   } catch (e) {
+    ac = null;
+    audio = [];
     v.muted = true;
   }
-  const playing = v.play();
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+  let playing;
+  try {
+    playing = v.play();
+  } catch (e) {
+    playing = Promise.reject(e);
+  }
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, w, h);
   return new Promise((resolve, reject) => {
     let rec = null;
+    let mime = "";
     let raf = 0;
     let done = false;
-    let began = 0;
+    let lastT = -1;
+    let lastMove = 0;
     const chunks = [];
     const cleanup = () => {
       cancelAnimationFrame(raf);
@@ -671,6 +698,7 @@ function transcodeVideo(meta, start, len, onProgress) {
       try { v.pause(); } catch (e) {}
       v.removeAttribute("src");
       try { v.load(); } catch (e) {}
+      holder.remove();
       if (ac) ac.close().catch(() => {});
     };
     const finish = (err) => {
@@ -683,7 +711,7 @@ function transcodeVideo(meta, start, len, onProgress) {
           return;
         }
         const blob = new Blob(chunks, { type: mime.split(";")[0] });
-        if (!blob.size) reject(new Error("transcode"));
+        if (!blob.size) reject(videoFail("empty"));
         else resolve(blob);
       };
       if (rec && rec.state !== "inactive") {
@@ -692,40 +720,64 @@ function transcodeVideo(meta, start, len, onProgress) {
       } else settle();
     };
     const onVis = () => {
-      if (document.hidden) finish(new Error("hidden"));
+      if (document.hidden) finish(videoFail("hidden"));
     };
     document.addEventListener("visibilitychange", onVis);
-    const guard = setTimeout(() => finish(new Error("slow")), (len * 2.5 + 15) * 1000);
+    const guard = setTimeout(() => finish(videoFail("slow")), (len * 2.5 + 20) * 1000);
     const step = () => {
       if (done) return;
-      ctx.drawImage(v, 0, 0, w, h);
-      const pos = v.currentTime - start;
-      if (onProgress) onProgress(Math.max(0, Math.min(1, pos / len)));
-      if (pos >= len || v.ended || (began && performance.now() - began > (len + 6) * 1000 && pos <= 0)) {
-        finish(pos > 0.5 ? null : new Error("transcode"));
+      if (v.readyState >= 2) ctx.drawImage(v, 0, 0, w, h);
+      const now = performance.now();
+      const t = v.currentTime;
+      if (t !== lastT) {
+        lastT = t;
+        lastMove = now;
+      } else if (now - lastMove > 9000) {
+        finish(videoFail("stall"));
         return;
       }
-      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(step);
-      else raf = requestAnimationFrame(step);
+      const pos = t - start;
+      if (onProgress) onProgress(Math.max(0, Math.min(1, pos / len)));
+      if (pos >= len || v.ended) {
+        finish(pos > 0.5 ? null : videoFail("short"));
+        return;
+      }
+      raf = requestAnimationFrame(step);
     };
-    v.onended = () => finish(chunks.length || (rec && rec.state === "recording") ? null : new Error("transcode"));
+    v.onended = () => {
+      if (!rec) finish(videoFail("ended"));
+    };
+    v.onerror = () => finish(videoFail("decode"));
     Promise.resolve(playing).then(() => {
       if (done) return;
       const stream = canvas.captureStream(30);
       audio.forEach((t) => stream.addTrack(t));
-      try {
-        rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: VIDEO_BPS, audioBitsPerSecond: 96000 });
-      } catch (e) {
-        finish(new Error("transcode"));
+      for (const m of mimes) {
+        try {
+          rec = new MediaRecorder(stream, { mimeType: m, videoBitsPerSecond: VIDEO_BPS, audioBitsPerSecond: 96000 });
+          mime = m;
+          break;
+        } catch (e) {
+          rec = null;
+        }
+      }
+      if (!rec) {
+        finish(videoFail("recorder"));
         return;
       }
       rec.ondataavailable = (e) => {
         if (e.data && e.data.size) chunks.push(e.data);
       };
-      rec.start(1000);
-      began = performance.now();
+      rec.onerror = () => finish(videoFail("recerror"));
+      try {
+        rec.start(1000);
+      } catch (e) {
+        finish(videoFail("recstart"));
+        return;
+      }
+      lastMove = performance.now();
       step();
-    }).catch(() => finish(new Error("play")));
+    }).catch(() => finish(videoFail("play")));
   });
 }
 
@@ -734,14 +786,23 @@ async function prepareVideo(meta, start, onProgress) {
   const tooLong = meta.duration > VIDEO_MAX_S + 0.5;
   const heavy = meta.file.size > VIDEO_DIRECT_MAX;
   const mov = /quicktime/i.test(meta.file.type || "") || /\.mov$/i.test(meta.file.name || "");
-  if (!tooLong && !heavy && !mov) return meta.file;
+  if (!tooLong && !heavy && !mov) return { blob: meta.file, note: null };
+  let reason = "";
   try {
     const blob = await transcodeVideo(meta, start, len, onProgress);
-    if (blob.size <= VIDEO_HARD_MAX) return blob;
-  } catch (e) {}
-  if (!tooLong && meta.file.size <= VIDEO_HARD_MAX) return meta.file;
+    try { localStorage.setItem("np_video_diag", JSON.stringify({ ok: true, in: meta.file.size, out: blob.size, type: blob.type, at: Date.now() })); } catch (e) {}
+    if (blob.size <= VIDEO_HARD_MAX) return { blob, note: null };
+    reason = "big";
+  } catch (e) {
+    reason = (e && e.reason) || "error";
+  }
+  try { localStorage.setItem("np_video_diag", JSON.stringify({ ok: false, reason, in: meta.file.size, type: meta.file.type, at: Date.now() })); } catch (e) {}
+  if (!tooLong && meta.file.size <= VIDEO_HARD_MAX) {
+    return { blob: meta.file, note: heavy ? `Este teléfono no pudo comprimir el video y se subió completo (${formatBytes(meta.file.size)}). Código: ${reason}` : null };
+  }
   const err = new Error(tooLong ? "video_long" : "video_heavy");
   err.code = tooLong ? "video_long" : "video_heavy";
+  err.reason = reason;
   throw err;
 }
 
@@ -2704,6 +2765,7 @@ function openMemoryForm(latlng) {
     }) : null;
     if (videoJob) videoJob.catch(() => {});
     let item = null;
+    let videoNote = null;
     const keepOffline = async () => {
       await queueMemory(item);
       closeSheet();
@@ -2713,7 +2775,9 @@ function openMemoryForm(latlng) {
       vibrate(40);
     };
     try {
-      const videoBlob = videoJob ? await videoJob : null;
+      const prepared = videoJob ? await videoJob : null;
+      const videoBlob = prepared ? prepared.blob : null;
+      videoNote = prepared ? prepared.note : null;
       if (videoBlob) btn.innerHTML = `${spinner()}<span>Subiendo video…</span>`;
       item = {
         id: newMemoryId(),
@@ -2739,6 +2803,7 @@ function openMemoryForm(latlng) {
       addMemoryMarker(saved);
       closeSheet();
       toast("Recuerdo guardado en el mapa", "heart");
+      if (videoNote) setTimeout(() => toast(videoNote, "film", 7000), 3400);
       const pt = screenPoint(saved.lat, saved.lng);
       heartBurst(pt.x, pt.y - 20, 18);
       vibrate(40);
@@ -6756,8 +6821,8 @@ async function openSpaceManager() {
 }
 
 function saveErrorText(err, fallback) {
-  if (err && err.code === "video_long") return `Este teléfono no pudo recortar el video. Recórtalo a ${VIDEO_MAX_S} segundos en tu galería e inténtalo otra vez`;
-  if (err && err.code === "video_heavy") return "El video pesa demasiado. Prueba con uno más corto o grabado en menor calidad";
+  if (err && err.code === "video_long") return `Este teléfono no pudo recortar el video. Recórtalo a ${VIDEO_MAX_S} segundos en tu galería e inténtalo otra vez${err.reason ? `. Código: ${err.reason}` : ""}`;
+  if (err && err.code === "video_heavy") return `El video pesa demasiado. Prueba con uno más corto o grabado en menor calidad${err.reason ? `. Código: ${err.reason}` : ""}`;
   if (err && err.code === "quota") return "Se llenó el espacio de su mapa. Liberen espacio en Ajustes, sección Espacio";
   const msg = String((err && (err.message || err.error || err.details)) || "").toLowerCase();
   const code = String((err && (err.code || err.statusCode)) || "");

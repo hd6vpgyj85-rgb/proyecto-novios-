@@ -133,6 +133,9 @@ create table if not exists gifts (
 );
 create index if not exists gifts_couple_idx on gifts(couple_id);
 create index if not exists gifts_from_idx on gifts(from_device) where source = 'box';
+alter table gifts drop constraint if exists gifts_source_check;
+alter table gifts add constraint gifts_source_check check (source in ('box','nfc','send'));
+create index if not exists gifts_sent_idx on gifts(from_device, created_at) where source = 'send';
 alter table gifts enable row level security;
 
 create table if not exists gift_codes (
@@ -514,47 +517,57 @@ grant execute on function public.cancel_download() to authenticated;
 grant execute on function public.answer_download(boolean, integer) to authenticated;
 grant execute on function public.revoke_download() to authenticated;
 
-create or replace function public.sticker_weights() returns table(key text, weight integer)
+drop function if exists public.send_gift(text);
+drop function if exists public.gift_boxes(uuid);
+
+create or replace function public.gift_catalog() returns table(key text, streak integer)
 language sql immutable set search_path = public as $$
-  values ('rosa', 13), ('carta', 13), ('globo', 13), ('cafe', 13),
-         ('pato', 7), ('regalo', 7), ('ramo', 7), ('cupcake', 7),
-         ('osito', 7), ('anillo', 7),
-         ('luna', 3), ('corazon', 3)
+  values ('corazon', 3), ('rosa', 7), ('carta', 10), ('regalo', 14), ('pastel', 21), ('ramo', 30),
+         ('champana', 45), ('anillo', 60), ('diamante', 100), ('osito', 150), ('pato', 200), ('conejo', 365)
 $$;
 
 create or replace function public.random_sticker() returns text
 language sql volatile set search_path = public as $$
-  select w.key from public.sticker_weights() w order by -ln(1 - random()) / w.weight limit 1
+  select c.key from public.gift_catalog() c order by random() limit 1
 $$;
 
-create or replace function public.gift_boxes(p_uid uuid) returns json
-language plpgsql stable security definer set search_path = public as $$
-declare
-  days integer;
-  sent integer;
-begin
-  select count(distinct pc.day) into days from pet_care pc
-  join devices d on d.id = pc.device_id
-  where d.user_id = p_uid and pc.kind = 'feed';
-  select count(*) into sent from gifts g
-  join devices d on d.id = g.from_device
-  where d.user_id = p_uid and g.source = 'box';
-  return json_build_object(
-    'available', greatest(1 + days / 3 - sent, 0),
-    'care_days', days,
-    'next_in', 3 - days % 3,
-    'sent', sent
-  );
-end $$;
+drop function if exists public.sticker_weights();
+
+create or replace function public.couple_best_streak(p_couple uuid) returns integer
+language sql stable security definer set search_path = public as $$
+  with f as (
+    select day::date as d from streak_days
+    where couple_id = p_couple and day ~ '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$'
+    group by day having count(distinct device_id) >= 2
+  ), g as (
+    select d - (row_number() over (order by d))::integer as k from f
+  )
+  select coalesce(max(n), 0)::integer from (select count(*) as n from g group by k) x
+$$;
+
+create or replace function public.gift_owned(p_couple uuid, p_key text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.gift_catalog() c
+    where c.key = p_key and c.streak <= public.couple_best_streak(p_couple)
+  ) or exists (
+    select 1 from gifts g
+    where g.couple_id = p_couple and g.sticker = p_key and g.source in ('nfc', 'box')
+  )
+$$;
 
 create or replace function public.gift_status() returns json
 language plpgsql stable security definer set search_path = public as $$
+declare
+  me devices;
 begin
   if auth.uid() is null then raise exception 'no_session'; end if;
-  return public.gift_boxes(auth.uid());
+  select * into me from devices where user_id = auth.uid() and couple_id is not null limit 1;
+  if me.id is null then return json_build_object('best', 0); end if;
+  return json_build_object('best', public.couple_best_streak(me.couple_id));
 end $$;
 
-create or replace function public.send_gift(p_note text default null) returns json
+create or replace function public.send_gift(p_sticker text, p_note text default null) returns json
 language plpgsql volatile security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
@@ -565,19 +578,38 @@ begin
   if uid is null then raise exception 'no_session'; end if;
   select * into me from devices where user_id = uid and couple_id is not null limit 1;
   if me.id is null then return json_build_object('error', 'no_couple'); end if;
+  if not exists (select 1 from public.gift_catalog() c where c.key = p_sticker) then
+    return json_build_object('error', 'bad_gift');
+  end if;
   perform pg_advisory_xact_lock(hashtext('gift:' || uid::text));
   select id into partner from devices
   where couple_id = me.couple_id and user_id is distinct from uid
   order by created_at limit 1;
   if partner is null then return json_build_object('error', 'no_partner'); end if;
-  if (public.gift_boxes(uid) ->> 'available')::integer < 1 then
-    return json_build_object('error', 'none');
+  if not public.gift_owned(me.couple_id, p_sticker) then
+    return json_build_object('error', 'locked');
   end if;
-  insert into gifts (couple_id, from_device, to_device, source, note)
-  values (me.couple_id, me.id, partner, 'box', nullif(left(trim(coalesce(p_note, '')), 80), ''))
+  if (select count(*) from gifts where from_device = me.id and source = 'send' and created_at > now() - interval '1 day') >= 20 then
+    return json_build_object('error', 'too_many');
+  end if;
+  insert into gifts (couple_id, from_device, to_device, source, sticker, note)
+  values (me.couple_id, me.id, partner, 'send', p_sticker, nullif(left(trim(coalesce(p_note, '')), 80), ''))
   returning id into g;
   return json_build_object('gift', g);
 end $$;
+
+create or replace function public.check_sticker_snap() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.kind = 'sticker' and not public.gift_owned(new.couple_id, new.body) then
+    raise exception 'sticker_locked';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists snaps_sticker_owned on snaps;
+create trigger snaps_sticker_owned before insert on snaps
+  for each row when (new.kind = 'sticker') execute function public.check_sticker_snap();
 
 create or replace function public.open_gift(p_gift uuid) returns json
 language plpgsql volatile security definer set search_path = public as $$
@@ -607,6 +639,7 @@ declare
   c gift_codes;
   norm text := regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g');
   g uuid;
+  picked text;
 begin
   if uid is null then raise exception 'no_session'; end if;
   select * into me from devices where user_id = uid and couple_id is not null limit 1;
@@ -627,21 +660,23 @@ begin
     return json_build_object('error', 'used');
   end if;
   insert into gifts (couple_id, to_device, source, sticker, holo)
-  values (me.couple_id, me.id, 'nfc', c.sticker, true)
-  returning id into g;
+  values (me.couple_id, me.id, 'nfc', coalesce(c.sticker, public.random_sticker()), true)
+  returning id, sticker into g, picked;
   update gift_codes set redeemed_at = now(), redeemed_couple = me.couple_id, gift_id = g where code = c.code;
-  return json_build_object('gift', g, 'sticker', c.sticker);
+  return json_build_object('gift', g, 'sticker', picked);
 end $$;
 
-revoke all on function public.sticker_weights() from public, anon, authenticated;
+revoke all on function public.gift_catalog() from public, anon, authenticated;
 revoke all on function public.random_sticker() from public, anon, authenticated;
-revoke all on function public.gift_boxes(uuid) from public, anon, authenticated;
+revoke all on function public.couple_best_streak(uuid) from public, anon, authenticated;
+revoke all on function public.gift_owned(uuid, text) from public, anon, authenticated;
+revoke all on function public.check_sticker_snap() from public, anon, authenticated;
 revoke all on function public.gift_status() from public, anon;
-revoke all on function public.send_gift(text) from public, anon;
+revoke all on function public.send_gift(text, text) from public, anon;
 revoke all on function public.open_gift(uuid) from public, anon;
 revoke all on function public.redeem_code(text) from public, anon;
 grant execute on function public.gift_status() to authenticated;
-grant execute on function public.send_gift(text) to authenticated;
+grant execute on function public.send_gift(text, text) to authenticated;
 grant execute on function public.open_gift(uuid) to authenticated;
 grant execute on function public.redeem_code(text) to authenticated;
 
@@ -754,7 +789,14 @@ create policy "capsule contents insert" on capsule_contents for insert to authen
 create policy "streak read" on streak_days for select to authenticated
   using (couple_id in (select public.my_couple_ids()));
 create policy "streak insert" on streak_days for insert to authenticated
-  with check (couple_id in (select public.my_couple_ids()) and device_id in (select public.my_device_ids()));
+  with check (
+    couple_id in (select public.my_couple_ids())
+    and device_id in (select public.my_device_ids())
+    and day ~ '^\d{4}-\d{2}-\d{2}$'
+    and to_char(day::date, 'YYYY-MM-DD') = day
+    and day between to_char((now() at time zone 'utc') - interval '2 day', 'YYYY-MM-DD')
+                and to_char((now() at time zone 'utc') + interval '1 day', 'YYYY-MM-DD')
+  );
 create policy "streak delete" on streak_days for delete to authenticated
   using (couple_id in (select public.my_couple_ids()));
 

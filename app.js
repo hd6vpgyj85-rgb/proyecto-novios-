@@ -2366,7 +2366,7 @@ function subscribeRealtime() {
       else if (isNew && row.sender !== state.deviceId) {
         if (row.kind === "photo") toast(`${partnerLabel(true)} te envió una instantánea`, "camera", 3500);
         else if (row.kind === "voice") toast(`${partnerLabel(true)} te mandó una nota de voz`, "mic", 3500);
-        else if (row.kind === "sticker") toast(`${partnerLabel(true)} te mandó un sticker: ${STICKER_BY_KEY[row.body] ? STICKER_BY_KEY[row.body].name : "sorpresa"}`, "sticker", 3500);
+        else if (row.kind === "sticker") toast(`${partnerLabel(true)} te mandó ${stickerInfo(row.body) ? stickerInfo(row.body).a : "un regalo"}`, "gift", 3500);
         else toast(`${partnerLabel(true)}: ${row.body.length > 50 ? row.body.slice(0, 50) + "…" : row.body}`, "messageHeart", 3500);
         vibrate([40, 50, 40]);
       }
@@ -4176,7 +4176,6 @@ async function feedPet(btn) {
   const now = petStats();
   if (!now.todayFull) toast(state.partnerId ? `${petName()} comió. Falta que ${partnerLabel()} le dé de comer` : `${petName()} comió`, "utensils", 3600);
   if (!error) pingPet();
-  giftAfterFeed();
   supabase.from("streak_days").upsert(
     { couple_id: state.coupleId, day, device_id: state.deviceId },
     { onConflict: "couple_id,day,device_id", ignoreDuplicates: true }
@@ -4246,384 +4245,467 @@ setInterval(() => {
   }
 }, 60000);
 
-const STICKER_INK = "#3D1838";
-
-const RARITIES = {
-  comun: { name: "Común", color: "#9DB4CC", weight: 13 },
-  raro: { name: "Raro", color: "#4DA8F0", weight: 7 },
-  epico: { name: "Épico", color: "#B07CFF", weight: 7 },
-  legendario: { name: "Legendario", color: "#FFC23D", weight: 3 }
-};
-
 const STICKERS = [
-  { key: "rosa", name: "Rosa", rarity: "comun" },
-  { key: "carta", name: "Carta de amor", rarity: "comun" },
-  { key: "globo", name: "Globo de corazón", rarity: "comun" },
-  { key: "cafe", name: "Café para dos", rarity: "comun" },
-  { key: "pato", name: "Patito", rarity: "raro" },
-  { key: "regalo", name: "Regalo sorpresa", rarity: "raro" },
-  { key: "ramo", name: "Ramo de rosas", rarity: "raro" },
-  { key: "cupcake", name: "Cupcake", rarity: "raro" },
-  { key: "osito", name: "Osito de peluche", rarity: "epico" },
-  { key: "anillo", name: "Anillo", rarity: "epico" },
-  { key: "luna", name: "Luna enamorada", rarity: "legendario" },
-  { key: "corazon", name: "Corazón de cristal", rarity: "legendario" }
+  { key: "corazon", name: "Corazón con listón", a: "un corazón con listón", streak: 3, color: "#F23CA6" },
+  { key: "rosa", name: "Rosa", a: "una rosa", streak: 7, color: "#E8192E" },
+  { key: "carta", name: "Carta de amor", a: "una carta de amor", streak: 10, color: "#F08CB0" },
+  { key: "regalo", name: "Caja de regalo", a: "una caja de regalo", streak: 14, color: "#FFB020" },
+  { key: "pastel", name: "Pastel", a: "un pastel", streak: 21, color: "#FF6F7E" },
+  { key: "ramo", name: "Ramo de flores", a: "un ramo de flores", streak: 30, color: "#EE4D8F" },
+  { key: "champana", name: "Champaña", a: "una champaña", streak: 45, color: "#E0A92E" },
+  { key: "anillo", name: "Anillo", a: "un anillo", streak: 60, color: "#4FB2F2" },
+  { key: "diamante", name: "Diamante", a: "un diamante", streak: 100, color: "#3AA6F0" },
+  { key: "osito", name: "Osito de peluche", a: "un osito de peluche", streak: 150, color: "#C88A52", plush: true },
+  { key: "pato", name: "Patito de peluche", a: "un patito de peluche", streak: 200, color: "#FFD52E", plush: true },
+  { key: "conejo", name: "Conejita de peluche", a: "una conejita de peluche", streak: 365, color: "#FF8AB4", plush: true }
 ];
 
 const STICKER_BY_KEY = Object.fromEntries(STICKERS.map((s) => [s.key, s]));
+const STICKER_ALIAS = { globo: "corazon", cafe: "pastel", cupcake: "pastel", luna: "diamante" };
 let stickerUid = 0;
 
-function skFace(cx, cy, o = {}) {
-  const gap = o.gap || 13;
-  const r = o.r || 4.2;
-  const ink = STICKER_INK;
-  const eyes = o.happy
-    ? `<path d="M${cx - gap - 5} ${cy + 1} Q${cx - gap} ${cy - 6} ${cx - gap + 5} ${cy + 1} M${cx + gap - 5} ${cy + 1} Q${cx + gap} ${cy - 6} ${cx + gap + 5} ${cy + 1}" fill="none" stroke="${ink}" stroke-width="3.4" stroke-linecap="round"/>`
-    : `<g class="sk-blink"><ellipse cx="${cx - gap}" cy="${cy}" rx="${r}" ry="${r * 1.2}" fill="${ink}"/><ellipse cx="${cx + gap}" cy="${cy}" rx="${r}" ry="${r * 1.2}" fill="${ink}"/><circle cx="${cx - gap + 1.4}" cy="${cy - 1.8}" r="${r * 0.38}" fill="#fff"/><circle cx="${cx + gap + 1.4}" cy="${cy - 1.8}" r="${r * 0.38}" fill="#fff"/></g>`;
-  const mouth = o.open
-    ? `<path d="M${cx - 5} ${cy + 7} Q${cx} ${cy + 15} ${cx + 5} ${cy + 7} Z" fill="#7A1E3A"/>`
-    : `<path d="M${cx - 4.5} ${cy + 7} Q${cx} ${cy + 11.5} ${cx + 4.5} ${cy + 7}" fill="none" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>`;
-  const cheeks = o.noCheeks ? "" : `<ellipse cx="${cx - gap - 8}" cy="${cy + 7}" rx="5.5" ry="3.4" fill="#FF6B95" opacity=".55"/><ellipse cx="${cx + gap + 8}" cy="${cy + 7}" rx="5.5" ry="3.4" fill="#FF6B95" opacity=".55"/>`;
-  return `<g class="sk-face">${cheeks}${eyes}${mouth}</g>`;
+function stickerKey(key) {
+  const k = STICKER_ALIAS[key] || key;
+  return STICKER_BY_KEY[k] ? k : null;
 }
 
-function skSpark(x, y, s = 1, color = "#FFE27A", cls = "sk-twinkle") {
-  return `<path class="${cls}" d="M${x} ${y - 9 * s} Q${x + 1.6 * s} ${y - 1.6 * s} ${x + 9 * s} ${y} Q${x + 1.6 * s} ${y + 1.6 * s} ${x} ${y + 9 * s} Q${x - 1.6 * s} ${y + 1.6 * s} ${x - 9 * s} ${y} Q${x - 1.6 * s} ${y - 1.6 * s} ${x} ${y - 9 * s}Z" fill="${color}"/>`;
+function gStops(stops) {
+  return stops.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}"${a !== undefined ? ` stop-opacity="${a}"` : ""}/>`).join("");
 }
 
-function skHeart(x, y, s = 1, fill = "#FF4D7A", cls = "") {
-  return `<path class="${cls}" d="M${x} ${y + 8 * s} C${x - 11 * s} ${y + 1 * s} ${x - 12 * s} ${y - 8 * s} ${x - 6 * s} ${y - 9.5 * s} C${x - 2.5 * s} ${y - 10.5 * s} ${x} ${y - 7 * s} ${x} ${y - 5 * s} C${x} ${y - 7 * s} ${x + 2.5 * s} ${y - 10.5 * s} ${x + 6 * s} ${y - 9.5 * s} C${x + 12 * s} ${y - 8 * s} ${x + 11 * s} ${y + 1 * s} ${x} ${y + 8 * s}Z" fill="${fill}"/>`;
+function gLin(id, x1, y1, x2, y2, stops) {
+  return `<linearGradient id="${id}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${gStops(stops)}</linearGradient>`;
+}
+
+function gRad(id, cx, cy, r, stops) {
+  return `<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${r}">${gStops(stops)}</radialGradient>`;
+}
+
+function gSpark(x, y, s = 1, color = "#FFFFFF", cls = "sk-twinkle") {
+  return `<path class="${cls}" d="M${x} ${y - 10 * s} Q${x + 1.5 * s} ${y - 1.5 * s} ${x + 10 * s} ${y} Q${x + 1.5 * s} ${y + 1.5 * s} ${x} ${y + 10 * s} Q${x - 1.5 * s} ${y + 1.5 * s} ${x - 10 * s} ${y} Q${x - 1.5 * s} ${y - 1.5 * s} ${x} ${y - 10 * s}Z" fill="${color}"/>`;
+}
+
+function gGlint(id, clip, h = 220) {
+  return `<g clip-path="url(#${id})"><rect class="sk-glint" x="-60" y="-10" width="26" height="${h}" fill="#fff" opacity=".55" transform="skewX(-22)"/></g>`;
+}
+
+function gRose(id, cx, cy, r, c) {
+  return `<g class="sk-bloom" style="transform-origin:${cx}px ${cy + r}px">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id})"/>
+    <path d="M${cx - r * 0.92} ${cy + r * 0.05} C${cx - r * 0.8} ${cy + r * 0.85} ${cx + r * 0.55} ${cy + r * 1.05} ${cx + r * 0.95} ${cy + r * 0.15} C${cx + r * 0.45} ${cy + r * 0.65} ${cx - r * 0.35} ${cy + r * 0.62} ${cx - r * 0.92} ${cy + r * 0.05}Z" fill="${c[2]}" opacity=".55"/>
+    <path d="M${cx - r * 0.7} ${cy - r * 0.2} C${cx - r * 0.55} ${cy + r * 0.45} ${cx + r * 0.4} ${cy + r * 0.55} ${cx + r * 0.72} ${cy - r * 0.08} C${cx + r * 0.25} ${cy + r * 0.25} ${cx - r * 0.3} ${cy + r * 0.2} ${cx - r * 0.7} ${cy - r * 0.2}Z" fill="${c[0]}" opacity=".7"/>
+    <path d="M${cx - r * 0.42} ${cy - r * 0.18} C${cx - r * 0.42} ${cy - r * 0.62} ${cx + r * 0.42} ${cy - r * 0.62} ${cx + r * 0.42} ${cy - r * 0.18} C${cx + r * 0.42} ${cy + r * 0.2} ${cx - r * 0.42} ${cy + r * 0.2} ${cx - r * 0.42} ${cy - r * 0.18}Z" fill="${c[2]}" opacity=".55"/>
+    <path d="M${cx - r * 0.22} ${cy - r * 0.25} C${cx - r * 0.1} ${cy - r * 0.5} ${cx + r * 0.3} ${cy - r * 0.42} ${cx + r * 0.22} ${cy - r * 0.12} C${cx + r * 0.12} ${cy + r * 0.08} ${cx - r * 0.18} ${cy + r * 0.02} ${cx - r * 0.05} ${cy - r * 0.2}" fill="none" stroke="${c[3]}" stroke-width="${Math.max(1.4, r * 0.08)}" stroke-linecap="round" opacity=".55"/>
+    <ellipse cx="${cx - r * 0.45}" cy="${cy - r * 0.5}" rx="${r * 0.22}" ry="${r * 0.12}" transform="rotate(-35 ${cx - r * 0.45} ${cy - r * 0.5})" fill="#fff" opacity=".55"/>
+  </g>`;
 }
 
 const STICKER_ART = {
+  corazon: (id) => `
+    <defs>
+      ${gRad(id + "h", "34%", "28%", "78%", [[0, "#FFA6E6"], [0.42, "#F23CA6"], [0.85, "#B5127A"], [1, "#8E0A5E"]])}
+      ${gRad(id + "d", "72%", "86%", "62%", [[0, "#5E0640", 0.55], [1, "#5E0640", 0]])}
+      ${gLin(id + "r", 0, 0, 0, 1, [[0, "#FFF4B8"], [0.45, "#FAC84A"], [1, "#C98414"]])}
+      ${gLin(id + "k", 0, 0, 1, 0, [[0, "#9C5A08"], [1, "#D28A16"]])}
+      <clipPath id="${id}rc"><path d="M22 112 C62 130 138 122 182 86 L180 68 C136 104 64 112 24 94 Z"/></clipPath>
+    </defs>
+    <g class="sk-beat">
+      <path d="M34 108 C18 104 10 94 14 84 C24 90 32 92 42 94 Z" fill="url(#${id}k)"/>
+      <path d="M168 82 C184 76 192 64 188 56 C178 64 170 68 160 70 Z" fill="url(#${id}k)"/>
+      <path d="M100 170 C58 142 26 114 26 76 C26 48 48 30 71 30 C85 30 95 38 100 50 C105 38 115 30 129 30 C152 30 174 48 174 76 C174 114 142 142 100 170Z" fill="url(#${id}h)"/>
+      <path d="M100 170 C58 142 26 114 26 76 C26 48 48 30 71 30 C85 30 95 38 100 50 C105 38 115 30 129 30 C152 30 174 48 174 76 C174 114 142 142 100 170Z" fill="url(#${id}d)"/>
+      <ellipse cx="64" cy="60" rx="22" ry="12" transform="rotate(-38 64 60)" fill="#fff" opacity=".6"/>
+      <ellipse cx="138" cy="48" rx="9" ry="5" transform="rotate(20 138 48)" fill="#fff" opacity=".4"/>
+      <path d="M22 112 C62 130 138 122 182 86 L180 68 C136 104 64 112 24 94 Z" fill="url(#${id}r)"/>
+      <path d="M26 99 C64 116 134 108 178 74" fill="none" stroke="#FFFBE0" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+      <path d="M24 110 C64 126 136 118 181 84" fill="none" stroke="#A8650C" stroke-width="2" opacity=".55"/>
+      ${gGlint(id + "rc")}
+    </g>
+    ${gSpark(160, 132, 0.8, "#FFE7A8", "sk-twinkle d2")}${gSpark(36, 36, 0.7, "#FFFFFF")}`,
+
   rosa: (id) => `
     <defs>
-      <radialGradient id="${id}r" cx="45%" cy="35%" r="70%"><stop offset="0" stop-color="#FF7B95"/><stop offset=".6" stop-color="#F0335A"/><stop offset="1" stop-color="#B8123A"/></radialGradient>
-    </defs><!--main-->
-    <g class="sk-sway">
-      <path d="M100 104 C97 132 105 152 100 184" fill="none" stroke="${STICKER_INK}" stroke-width="12" stroke-linecap="round"/>
-      <path d="M100 104 C97 132 105 152 100 184" fill="none" stroke="#45B26B" stroke-width="7" stroke-linecap="round"/>
-      <path class="sk-leaf-l" d="M100 146 C82 128 60 130 52 146 C70 158 88 156 100 146Z" fill="#4CC07A" stroke="${STICKER_INK}" stroke-width="3.2" stroke-linejoin="round"/>
-      <path d="M98 146 C84 142 72 143 60 146" fill="none" stroke="#2F8F55" stroke-width="2.4" stroke-linecap="round"/>
-      <path class="sk-leaf-r" d="M101 162 C120 146 142 150 148 164 C130 174 112 172 101 162Z" fill="#4CC07A" stroke="${STICKER_INK}" stroke-width="3.2" stroke-linejoin="round"/>
-      <path d="M104 162 C118 159 130 160 140 164" fill="none" stroke="#2F8F55" stroke-width="2.4" stroke-linecap="round"/>
-      <g class="sk-bloom">
-        <path d="M66 64 C62 34 90 22 100 38 C110 22 138 34 134 64 C126 58 112 58 100 66 C88 58 74 58 66 64Z" fill="#FF5A7C" stroke="${STICKER_INK}" stroke-width="3.4" stroke-linejoin="round"/>
-        <path d="M60 66 C58 98 80 114 100 114 C120 114 142 98 140 66 C130 82 116 88 100 88 C84 88 70 82 60 66Z" fill="url(#${id}r)" stroke="${STICKER_INK}" stroke-width="3.4" stroke-linejoin="round"/>
-        <path d="M80 68 C80 50 120 50 120 68 C120 84 80 84 80 68Z" fill="#D41E4A" stroke="${STICKER_INK}" stroke-width="3.2"/>
-        <path d="M90 66 C92 58 108 58 110 66 C110 74 96 76 94 68 C94 64 100 62 103 65" fill="none" stroke="#8E0F2E" stroke-width="3" stroke-linecap="round"/>
-        <path d="M64 72 C74 98 126 98 136 72 C126 84 112 90 100 90 C88 90 74 84 64 72Z" fill="#FF6E8C" stroke="${STICKER_INK}" stroke-width="3.2" stroke-linejoin="round"/>
-        <path d="M74 44 C78 38 86 36 90 40" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".65"/>
-        <circle cx="122" cy="96" r="3.4" fill="#fff" opacity=".8"/>
-      </g>
-    </g>
-<!--front-->
-    <path class="sk-petal" d="M150 64 C160 60 168 68 162 76 C156 82 146 76 150 64Z" fill="#FF5A7C" stroke="${STICKER_INK}" stroke-width="2.6"/>
-    ${skSpark(46, 42, 1.1)}${skSpark(156, 124, 0.7, "#FFFFFF", "sk-twinkle d2")}`,
-
-  carta: (id) => `<!--main-->
-    <g class="sk-float">
-      <path d="M40 92 L100 48 L160 92 Z" fill="#F7A9C0" stroke="${STICKER_INK}" stroke-width="3.4" stroke-linejoin="round" class="sk-flap-open"/>
-      <g class="sk-letter">
-        <rect x="54" y="66" width="92" height="76" rx="7" fill="#FFFDF8" stroke="${STICKER_INK}" stroke-width="3.2"/>
-        <path d="M68 86 H124 M68 98 H132 M68 110 H112" stroke="#E7C6D3" stroke-width="4" stroke-linecap="round"/>
-        ${skHeart(124, 120, 0.9, "#FF4D7A")}
-      </g>
-      <path d="M40 92 L100 132 L160 92 L160 158 Q160 168 150 168 L50 168 Q40 168 40 158 Z" fill="#FFC6D6" stroke="${STICKER_INK}" stroke-width="3.4" stroke-linejoin="round"/>
-      <path d="M40 164 L88 124 M160 164 L112 124" stroke="#F59DB8" stroke-width="3" stroke-linecap="round"/>
-      <g class="sk-flap">
-        <path d="M40 92 Q40 82 50 82 L150 82 Q160 82 160 92 L100 134 Z" fill="#FFB0C7" stroke="${STICKER_INK}" stroke-width="3.4" stroke-linejoin="round"/>
-        <circle cx="100" cy="124" r="14" fill="#E8284F" stroke="${STICKER_INK}" stroke-width="3"/>
-        ${skHeart(100, 125, 0.75, "#FFE3EC")}
-      </g>
-    </g>
-<!--front-->
-    <g class="sk-rise">${skHeart(70, 52, 0.8, "#FF4D7A")}${skHeart(132, 40, 0.65, "#FF8FB0")}${skHeart(100, 30, 0.55, "#FF4D7A")}</g>
-    ${skSpark(30, 70, 0.8)}${skSpark(172, 128, 0.9, "#FFE27A", "sk-twinkle d2")}`,
-
-  globo: (id) => `
-    <defs>
-      <linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8FB0"/><stop offset=".55" stop-color="#FF3E6C"/><stop offset="1" stop-color="#D81E4E"/></linearGradient>
-    </defs><!--main-->
-    <g class="sk-float">
-      <path class="sk-string" d="M100 140 C90 152 112 162 100 174 C92 182 100 190 106 194" fill="none" stroke="${STICKER_INK}" stroke-width="3" stroke-linecap="round"/>
-      <g class="sk-balloon">
-        <path d="M100 138 C58 110 36 86 36 62 C36 40 54 26 72 26 C86 26 96 36 100 46 C104 36 114 26 128 26 C146 26 164 40 164 62 C164 86 142 110 100 138Z" fill="url(#${id}g)" stroke="${STICKER_INK}" stroke-width="3.6" stroke-linejoin="round"/>
-        <path d="M93 136 L107 136 L104 145 L96 145 Z" fill="#D81E4E" stroke="${STICKER_INK}" stroke-width="3" stroke-linejoin="round"/>
-        <path class="sk-shine" d="M56 52 C58 42 66 38 74 38" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".75"/>
-        <circle cx="54" cy="66" r="3.6" fill="#fff" opacity=".75"/>
-        ${skFace(100, 76, { gap: 15, r: 4.6 })}
-      </g>
-    </g>
-<!--front-->${skSpark(166, 30, 0.9)}${skSpark(34, 120, 0.7, "#FFFFFF", "sk-twinkle d2")}`,
-
-  cafe: (id) => `<!--main-->
-    <g class="sk-wobble">
-      <path d="M150 104 C178 102 180 148 146 150" fill="none" stroke="${STICKER_INK}" stroke-width="17" stroke-linecap="round"/>
-      <path d="M150 104 C178 102 180 148 146 150" fill="none" stroke="#FFF4EA" stroke-width="10" stroke-linecap="round"/>
-      <path d="M48 86 L152 86 L144 166 Q142 180 128 180 L72 180 Q58 180 56 166 Z" fill="#FFF4EA" stroke="${STICKER_INK}" stroke-width="3.6" stroke-linejoin="round"/>
-      <path d="M53 128 L147 128 L145 146 L55 146 Z" fill="#FF8FB0"/>
-      <path d="M53 128 L147 128 M55 146 L145 146" stroke="${STICKER_INK}" stroke-width="2.6"/>
-      <ellipse cx="100" cy="86" rx="52" ry="12" fill="#8B4A2B" stroke="${STICKER_INK}" stroke-width="3.6"/>
-      <ellipse cx="100" cy="86" rx="40" ry="7.5" fill="#C98552"/>
-      ${skHeart(100, 86, 0.75, "#FFF1E0")}
-      ${skFace(100, 104, { happy: true, gap: 16 })}
-      ${skHeart(100, 137, 0.6, "#fff")}
-    </g>
-<!--front-->
-    <g class="sk-steam-g">
-      <path class="sk-steam s1" d="M80 72 C70 60 90 52 80 38" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".9"/>
-      <path class="sk-steam s2" d="M120 72 C110 60 130 52 120 38" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".9"/>
-      <g class="sk-steam s3">${skHeart(100, 46, 1.1, "#FF8FB0")}</g>
-    </g>
-    ${skSpark(36, 60, 0.8)}${skSpark(170, 60, 0.6, "#FFFFFF", "sk-twinkle d2")}`,
-
-  pato: (id) => `
-    <defs>
-      <radialGradient id="${id}d" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#FFF3A8"/><stop offset=".6" stop-color="#FFD84D"/><stop offset="1" stop-color="#F2B521"/></radialGradient>
+      ${gRad(id + "p", "38%", "30%", "80%", [[0, "#FF7A7A"], [0.5, "#E8192E"], [1, "#8C0716"]])}
+      ${gLin(id + "l", 0, 0, 1, 0, [[0, "#F0414F"], [1, "#B30E1F"]])}
+      ${gLin(id + "r", 0, 0, 1, 0, [[0, "#B10C1C"], [1, "#7A0612"]])}
+      ${gLin(id + "g", 0, 0, 1, 1, [[0, "#7DEA74"], [0.5, "#33B84A"], [1, "#137A2A"]])}
+      ${gLin(id + "s", 0, 0, 1, 0, [[0, "#2C9A3C"], [0.5, "#58D062"], [1, "#1D7A2E"]])}
     </defs>
-    <g class="sk-ripple"><ellipse cx="100" cy="186" rx="66" ry="9" fill="none" stroke="#9FDBFF" stroke-width="3.4"/></g><!--main-->
-    <g class="sk-waddle">
-      <ellipse cx="80" cy="184" rx="15" ry="7" fill="#FF9A3C" stroke="${STICKER_INK}" stroke-width="3"/>
-      <ellipse cx="120" cy="184" rx="15" ry="7" fill="#FF9A3C" stroke="${STICKER_INK}" stroke-width="3"/>
-      <path class="sk-wing-l" d="M50 128 C30 132 26 156 42 164 C54 168 62 156 62 146Z" fill="#FFCF3A" stroke="${STICKER_INK}" stroke-width="3.2" stroke-linejoin="round"/>
-      <path class="sk-wing-r" d="M150 128 C170 132 174 156 158 164 C146 168 138 156 138 146Z" fill="#FFCF3A" stroke="${STICKER_INK}" stroke-width="3.2" stroke-linejoin="round"/>
-      <ellipse cx="100" cy="142" rx="54" ry="42" fill="url(#${id}d)" stroke="${STICKER_INK}" stroke-width="3.6"/>
-      <ellipse cx="100" cy="152" rx="32" ry="24" fill="#FFF0A6" opacity=".8"/>
-      <path d="M100 118 L100 182" stroke="#E8B320" stroke-width="2.4" stroke-dasharray="4 5" stroke-linecap="round"/>
-      <g class="sk-head">
-        <path d="M94 34 C88 20 102 14 104 26 C110 16 122 24 112 34" fill="#FFD84D" stroke="${STICKER_INK}" stroke-width="3" stroke-linejoin="round"/>
-        <circle cx="100" cy="74" r="42" fill="url(#${id}d)" stroke="${STICKER_INK}" stroke-width="3.6"/>
-        <path d="M84 92 C90 82 110 82 116 92 C112 104 88 104 84 92Z" fill="#FF9F43" stroke="${STICKER_INK}" stroke-width="3" stroke-linejoin="round"/>
-        <path d="M87 93 Q100 97 113 93" fill="none" stroke="#C9661C" stroke-width="2.4" stroke-linecap="round"/>
-        <g class="sk-blink"><ellipse cx="84" cy="70" rx="5.4" ry="6.6" fill="${STICKER_INK}"/><ellipse cx="116" cy="70" rx="5.4" ry="6.6" fill="${STICKER_INK}"/><circle cx="86" cy="67.5" r="2" fill="#fff"/><circle cx="118" cy="67.5" r="2" fill="#fff"/></g>
-        <ellipse cx="70" cy="86" rx="7" ry="4.2" fill="#FF7FA0" opacity=".6"/>
-        <ellipse cx="130" cy="86" rx="7" ry="4.2" fill="#FF7FA0" opacity=".6"/>
-        <g transform="translate(132 48) rotate(18)"><path d="M0 0 L-12 -8 L-12 8Z M0 0 L12 -8 L12 8Z" fill="#7BC6FF" stroke="${STICKER_INK}" stroke-width="2.6" stroke-linejoin="round"/><circle r="4" fill="#4DA8F0" stroke="${STICKER_INK}" stroke-width="2"/></g>
+    <g class="sk-sway">
+      <path d="M100 124 C101 146 97 164 90 190" fill="none" stroke="url(#${id}s)" stroke-width="9" stroke-linecap="round"/>
+      <g class="sk-leaf-r"><path d="M97 152 C114 132 144 130 156 140 C140 158 116 162 97 152Z" fill="url(#${id}g)"/><path d="M100 151 C118 146 136 142 150 141" fill="none" stroke="#1A7A2C" stroke-width="2" opacity=".6"/></g>
+      <g class="sk-bud">
+        <path d="M60 70 C56 40 80 18 100 22 C120 18 144 40 140 70 C140 104 122 128 100 130 C78 128 60 104 60 70Z" fill="url(#${id}p)"/>
+        <path d="M76 40 C86 30 114 30 124 40 C116 50 106 54 100 54 C94 54 84 50 76 40Z" fill="#6A0410" opacity=".75"/>
+        <path d="M86 42 C92 36 108 36 114 42 C108 48 92 48 86 42Z" fill="#C3102A"/>
+        <path d="M138 72 C136 108 118 128 100 130 C112 112 118 88 110 56 C122 58 133 64 138 72Z" fill="url(#${id}r)"/>
+        <path d="M62 74 C66 108 86 128 104 128 C90 112 84 90 92 58 C80 60 68 66 62 74Z" fill="url(#${id}l)"/>
+        <path d="M92 58 C86 84 90 108 104 128" fill="none" stroke="#FF8A8A" stroke-width="2.4" opacity=".55"/>
+        <ellipse cx="76" cy="76" rx="6" ry="17" transform="rotate(14 76 76)" fill="#fff" opacity=".4"/>
+        <ellipse cx="94" cy="32" rx="9" ry="3.6" fill="#fff" opacity=".35"/>
+        <path d="M100 128 C84 132 68 124 58 110 C74 114 86 116 96 118Z" fill="url(#${id}g)"/>
+        <path d="M100 128 C116 132 132 124 142 110 C126 114 114 116 104 118Z" fill="url(#${id}g)"/>
+        <path d="M100 132 C92 124 92 112 100 104 C108 112 108 124 100 132Z" fill="url(#${id}g)"/>
+        <circle class="sk-dew" cx="124" cy="92" r="4.5" fill="#fff" opacity=".85"/>
       </g>
     </g>
-<!--front-->${skSpark(34, 46, 0.8)}${skSpark(170, 96, 0.7, "#FFFFFF", "sk-twinkle d2")}`,
+    ${gSpark(150, 52, 0.75, "#FFFFFF")}${gSpark(46, 132, 0.6, "#FFD6D6", "sk-twinkle d2")}`,
+
+  carta: (id) => `
+    <defs>
+      ${gLin(id + "b", 0, 0, 0, 1, [[0, "#FFFFFF"], [1, "#F6D7E3"]])}
+      ${gLin(id + "f", 0, 0, 0, 1, [[0, "#FFE3EE"], [1, "#F3B6CC"]])}
+      ${gLin(id + "i", 0, 0, 0, 1, [[0, "#F08CB0"], [1, "#D9608C"]])}
+      ${gRad(id + "s", "35%", "30%", "75%", [[0, "#FF7A86"], [0.55, "#E2142E"], [1, "#940A1C"]])}
+      ${gLin(id + "p", 0, 0, 0, 1, [[0, "#FFFDF6"], [1, "#F4E8D6"]])}
+    </defs>
+    <g class="sk-float">
+      <path d="M34 78 L100 40 L166 78 Z" fill="url(#${id}i)" class="sk-back-flap"/>
+      <g class="sk-letter">
+        <rect x="52" y="52" width="96" height="70" rx="6" fill="url(#${id}p)"/>
+        <rect x="64" y="66" width="52" height="5" rx="2.5" fill="#E9C9D6"/>
+        <rect x="64" y="78" width="70" height="5" rx="2.5" fill="#E9C9D6"/>
+        <rect x="64" y="90" width="44" height="5" rx="2.5" fill="#E9C9D6"/>
+      </g>
+      <rect x="34" y="76" width="132" height="84" rx="10" fill="url(#${id}b)"/>
+      <path d="M34 156 L92 112 Q100 106 108 112 L166 156 Z" fill="#F7DCE7"/>
+      <path class="sk-flap" d="M34 80 L94 122 Q100 126 106 122 L166 80 Q166 76 160 76 L40 76 Q34 76 34 80Z" fill="url(#${id}f)"/>
+      <path d="M40 84 L96 122" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+      <g class="sk-seal">
+        <circle cx="100" cy="120" r="17" fill="url(#${id}s)"/>
+        <path d="M100 130 C90 124 88 118 90 114 C92 110 98 110 100 115 C102 110 108 110 110 114 C112 118 110 124 100 130Z" fill="#FFB3BE" opacity=".9"/>
+        <ellipse cx="93" cy="111" rx="5" ry="3" transform="rotate(-30 93 111)" fill="#fff" opacity=".55"/>
+      </g>
+    </g>
+    <g class="sk-rise">
+      <path d="M100 52 C94 48 92 44 94 41 C96 38 99 39 100 42 C101 39 104 38 106 41 C108 44 106 48 100 52Z" fill="#FF5C8A"/>
+    </g>
+    ${gSpark(160, 50, 0.75, "#FFFFFF")}${gSpark(40, 58, 0.6, "#FFD1E0", "sk-twinkle d2")}`,
 
   regalo: (id) => `
     <defs>
-      <linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B793FF"/><stop offset="1" stop-color="#7F52E8"/></linearGradient>
-    </defs><!--main-->
+      ${gLin(id + "bf", 0, 0, 0, 1, [[0, "#FFC948"], [1, "#F08A12"]])}
+      ${gLin(id + "bs", 0, 0, 0, 1, [[0, "#E98C12"], [1, "#B35606"]])}
+      ${gLin(id + "lt", 0, 0, 1, 1, [[0, "#FFE98C"], [1, "#FFC33C"]])}
+      ${gLin(id + "lf", 0, 0, 0, 1, [[0, "#FFBD3A"], [1, "#EC8A10"]])}
+      ${gLin(id + "ls", 0, 0, 0, 1, [[0, "#DA7E0C"], [1, "#AA5208"]])}
+      ${gLin(id + "r", 0, 0, 0, 1, [[0, "#FF6464"], [1, "#D01826"]])}
+      ${gLin(id + "rd", 0, 0, 0, 1, [[0, "#D52632"], [1, "#8E0E16"]])}
+      ${gRad(id + "bw", "40%", "35%", "70%", [[0, "#FF7C7C"], [0.6, "#E3202E"], [1, "#A40F1A"]])}
+    </defs>
     <g class="sk-hop">
-      <rect x="48" y="102" width="104" height="80" rx="10" fill="url(#${id}b)" stroke="${STICKER_INK}" stroke-width="3.6"/>
-      <rect x="91" y="102" width="18" height="80" fill="#FFD35A" stroke="${STICKER_INK}" stroke-width="3"/>
-      ${skFace(100, 140, { gap: 24, r: 4.4, open: true })}
+      <path d="M46 112 L108 124 L108 180 L50 168 Z" fill="url(#${id}bf)"/>
+      <path d="M108 124 L158 108 L154 164 L108 180 Z" fill="url(#${id}bs)"/>
+      <path d="M72 117 L84 119.4 L84 175 L73 172.8 Z" fill="url(#${id}r)"/>
+      <path d="M128 117.6 L138 114.4 L136 169.6 L128 173 Z" fill="url(#${id}rd)"/>
+      <path d="M54 124 L54 160" stroke="#FFE7A6" stroke-width="4" stroke-linecap="round" opacity=".6"/>
       <g class="sk-lid">
-        <rect x="40" y="82" width="120" height="28" rx="8" fill="#C7A8FF" stroke="${STICKER_INK}" stroke-width="3.6"/>
-        <rect x="91" y="82" width="18" height="28" fill="#FFD35A" stroke="${STICKER_INK}" stroke-width="3"/>
-        <path d="M100 82 C82 58 56 62 64 76 C70 86 90 84 100 82Z" fill="#FF6B95" stroke="${STICKER_INK}" stroke-width="3.2" stroke-linejoin="round"/>
-        <path d="M100 82 C118 58 144 62 136 76 C130 86 110 84 100 82Z" fill="#FF6B95" stroke="${STICKER_INK}" stroke-width="3.2" stroke-linejoin="round"/>
-        <ellipse cx="100" cy="81" rx="8" ry="7" fill="#FF4D7A" stroke="${STICKER_INK}" stroke-width="3"/>
-        <path d="M50 90 H70" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".6"/>
+        <path d="M38 92 L106 106 L106 124 L40 110 Z" fill="url(#${id}lf)"/>
+        <path d="M106 106 L166 88 L166 104 L106 124 Z" fill="url(#${id}ls)"/>
+        <path d="M38 92 L106 106 L166 88 L100 76 Z" fill="url(#${id}lt)"/>
+        <path d="M70 98.6 L82 101 L82 118.9 L70 116.4 Z" fill="url(#${id}r)"/>
+        <path d="M128 99.4 L140 95.8 L140 112.7 L128 116.7 Z" fill="url(#${id}rd)"/>
+        <path d="M70 98.6 L82 101 L142.7 83.8 L131 81.6 Z" fill="url(#${id}r)"/>
+        <path d="M128 99.4 L140 95.8 L73.2 82.9 L60.7 86.1 Z" fill="url(#${id}r)"/>
+        <path d="M44 94 L100 105.5" stroke="#FFF3C4" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+        <g class="sk-bow">
+          <path d="M102 90 C84 62 54 54 58 74 C61 88 86 92 102 90Z" fill="url(#${id}bw)"/>
+          <path d="M102 90 C118 60 152 52 148 72 C145 88 120 92 102 90Z" fill="url(#${id}bw)"/>
+          <path d="M100 88 C88 74 72 68 68 74 C72 80 86 86 100 88Z" fill="#8E0E16" opacity=".45"/>
+          <path d="M104 88 C116 72 134 66 138 72 C134 80 118 86 104 88Z" fill="#8E0E16" opacity=".45"/>
+          <ellipse cx="102" cy="89" rx="12" ry="9" fill="url(#${id}bw)"/>
+          <ellipse cx="98" cy="86" rx="4.5" ry="2.6" fill="#fff" opacity=".6"/>
+          <ellipse cx="66" cy="66" rx="5" ry="2.6" transform="rotate(-25 66 66)" fill="#fff" opacity=".55"/>
+        </g>
       </g>
     </g>
-<!--front-->
-    <g class="sk-burst">
-      ${skSpark(70, 60, 0.9)}${skSpark(132, 52, 1.1, "#FFFFFF")}${skHeart(100, 46, 0.9, "#FF6B95")}
-    </g>
-    ${skSpark(30, 120, 0.7, "#FFE27A", "sk-twinkle d2")}${skSpark(172, 140, 0.8)}`,
+    ${gSpark(164, 56, 0.8, "#FFF2B8")}${gSpark(34, 140, 0.6, "#FFFFFF", "sk-twinkle d2")}`,
 
-  ramo: (id) => {
-    const rose = (x, y, c1, c2, cls) => `<g class="${cls}">
-      <circle cx="${x}" cy="${y}" r="21" fill="${c1}" stroke="${STICKER_INK}" stroke-width="3.2"/>
-      <path d="M${x - 12} ${y + 2} C${x - 12} ${y - 14} ${x + 12} ${y - 14} ${x + 12} ${y + 2}" fill="none" stroke="${c2}" stroke-width="3.4" stroke-linecap="round"/>
-      <path d="M${x - 6} ${y} C${x - 5} ${y - 7} ${x + 6} ${y - 7} ${x + 6} ${y} C${x + 6} ${y + 6} ${x - 2} ${y + 6} ${x - 2} ${y + 1}" fill="none" stroke="${c2}" stroke-width="3" stroke-linecap="round"/>
-      <path d="M${x - 16} ${y + 8} Q${x} ${y + 20} ${x + 16} ${y + 8}" fill="none" stroke="${c2}" stroke-width="3" stroke-linecap="round"/>
-    </g>`;
-    return `<!--main-->
-    <g class="sk-sway">
-      <path d="M62 86 C50 70 54 56 68 60 M138 86 C150 70 146 56 132 60" fill="none" stroke="${STICKER_INK}" stroke-width="3"/>
-      <path d="M60 92 C40 84 40 64 56 62 C66 62 70 74 70 90Z" fill="#4CC07A" stroke="${STICKER_INK}" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M140 92 C160 84 160 64 144 62 C134 62 130 74 130 90Z" fill="#4CC07A" stroke="${STICKER_INK}" stroke-width="3" stroke-linejoin="round"/>
-      ${rose(72, 78, "#FF8FB0", "#D9466F", "sk-f1")}
-      ${rose(128, 78, "#FFB15C", "#D9772A", "sk-f3")}
-      ${rose(100, 56, "#F0335A", "#9E0F33", "sk-f2")}
-      <g fill="#fff" stroke="${STICKER_INK}" stroke-width="2"><circle cx="54" cy="104" r="4.5"/><circle cx="146" cy="102" r="4.5"/><circle cx="100" cy="30" r="4"/><circle cx="80" cy="44" r="3.4"/><circle cx="122" cy="44" r="3.4"/></g>
-      <path d="M50 98 L150 98 L112 184 Q100 192 88 184 Z" fill="#FFE3EC" stroke="${STICKER_INK}" stroke-width="3.6" stroke-linejoin="round"/>
-      <path d="M50 98 L100 116 L150 98" fill="none" stroke="${STICKER_INK}" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M72 108 L94 176 M128 108 L106 176" stroke="#F6BDD0" stroke-width="3" stroke-linecap="round"/>
-      <g class="sk-bow">
-        <path d="M100 146 C84 130 66 136 72 148 C76 156 92 152 100 146Z M100 146 C116 130 134 136 128 148 C124 156 108 152 100 146Z" fill="#F36A9B" stroke="${STICKER_INK}" stroke-width="3" stroke-linejoin="round"/>
-        <path d="M96 150 L86 172 M104 150 L114 172" stroke="#F36A9B" stroke-width="6" stroke-linecap="round"/>
-        <path d="M96 150 L86 172 M104 150 L114 172" stroke="${STICKER_INK}" stroke-width="2" stroke-linecap="round" opacity=".35"/>
-        <circle cx="100" cy="147" r="6.5" fill="#E8417F" stroke="${STICKER_INK}" stroke-width="2.6"/>
-      </g>
+  pastel: (id) => {
+    const berries = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = Math.PI * (0.05 + (0.9 * i) / 8);
+      berries.push([100 + 50 * Math.cos(a), 100 + 15 * Math.sin(a), 7.2]);
+    }
+    const back = [];
+    for (let i = 1; i <= 5; i++) {
+      const a = Math.PI + Math.PI * (i / 6);
+      back.push([100 + 48 * Math.cos(a), 100 + 14 * Math.sin(a), 5.4]);
+    }
+    const drops = [];
+    for (let i = 0; i <= 6; i++) {
+      const a = Math.PI * (0.1 + (0.8 * i) / 6);
+      drops.push([100 + 54 * Math.cos(a), 146 + 12 * Math.sin(a)]);
+    }
+    const b = ([x, y, r]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="url(#${id}b)"/><circle cx="${(x - r * 0.35).toFixed(1)}" cy="${(y - r * 0.4).toFixed(1)}" r="${(r * 0.3).toFixed(1)}" fill="#fff" opacity=".75"/>`;
+    const candle = (x, y, d) => `
+      <rect x="${x - 5}" y="${y}" width="10" height="30" rx="4" fill="url(#${id}c)"/>
+      <path d="M${x - 5} ${y + 8} L${x + 5} ${y + 4} M${x - 5} ${y + 18} L${x + 5} ${y + 14}" stroke="#FF8FB1" stroke-width="2.4" opacity=".75"/>
+      <line x1="${x}" y1="${y}" x2="${x}" y2="${y - 5}" stroke="#4A3528" stroke-width="2" stroke-linecap="round"/>
+      <circle class="sk-glow" cx="${x}" cy="${y - 13}" r="15" fill="url(#${id}g)" style="animation-delay:${d}s"/>
+      <path class="sk-flame" style="animation-delay:${d}s" d="M${x} ${y - 26} C${x + 7} ${y - 16} ${x + 7} ${y - 6} ${x} ${y - 4} C${x - 7} ${y - 6} ${x - 7} ${y - 16} ${x} ${y - 26}Z" fill="url(#${id}fl)"/>`;
+    return `
+    <defs>
+      ${gLin(id + "s", 0, 0, 1, 0, [[0, "#DCD3E2"], [0.3, "#FFFFFF"], [0.75, "#F2EDF4"], [1, "#C9BCD2"]])}
+      ${gRad(id + "t", "45%", "35%", "70%", [[0, "#FFFFFF"], [1, "#EFE8F2"]])}
+      ${gRad(id + "b", "38%", "35%", "70%", [[0, "#FF6F7E"], [0.6, "#E01A36"], [1, "#9C0A20"]])}
+      ${gLin(id + "c", 0, 0, 1, 0, [[0, "#F3EEF6"], [0.5, "#FFFFFF"], [1, "#D9D0E0"]])}
+      ${gRad(id + "fl", "50%", "70%", "60%", [[0, "#FFFFFF"], [0.35, "#FFF07A"], [0.75, "#FFB21E"], [1, "#FF7A00"]])}
+      ${gRad(id + "g", "50%", "50%", "50%", [[0, "#FFE58A", 0.7], [1, "#FFE58A", 0]])}
+      ${gLin(id + "p", 0, 0, 0, 1, [[0, "#F2EDF6"], [1, "#B9AEC4"]])}
+    </defs>
+    <g class="sk-cake">
+      <ellipse cx="100" cy="160" rx="70" ry="18" fill="url(#${id}p)"/>
+      <path d="M44 100 L44 148 C44 168 156 168 156 148 L156 100 Z" fill="url(#${id}s)"/>
+      ${drops.map(([x, y]) => `<path d="M${(x - 6).toFixed(1)} ${(y - 10).toFixed(1)} C${(x - 6).toFixed(1)} ${(y - 2).toFixed(1)} ${(x + 6).toFixed(1)} ${(y - 2).toFixed(1)} ${(x + 6).toFixed(1)} ${(y - 10).toFixed(1)} C${(x + 3).toFixed(1)} ${(y - 4).toFixed(1)} ${(x - 3).toFixed(1)} ${(y - 4).toFixed(1)} ${(x - 6).toFixed(1)} ${(y - 10).toFixed(1)}Z" fill="#E8203A" opacity=".85"/>`).join("")}
+      <ellipse cx="100" cy="100" rx="56" ry="17" fill="url(#${id}t)"/>
+      ${back.map(b).join("")}
+      ${candle(100, 66, 0.3)}${candle(78, 74, 0)}${candle(122, 74, 0.6)}
+      ${berries.map(b).join("")}
+      <path d="M52 112 L52 146" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>
     </g>
-<!--front-->${skSpark(34, 40, 0.9)}${skSpark(168, 40, 0.7, "#FFFFFF", "sk-twinkle d2")}${skSpark(166, 150, 0.6)}`;
+    ${gSpark(166, 60, 0.7, "#FFF2B8")}${gSpark(32, 70, 0.6, "#FFFFFF", "sk-twinkle d2")}`;
   },
 
-  cupcake: (id) => `<!--main-->
-    <g class="sk-squish">
-      <path d="M52 120 L148 120 L136 180 Q134 188 126 188 L74 188 Q66 188 64 180 Z" fill="#7FD1FF" stroke="${STICKER_INK}" stroke-width="3.6" stroke-linejoin="round"/>
-      <path d="M72 122 L78 186 M88 122 L91 186 M104 122 L104 186 M120 122 L117 186 M134 122 L128 186" stroke="#4FB4EA" stroke-width="3"/>
-      ${skFace(100, 146, { gap: 18, r: 4.4 })}
-      <path d="M46 124 C36 110 50 96 62 100 C58 82 80 72 92 82 C96 64 122 66 124 82 C136 72 156 84 146 100 C160 98 168 114 154 124 Z" fill="#FFB6D0" stroke="${STICKER_INK}" stroke-width="3.6" stroke-linejoin="round"/>
-      <path d="M62 104 C74 110 86 108 94 100 M108 98 C118 106 132 106 142 100" fill="none" stroke="#F58AB2" stroke-width="3" stroke-linecap="round"/>
-      <g class="sk-sprinkles">
-        <rect x="70" y="108" width="9" height="4" rx="2" fill="#FFD35A" transform="rotate(-25 74 110)"/>
-        <rect x="98" y="88" width="9" height="4" rx="2" fill="#7FE0B8" transform="rotate(30 102 90)"/>
-        <rect x="124" y="108" width="9" height="4" rx="2" fill="#9B6BF2" transform="rotate(-40 128 110)"/>
-        <rect x="84" y="94" width="9" height="4" rx="2" fill="#4DA8F0" transform="rotate(60 88 96)"/>
-        <rect x="134" y="92" width="9" height="4" rx="2" fill="#FFD35A" transform="rotate(10 138 94)"/>
-        <rect x="56" y="112" width="8" height="4" rx="2" fill="#FF6B6B" transform="rotate(45 60 114)"/>
-      </g>
-      <g class="sk-cherry">
-        <path d="M110 58 C112 46 120 38 130 36" fill="none" stroke="${STICKER_INK}" stroke-width="3.2" stroke-linecap="round"/>
-        <circle cx="108" cy="68" r="13" fill="#F0335A" stroke="${STICKER_INK}" stroke-width="3.2"/>
-        <circle cx="103" cy="63" r="3.6" fill="#fff" opacity=".8"/>
-      </g>
-    </g>
-<!--front-->${skSpark(40, 60, 0.9)}${skSpark(164, 66, 0.7, "#FFFFFF", "sk-twinkle d2")}`,
-
-  osito: (id) => `
+  ramo: (id) => {
+    const pink = ["#FFB3D1", "#E83C84", "#9E1250", "#B71A5E"];
+    const yel = ["#FFF1A0", "#F7B92E", "#B8700C", "#C77C0E"];
+    const mag = ["#FF9EC0", "#D9246A", "#8A0E3F", "#A0144A"];
+    return `
     <defs>
-      <radialGradient id="${id}f" cx="42%" cy="35%" r="75%"><stop offset="0" stop-color="#E2AC7C"/><stop offset=".6" stop-color="#C98B5A"/><stop offset="1" stop-color="#A86A3D"/></radialGradient>
-    </defs><!--main-->
-    <g class="sk-bear">
-      <ellipse cx="68" cy="176" rx="22" ry="16" fill="url(#${id}f)" stroke="${STICKER_INK}" stroke-width="3.4"/>
-      <ellipse cx="132" cy="176" rx="22" ry="16" fill="url(#${id}f)" stroke="${STICKER_INK}" stroke-width="3.4"/>
-      <ellipse cx="66" cy="178" rx="11" ry="9" fill="#F3D3B2"/>
-      <ellipse cx="134" cy="178" rx="11" ry="9" fill="#F3D3B2"/>
-      <ellipse cx="100" cy="146" rx="48" ry="40" fill="url(#${id}f)" stroke="${STICKER_INK}" stroke-width="3.6"/>
-      <ellipse cx="100" cy="152" rx="30" ry="26" fill="#F3D3B2"/>
-      <path d="M86 164 l6 6 M92 164 l-6 6" stroke="#C98B5A" stroke-width="2.6" stroke-linecap="round"/>
-      <g class="sk-head">
-        <circle cx="62" cy="44" r="17" fill="url(#${id}f)" stroke="${STICKER_INK}" stroke-width="3.4"/>
-        <circle cx="138" cy="44" r="17" fill="url(#${id}f)" stroke="${STICKER_INK}" stroke-width="3.4"/>
-        <circle cx="62" cy="44" r="8.5" fill="#F3B6A8"/>
-        <circle cx="138" cy="44" r="8.5" fill="#F3B6A8"/>
-        <circle cx="100" cy="78" r="44" fill="url(#${id}f)" stroke="${STICKER_INK}" stroke-width="3.6"/>
-        <ellipse cx="100" cy="96" rx="20" ry="15" fill="#F3D3B2" stroke="${STICKER_INK}" stroke-width="2.6"/>
-        <ellipse cx="100" cy="89" rx="7.5" ry="5.5" fill="${STICKER_INK}"/>
-        <path d="M100 94 L100 100 M92 101 Q96 105 100 100 Q104 105 108 101" fill="none" stroke="${STICKER_INK}" stroke-width="2.8" stroke-linecap="round"/>
-        <g class="sk-blink"><ellipse cx="82" cy="74" rx="5" ry="6.2" fill="${STICKER_INK}"/><ellipse cx="118" cy="74" rx="5" ry="6.2" fill="${STICKER_INK}"/><circle cx="84" cy="71.5" r="1.9" fill="#fff"/><circle cx="120" cy="71.5" r="1.9" fill="#fff"/></g>
-        <ellipse cx="70" cy="92" rx="7" ry="4.2" fill="#FF7FA0" opacity=".55"/>
-        <ellipse cx="130" cy="92" rx="7" ry="4.2" fill="#FF7FA0" opacity=".55"/>
-        <path d="M112 44 l8 4 -2 -9Z" fill="#fff" opacity=".0"/>
-      </g>
-      <g class="sk-beat">
-        <path d="M100 166 C70 148 66 124 82 118 C92 114 98 122 100 128 C102 122 108 114 118 118 C134 124 130 148 100 166Z" fill="#FF4D7A" stroke="${STICKER_INK}" stroke-width="3.4" stroke-linejoin="round"/>
-        <path d="M84 126 C86 122 90 121 93 123" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".7"/>
-      </g>
-      <ellipse cx="68" cy="140" rx="13" ry="18" fill="url(#${id}f)" stroke="${STICKER_INK}" stroke-width="3.2" transform="rotate(-35 68 140)"/>
-      <ellipse cx="132" cy="140" rx="13" ry="18" fill="url(#${id}f)" stroke="${STICKER_INK}" stroke-width="3.2" transform="rotate(35 132 140)"/>
+      ${gRad(id + "a", "38%", "32%", "75%", [[0, "#FFC2DA"], [0.5, "#EE4D8F"], [1, "#9E1250"]])}
+      ${gRad(id + "y", "38%", "32%", "75%", [[0, "#FFF4B0"], [0.5, "#F9BE34"], [1, "#B8700C"]])}
+      ${gRad(id + "m", "38%", "32%", "75%", [[0, "#FFB0CC"], [0.5, "#DE2C72"], [1, "#8A0E3F"]])}
+      ${gLin(id + "g", 0, 0, 1, 1, [[0, "#86EC7C"], [0.5, "#36B24A"], [1, "#147628"]])}
+      ${gLin(id + "st", 0, 0, 1, 0, [[0, "#2D8F3C"], [0.5, "#5CCB62"], [1, "#1F7A30"]])}
+      ${gLin(id + "w", 0, 0, 0, 1, [[0, "#FFE3F0"], [1, "#F4A9C8"]])}
+    </defs>
+    <g class="sk-sway">
+      <path d="M104 118 L96 188 M104 118 L108 190 M104 118 L118 186 M104 118 L88 184" stroke="url(#${id}st)" stroke-width="6" stroke-linecap="round"/>
+      <path d="M58 92 C40 80 28 92 30 104 C44 104 54 100 58 92Z" fill="url(#${id}g)"/>
+      <path d="M150 84 C168 70 180 80 178 94 C164 96 154 92 150 84Z" fill="url(#${id}g)"/>
+      <path d="M70 116 C50 116 42 132 48 142 C62 136 70 128 70 116Z" fill="url(#${id}g)"/>
+      <path d="M136 112 C156 110 166 124 160 136 C146 132 138 124 136 112Z" fill="url(#${id}g)"/>
+      <path d="M100 40 C92 24 100 14 110 14 C112 28 108 36 100 40Z" fill="url(#${id}g)"/>
+      <g class="sk-h1">${gRose(id + "y", 76, 62, 22, yel)}</g>
+      <g class="sk-h2">${gRose(id + "a", 124, 56, 22, pink)}</g>
+      <g class="sk-h3">${gRose(id + "m", 60, 98, 18, mag)}</g>
+      <g class="sk-h1">${gRose(id + "y", 140, 92, 20, yel)}</g>
+      <g class="sk-h2">${gRose(id + "a", 100, 88, 25, pink)}</g>
+      <path d="M86 128 C94 120 114 120 122 128 L118 142 C110 136 98 136 90 142 Z" fill="url(#${id}w)"/>
+      <path d="M104 134 C92 126 82 128 82 136 C88 142 98 138 104 134Z M104 134 C116 126 126 128 126 136 C120 142 110 138 104 134Z" fill="#F06BA0"/>
+      <circle cx="104" cy="134" r="5" fill="#E04888"/>
     </g>
-<!--front-->
-    <g class="sk-rise">${skHeart(40, 100, 0.7, "#FF8FB0")}${skHeart(160, 86, 0.6, "#FF4D7A")}</g>
-    ${skSpark(36, 40, 0.8)}${skSpark(170, 140, 0.7, "#FFFFFF", "sk-twinkle d2")}`,
+    ${gSpark(170, 40, 0.75, "#FFFFFF")}${gSpark(30, 60, 0.6, "#FFE3A6", "sk-twinkle d2")}`;
+  },
+
+  champana: (id) => `
+    <defs>
+      ${gLin(id + "b", 0, 0, 1, 0, [[0, "#06301A"], [0.22, "#1F7A3E"], [0.38, "#4CC06E"], [0.55, "#18612F"], [1, "#04220F"]])}
+      ${gLin(id + "f", 0, 0, 1, 0, [[0, "#A86B10"], [0.35, "#FFE9A0"], [0.6, "#E0A92E"], [1, "#8A5508"]])}
+      ${gLin(id + "l", 0, 0, 0, 1, [[0, "#FFF7DE"], [1, "#EAD4A0"]])}
+      ${gLin(id + "c", 0, 0, 1, 0, [[0, "#B98A4E"], [0.5, "#F1D09A"], [1, "#A0743E"]])}
+    </defs>
+    <g class="sk-shake">
+      <g transform="rotate(-32 100 112)">
+        <path d="M78 186 L78 116 C78 100 88 92 92 80 L92 46 L108 46 L108 80 C112 92 122 100 122 116 L122 186 Q122 194 114 194 L86 194 Q78 194 78 186Z" fill="url(#${id}b)"/>
+        <path d="M89 42 L111 42 L112 86 C106 92 94 92 88 86 Z" fill="url(#${id}f)"/>
+        <path d="M88 70 L112 70" stroke="#8A5508" stroke-width="2" opacity=".5"/>
+        <rect x="81" y="128" width="38" height="40" rx="6" fill="url(#${id}l)"/>
+        <rect x="85" y="132" width="30" height="32" rx="4" fill="none" stroke="#D7A93A" stroke-width="2"/>
+        <circle cx="100" cy="148" r="7" fill="#C4202E"/>
+        <path d="M84 108 C82 130 82 160 84 182" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".35"/>
+        <g class="sk-cork">
+          <rect x="91" y="22" width="18" height="22" rx="5" fill="url(#${id}c)"/>
+          <ellipse cx="100" cy="23" rx="9" ry="3.5" fill="#F7DFB4"/>
+        </g>
+        <g class="sk-foam" style="transform-origin:100px 40px">
+          <circle cx="100" cy="30" r="10" fill="#FFFFFF"/>
+          <circle cx="88" cy="22" r="7" fill="#F4FFF6"/>
+          <circle cx="112" cy="20" r="8" fill="#FFFFFF"/>
+          <circle cx="100" cy="10" r="6" fill="#EFFFF2"/>
+          <circle cx="92" cy="4" r="3.5" fill="#FFFFFF"/>
+          <circle cx="114" cy="2" r="3" fill="#FFFFFF"/>
+          <circle cx="80" cy="8" r="2.6" fill="#FFFFFF"/>
+        </g>
+      </g>
+    </g>
+    ${gSpark(160, 150, 0.7, "#FFF2B8")}${gSpark(40, 40, 0.6, "#FFFFFF", "sk-twinkle d2")}${gSpark(150, 40, 0.55, "#FFFFFF", "sk-twinkle d3")}`,
 
   anillo: (id) => `
     <defs>
-      <linearGradient id="${id}gem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F2FDFF"/><stop offset=".5" stop-color="#9BE3FF"/><stop offset="1" stop-color="#6FB8FF"/></linearGradient>
-      <linearGradient id="${id}gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE9A0"/><stop offset=".5" stop-color="#FFC23D"/><stop offset="1" stop-color="#E09A10"/></linearGradient>
-      <clipPath id="${id}clip"><path d="M70 64 L84 44 L116 44 L130 64 L100 100 Z"/></clipPath>
-      <radialGradient id="${id}glow"><stop offset=".3" stop-color="#BFF0FF" stop-opacity=".55"/><stop offset="1" stop-color="#BFF0FF" stop-opacity="0"/></radialGradient>
+      ${gLin(id + "m", 0, 0, 1, 1, [[0, "#FFFFFF"], [0.25, "#C9D2DE"], [0.5, "#8996A8"], [0.72, "#E9EEF4"], [1, "#6C798B"]])}
+      ${gLin(id + "k", 0, 0, 0, 1, [[0, "#5C6878"], [1, "#B8C2CF"]])}
+      ${gLin(id + "s", 0, 0, 0, 1, [[0, "#EEF2F7"], [1, "#8C98A8"]])}
+      <clipPath id="${id}bc"><path fill-rule="evenodd" d="M42 128 A58 40 0 1 0 158 128 A58 40 0 1 0 42 128Z M56 132 A44 28 0 1 1 144 132 A44 28 0 1 1 56 132Z"/></clipPath>
     </defs>
-    <circle class="sk-glow" cx="100" cy="84" r="78" fill="url(#${id}glow)"/>
-<!--main-->
     <g class="sk-float">
-      <path d="M38 132 Q38 116 54 116 L146 116 Q162 116 162 132 L162 174 Q162 186 150 186 L50 186 Q38 186 38 174 Z" fill="#F0335A" stroke="${STICKER_INK}" stroke-width="3.6" stroke-linejoin="round"/>
-      <path d="M38 140 L162 140" stroke="${STICKER_INK}" stroke-width="3"/>
-      <path d="M48 128 H80" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".5"/>
-      <rect x="88" y="150" width="24" height="16" rx="4" fill="#C9183F" stroke="${STICKER_INK}" stroke-width="2.6"/>
-      <g class="sk-ring">
-        <ellipse cx="100" cy="118" rx="30" ry="26" fill="none" stroke="${STICKER_INK}" stroke-width="15"/>
-        <ellipse cx="100" cy="118" rx="30" ry="26" fill="none" stroke="url(#${id}gold)" stroke-width="9"/>
-        <path d="M76 106 Q82 96 92 94" fill="none" stroke="#FFF6D0" stroke-width="3" stroke-linecap="round"/>
-        <path d="M70 64 L84 44 L116 44 L130 64 L100 100 Z" fill="url(#${id}gem)" stroke="${STICKER_INK}" stroke-width="3.4" stroke-linejoin="round"/>
-        <path d="M70 64 H130 M84 44 L92 64 L100 44 L108 64 L116 44 M92 64 L100 100 L108 64" fill="none" stroke="#5AAEE0" stroke-width="2.2" stroke-linejoin="round"/>
-        <g clip-path="url(#${id}clip)"><rect class="sk-sheen" x="40" y="30" width="16" height="90" fill="#fff" opacity=".85" transform="rotate(20 48 75)"/></g>
+      <path fill-rule="evenodd" d="M42 128 A58 40 0 1 0 158 128 A58 40 0 1 0 42 128Z M56 132 A44 28 0 1 1 144 132 A44 28 0 1 1 56 132Z" fill="url(#${id}m)"/>
+      <path d="M58 126 A44 28 0 0 1 142 126" fill="none" stroke="url(#${id}k)" stroke-width="4" opacity=".7"/>
+      <path d="M46 136 C52 158 80 170 104 168" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+      ${gGlint(id + "bc")}
+      <path d="M84 96 L116 96 L110 108 L90 108 Z" fill="url(#${id}s)"/>
+      <path d="M86 96 L80 82 M114 96 L120 82 M100 96 L100 84" stroke="#C9D2DE" stroke-width="4" stroke-linecap="round"/>
+      <g class="sk-gem">
+        <path d="M74 66 L86 52 L114 52 L126 66 L100 98 Z" fill="#2E9BE8"/>
+        <path d="M74 66 L126 66 L100 98 Z" fill="#1B6FC7"/>
+        <path d="M86 52 L114 52 L108 66 L92 66 Z" fill="#BFF3FF"/>
+        <path d="M74 66 L86 52 L92 66 Z" fill="#7FD6FF"/>
+        <path d="M126 66 L114 52 L108 66 Z" fill="#4FB2F2"/>
+        <path d="M74 66 L92 66 L100 98 Z" fill="#5CC4FA"/>
+        <path d="M126 66 L108 66 L100 98 Z" fill="#1A5FB0"/>
+        <path d="M92 66 L108 66 L100 98 Z" fill="#8FE0FF"/>
+        <path d="M88 55 L98 55" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".9"/>
       </g>
     </g>
-<!--front-->${skSpark(140, 40, 1.2, "#FFFFFF")}${skSpark(56, 34, 0.8, "#FFE27A", "sk-twinkle d2")}${skSpark(170, 100, 0.7, "#FFE27A", "sk-twinkle d3")}`,
+    ${gSpark(132, 50, 0.9, "#FFFFFF")}${gSpark(64, 82, 0.55, "#DDF6FF", "sk-twinkle d2")}${gSpark(160, 150, 0.6, "#FFFFFF", "sk-twinkle d3")}`,
 
-  luna: (id) => `
+  diamante: (id) => {
+    const T = [[64, 50], [88, 50], [112, 50], [136, 50]];
+    const G = [[36, 82], [68, 82], [100, 82], [132, 82], [164, 82]];
+    const P = [100, 172];
+    const tri = (pts, fill, cls = "") => `<path${cls ? ` class="${cls}"` : ""} d="M${pts.map((p) => p.join(" ")).join(" L")} Z" fill="${fill}"/>`;
+    return `
     <defs>
-      <radialGradient id="${id}moon" cx="35%" cy="35%" r="80%"><stop offset="0" stop-color="#FFF6C2"/><stop offset=".6" stop-color="#FFE27A"/><stop offset="1" stop-color="#F5B935"/></radialGradient>
-      <radialGradient id="${id}glow"><stop offset=".3" stop-color="#FFE9A0" stop-opacity=".55"/><stop offset="1" stop-color="#FFE9A0" stop-opacity="0"/></radialGradient>
+      <clipPath id="${id}dc"><path d="M64 50 L136 50 L164 82 L100 172 L36 82 Z"/></clipPath>
+      ${gLin(id + "p", 0, 0, 0, 1, [[0, "#3AA6F0"], [1, "#0F4FA8"]])}
     </defs>
-    <circle class="sk-glow" cx="100" cy="104" r="88" fill="url(#${id}glow)"/><!--main-->
-    <g class="sk-rock">
-      <path d="M118 22 C70 26 40 62 40 104 C40 150 76 182 120 182 C142 182 160 172 172 158 C122 166 84 140 84 100 C84 66 104 38 118 22Z" fill="url(#${id}moon)" stroke="${STICKER_INK}" stroke-width="3.6" stroke-linejoin="round"/>
-      <circle cx="62" cy="128" r="6" fill="#F5C64A" opacity=".7"/><circle cx="76" cy="156" r="4" fill="#F5C64A" opacity=".7"/><circle cx="58" cy="92" r="4.5" fill="#F5C64A" opacity=".7"/>
-      <path d="M62 112 Q68 118 74 112" fill="none" stroke="${STICKER_INK}" stroke-width="3.2" stroke-linecap="round"/>
-      <ellipse cx="62" cy="124" rx="6.5" ry="3.8" fill="#FF7FA0" opacity=".6"/>
-      <path d="M78 134 Q84 140 90 134" fill="none" stroke="${STICKER_INK}" stroke-width="3" stroke-linecap="round"/>
-      <g class="sk-beat">
-        <path d="M136 82 L143 98 L160 99 L147 110 L151 127 L136 118 L121 127 L125 110 L112 99 L129 98 Z" fill="#FFE27A" stroke="${STICKER_INK}" stroke-width="3.2" stroke-linejoin="round"/>
-        <path d="M131 106 Q133.5 103 136 106 M137 106 Q139.5 103 142 106" fill="none" stroke="${STICKER_INK}" stroke-width="2.4" stroke-linecap="round"/>
-        <path d="M133 112 Q136.5 115 140 112" fill="none" stroke="${STICKER_INK}" stroke-width="2.2" stroke-linecap="round"/>
-      </g>
-      ${skHeart(116, 132, 0.7, "#FF6B95", "sk-pop")}
+    <g class="sk-float">
+      ${tri([T[0], G[0], G[1]], "#9FE4FF")}
+      ${tri([T[0], T[1], G[1]], "#D6F7FF", "sk-f1")}
+      ${tri([T[1], G[1], G[2]], "#7FD3FF")}
+      ${tri([T[1], T[2], G[2]], "#EAFBFF", "sk-f2")}
+      ${tri([T[2], G[2], G[3]], "#9CE0FF")}
+      ${tri([T[2], T[3], G[3]], "#C2F0FF", "sk-f1")}
+      ${tri([T[3], G[3], G[4]], "#6CC6FA")}
+      ${tri([G[0], G[1], P], "#58BDF7")}
+      ${tri([G[1], G[2], P], "#2F95E6", "sk-f2")}
+      ${tri([G[2], G[3], P], "#4AAEF2")}
+      ${tri([G[3], G[4], P], "#1863BE")}
+      <path d="M64 50 L136 50 L164 82 L100 172 L36 82 Z M36 82 L164 82 M68 82 L100 172 M132 82 L100 172 M100 82 L100 172 M64 50 L68 82 L88 50 L100 82 L112 50 L132 82 L136 50" fill="none" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" opacity=".45"/>
+      ${gGlint(id + "dc")}
     </g>
-<!--front-->${skSpark(160, 40, 1.1, "#FFFFFF")}${skSpark(30, 50, 0.8, "#FFE27A", "sk-twinkle d2")}${skSpark(178, 132, 0.7, "#FFE27A", "sk-twinkle d3")}${skSpark(40, 176, 0.6, "#FFFFFF", "sk-twinkle d2")}`,
+    ${gSpark(70, 50, 0.9, "#FFFFFF")}${gSpark(150, 100, 0.65, "#DDF6FF", "sk-twinkle d2")}${gSpark(44, 120, 0.55, "#FFFFFF", "sk-twinkle d3")}`;
+  },
 
-  corazon: (id) => `
+  osito: (id) => `
     <defs>
-      <linearGradient id="${id}cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD6EC"/><stop offset=".35" stop-color="#FF8FC4"/><stop offset=".7" stop-color="#C58BFF"/><stop offset="1" stop-color="#7FD8FF"/></linearGradient>
-      <clipPath id="${id}clip"><path d="M100 176 C50 144 24 112 24 80 C24 52 44 34 68 34 C84 34 96 44 100 56 C104 44 116 34 132 34 C156 34 176 52 176 80 C176 112 150 144 100 176Z"/></clipPath>
-      <radialGradient id="${id}glow"><stop offset=".35" stop-color="#FFB8E0" stop-opacity=".6"/><stop offset="1" stop-color="#FFB8E0" stop-opacity="0"/></radialGradient>
+      ${gRad(id + "f", "38%", "30%", "78%", [[0, "#DDA670"], [0.55, "#B6763A"], [1, "#7A481C"]])}
+      ${gRad(id + "m", "45%", "35%", "70%", [[0, "#FFF1DA"], [1, "#E2B47E"]])}
+      ${gRad(id + "e", "50%", "45%", "60%", [[0, "#F2C9A0"], [1, "#C88A52"]])}
+      ${gRad(id + "n", "35%", "30%", "70%", [[0, "#6A4532"], [1, "#24130A"]])}
     </defs>
-    <circle class="sk-glow" cx="100" cy="104" r="90" fill="url(#${id}glow)"/><!--main-->
-    <g class="sk-beat">
-      <path d="M100 176 C50 144 24 112 24 80 C24 52 44 34 68 34 C84 34 96 44 100 56 C104 44 116 34 132 34 C156 34 176 52 176 80 C176 112 150 144 100 176Z" fill="url(#${id}cg)" stroke="${STICKER_INK}" stroke-width="3.8" stroke-linejoin="round"/>
-      <g clip-path="url(#${id}clip)" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" opacity=".7">
-        <path d="M100 56 L76 92 L100 176 L124 92 Z"/>
-        <path d="M24 80 L76 92 L68 34 M176 80 L124 92 L132 34 M76 92 L50 140 M124 92 L150 140"/>
-        <path d="M100 56 L68 34 M100 56 L132 34"/>
+    <g class="sk-bob">
+      <ellipse cx="100" cy="138" rx="46" ry="40" fill="url(#${id}f)"/>
+      <ellipse cx="100" cy="144" rx="27" ry="24" fill="url(#${id}m)" opacity=".85"/>
+      <path d="M100 124 V162" stroke="#8A5528" stroke-width="2" stroke-dasharray="4 4" opacity=".6"/>
+      <ellipse cx="62" cy="170" rx="24" ry="16" transform="rotate(-12 62 170)" fill="url(#${id}f)"/>
+      <ellipse cx="138" cy="170" rx="24" ry="16" transform="rotate(12 138 170)" fill="url(#${id}f)"/>
+      <ellipse cx="56" cy="172" rx="13" ry="11" fill="url(#${id}m)"/>
+      <ellipse cx="144" cy="172" rx="13" ry="11" fill="url(#${id}m)"/>
+      <ellipse cx="56" cy="174" rx="6" ry="5" fill="#5A3418"/>
+      <ellipse cx="144" cy="174" rx="6" ry="5" fill="#5A3418"/>
+      <circle cx="48" cy="165" r="2.8" fill="#5A3418"/><circle cx="55" cy="162" r="2.8" fill="#5A3418"/><circle cx="63" cy="164" r="2.8" fill="#5A3418"/>
+      <circle cx="137" cy="164" r="2.8" fill="#5A3418"/><circle cx="145" cy="162" r="2.8" fill="#5A3418"/><circle cx="152" cy="165" r="2.8" fill="#5A3418"/>
+      <ellipse cx="58" cy="132" rx="13" ry="22" transform="rotate(32 58 132)" fill="url(#${id}f)"/>
+      <g class="sk-wave"><ellipse cx="144" cy="130" rx="13" ry="22" transform="rotate(-32 144 130)" fill="url(#${id}f)"/></g>
+      <g class="sk-head">
+        <circle cx="64" cy="46" r="18" fill="url(#${id}f)"/>
+        <circle cx="136" cy="46" r="18" fill="url(#${id}f)"/>
+        <circle cx="65" cy="47" r="10" fill="url(#${id}e)"/>
+        <circle cx="135" cy="47" r="10" fill="url(#${id}e)"/>
+        <circle cx="100" cy="80" r="43" fill="url(#${id}f)"/>
+        <path d="M100 38 V62" stroke="#8A5528" stroke-width="2" stroke-dasharray="4 4" opacity=".55"/>
+        <ellipse cx="80" cy="54" rx="16" ry="8" transform="rotate(-22 80 54)" fill="#fff" opacity=".2"/>
+        <ellipse cx="100" cy="97" rx="22" ry="17" fill="url(#${id}m)"/>
+        <path d="M91 88 Q100 81 109 88 Q107 96 100 97 Q93 96 91 88Z" fill="url(#${id}n)"/>
+        <ellipse cx="97" cy="87" rx="3.4" ry="1.8" fill="#fff" opacity=".7"/>
+        <path d="M91 101 Q100 115 109 101 Q100 105 91 101Z" fill="#6A1E1E"/>
+        <ellipse cx="100" cy="107" rx="5" ry="2.8" fill="#FF7A7A"/>
+        <g class="sk-blink">
+          <ellipse cx="83" cy="73" rx="5.2" ry="6.6" fill="#24130A"/>
+          <ellipse cx="117" cy="73" rx="5.2" ry="6.6" fill="#24130A"/>
+          <circle cx="85" cy="70" r="2" fill="#fff"/>
+          <circle cx="119" cy="70" r="2" fill="#fff"/>
+        </g>
       </g>
-      <g clip-path="url(#${id}clip)"><rect class="sk-sheen" x="20" y="10" width="26" height="190" fill="#fff" opacity=".7" transform="rotate(22 33 105)"/></g>
-      <path d="M46 70 C48 58 58 50 68 50" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".85"/>
     </g>
-<!--front-->
+    ${gSpark(170, 64, 0.7, "#FFF2B8")}${gSpark(30, 96, 0.55, "#FFFFFF", "sk-twinkle d2")}`,
 
-    <g class="sk-orbit">${skSpark(100, 14, 0.9, "#FFFFFF", "")}${skSpark(186, 110, 0.7, "#FFE27A", "")}${skSpark(18, 120, 0.7, "#BFF0FF", "")}</g>
-    ${skSpark(40, 36, 1, "#FFFFFF", "sk-twinkle d2")}${skSpark(166, 160, 0.8, "#FFE27A", "sk-twinkle d3")}`
+  pato: (id) => `
+    <defs>
+      ${gRad(id + "y", "38%", "30%", "80%", [[0, "#FFF6A6"], [0.45, "#FFD52E"], [1, "#E39400"]])}
+      ${gRad(id + "w", "40%", "30%", "80%", [[0, "#FFE680"], [1, "#E8A000"]])}
+      ${gLin(id + "b", 0, 0, 0, 1, [[0, "#FFB24A"], [1, "#E26400"]])}
+      ${gLin(id + "bb", 0, 0, 0, 1, [[0, "#E87A10"], [1, "#B84E00"]])}
+    </defs>
+    <g class="sk-bob">
+      <path d="M44 122 C32 108 32 92 40 86 C46 98 54 106 62 110Z" fill="url(#${id}y)"/>
+      <path d="M40 128 C36 104 58 96 80 102 C96 106 104 104 114 100 C140 92 168 104 166 132 C164 158 140 174 104 174 C68 174 42 158 40 128Z" fill="url(#${id}y)"/>
+      <g class="sk-wing"><path d="M68 126 C76 110 102 110 116 124 C106 142 84 146 68 136Z" fill="url(#${id}w)"/><path d="M78 124 C88 118 100 118 108 124" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".5" fill="none"/></g>
+      <ellipse cx="72" cy="112" rx="14" ry="6" transform="rotate(-18 72 112)" fill="#fff" opacity=".4"/>
+      <g class="sk-head">
+        <circle cx="114" cy="72" r="36" fill="url(#${id}y)"/>
+        <path d="M140 74 C156 70 170 76 168 84 C162 90 146 90 138 84Z" fill="url(#${id}b)"/>
+        <path d="M138 84 C146 90 160 92 166 86 C162 96 146 98 138 90Z" fill="url(#${id}bb)"/>
+        <ellipse cx="150" cy="75" rx="6" ry="2" fill="#fff" opacity=".55"/>
+        <g class="sk-blink"><ellipse cx="124" cy="64" rx="5.6" ry="7" fill="#1E1208"/><circle cx="126" cy="61" r="2.1" fill="#fff"/></g>
+        <ellipse cx="96" cy="50" rx="12" ry="7" transform="rotate(-25 96 50)" fill="#fff" opacity=".55"/>
+        <path d="M110 38 C108 28 116 22 122 26 C118 30 116 34 116 40Z" fill="url(#${id}y)"/>
+      </g>
+    </g>
+    ${gSpark(40, 52, 0.75, "#FFFFFF")}${gSpark(170, 140, 0.6, "#FFF2B8", "sk-twinkle d2")}`,
+
+  conejo: (id) => `
+    <defs>
+      ${gRad(id + "f", "38%", "28%", "80%", [[0, "#FFFFFF"], [0.6, "#F4EAF2"], [1, "#CDB9CB"]])}
+      ${gLin(id + "e", 0, 0, 0, 1, [[0, "#FFC6DA"], [1, "#F08DB2"]])}
+      ${gRad(id + "h", "35%", "30%", "75%", [[0, "#FF9EC4"], [0.55, "#F2387E"], [1, "#B0125A"]])}
+    </defs>
+    <g class="sk-bob">
+      <g class="sk-ear-l"><ellipse cx="80" cy="40" rx="13" ry="34" transform="rotate(-14 80 40)" fill="url(#${id}f)"/><ellipse cx="80" cy="42" rx="6.5" ry="24" transform="rotate(-14 80 42)" fill="url(#${id}e)"/></g>
+      <g class="sk-ear-r"><ellipse cx="122" cy="38" rx="13" ry="34" transform="rotate(16 122 38)" fill="url(#${id}f)"/><ellipse cx="122" cy="40" rx="6.5" ry="24" transform="rotate(16 122 40)" fill="url(#${id}e)"/></g>
+      <ellipse cx="100" cy="148" rx="42" ry="34" fill="url(#${id}f)"/>
+      <ellipse cx="66" cy="174" rx="20" ry="12" fill="url(#${id}f)"/>
+      <ellipse cx="134" cy="174" rx="20" ry="12" fill="url(#${id}f)"/>
+      <ellipse cx="62" cy="176" rx="8" ry="5.5" fill="#F7A8C6"/>
+      <ellipse cx="138" cy="176" rx="8" ry="5.5" fill="#F7A8C6"/>
+      <circle cx="100" cy="92" r="38" fill="url(#${id}f)"/>
+      <ellipse cx="82" cy="70" rx="14" ry="7" transform="rotate(-25 82 70)" fill="#fff" opacity=".8"/>
+      <g class="sk-blink">
+        <ellipse cx="85" cy="90" rx="5" ry="6.4" fill="#2A1626"/>
+        <ellipse cx="115" cy="90" rx="5" ry="6.4" fill="#2A1626"/>
+        <circle cx="87" cy="87" r="1.9" fill="#fff"/>
+        <circle cx="117" cy="87" r="1.9" fill="#fff"/>
+      </g>
+      <ellipse cx="74" cy="104" rx="7" ry="4" fill="#FF8AB4" opacity=".45"/>
+      <ellipse cx="126" cy="104" rx="7" ry="4" fill="#FF8AB4" opacity=".45"/>
+      <path d="M96 101 L104 101 L100 106 Z" fill="#F06A9A" stroke="#F06A9A" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M100 106 Q96 112 92 109 M100 106 Q104 112 108 109" fill="none" stroke="#6A3A58" stroke-width="2.2" stroke-linecap="round"/>
+      <g class="sk-heart">
+        <path d="M100 164 C80 152 72 140 74 130 C76 120 90 118 100 128 C110 118 124 120 126 130 C128 140 120 152 100 164Z" fill="url(#${id}h)"/>
+        <ellipse cx="86" cy="130" rx="6" ry="3.4" transform="rotate(-30 86 130)" fill="#fff" opacity=".6"/>
+      </g>
+      <ellipse cx="72" cy="140" rx="11" ry="15" transform="rotate(-30 72 140)" fill="url(#${id}f)"/>
+      <ellipse cx="128" cy="140" rx="11" ry="15" transform="rotate(30 128 140)" fill="url(#${id}f)"/>
+    </g>
+    ${gSpark(164, 70, 0.7, "#FFFFFF")}${gSpark(34, 120, 0.55, "#FFD1E3", "sk-twinkle d2")}`
 };
 
 function stickerInfo(key) {
-  return STICKER_BY_KEY[key] || null;
+  const k = stickerKey(key);
+  return k ? STICKER_BY_KEY[k] : null;
 }
 
 function stickerSvg(key, o = {}) {
-  const id = "sk" + (++stickerUid);
-  const raw = (STICKER_ART[key] || STICKER_ART.regalo)(id);
-  const [back, rest = ""] = raw.includes("<!--main-->") ? raw.split("<!--main-->") : ["", raw];
-  const [art, front = ""] = rest.split("<!--front-->");
-  const holo = o.holo ? `
-      <filter id="${id}w" x="-20%" y="-20%" width="140%" height="140%"><feFlood flood-color="#fff"/><feComposite in2="SourceAlpha" operator="in"/></filter>
-      <mask id="${id}m" maskUnits="userSpaceOnUse" x="-20" y="-20" width="240" height="240"><use href="#${id}a" filter="url(#${id}w)"/></mask>
-      <linearGradient id="${id}h" x1="0" y1="0" x2="1" y2="0.35">
-        <stop offset="0" stop-color="#ff7ad9" stop-opacity="0"/><stop offset=".2" stop-color="#ff7ad9" stop-opacity=".8"/><stop offset=".35" stop-color="#ffe27a" stop-opacity=".85"/><stop offset=".5" stop-color="#7affc8" stop-opacity=".85"/><stop offset=".65" stop-color="#7ad0ff" stop-opacity=".85"/><stop offset=".8" stop-color="#b47aff" stop-opacity=".8"/><stop offset="1" stop-color="#b47aff" stop-opacity="0"/>
-      </linearGradient>` : "";
-  return `<svg class="stk stk-${key}${o.still ? " still" : ""}${o.holo ? " holo" : ""}${o.cls ? " " + o.cls : ""}" viewBox="0 0 200 200" aria-hidden="true">
-    <defs>
-      <filter id="${id}c" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
-        <feMorphology in="SourceAlpha" operator="dilate" radius="${o.thin ? 4 : 6.5}" result="d"/>
-        <feFlood flood-color="#FFFFFF" result="wf"/>
-        <feComposite in="wf" in2="d" operator="in" result="w"/>
-        <feOffset in="d" dy="5" result="so"/>
-        <feGaussianBlur in="so" stdDeviation="4.5" result="sb"/>
-        <feFlood flood-color="#14052B" flood-opacity=".38" result="sf"/>
-        <feComposite in="sf" in2="sb" operator="in" result="sh"/>
-        <feMerge><feMergeNode in="sh"/><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge>
-      </filter>
-      ${holo}
-    </defs>
-    <g class="sk-back">${back}</g>
-    <g filter="url(#${id}c)"><g class="sk-art" id="${id}a">${art}</g></g>
-    <g class="sk-front">${front}</g>
-    ${o.holo ? `<g class="sk-holo-g" mask="url(#${id}m)"><rect class="sk-holo" x="-200" y="-20" width="600" height="240" fill="url(#${id}h)"/></g>` : ""}
-  </svg>`;
+  const k = stickerKey(key) || "regalo";
+  const id = "gk" + (++stickerUid);
+  return `<svg class="stk stk-${k}${o.still ? " still" : ""}${o.cls ? " " + o.cls : ""}" viewBox="0 0 200 200" aria-hidden="true">${STICKER_ART[k](id)}</svg>`;
 }
 
 const GIFT_CODE_KEY = "np_gift_code";
 const GIFT_CODE_RE = /^[A-HJ-NP-Z2-9]{10}$/;
-const giftState = { rows: {}, loaded: false, missing: false, status: null, statusMissing: false, channel: null, revealing: false, nfc: null, noticed: false };
+const giftState = { rows: {}, loaded: false, missing: false, best: 0, statusLoaded: false, statusMissing: false, channel: null, revealing: false, nfc: null, noticed: false, tab: "all", lastCount: null };
 
 function normGiftCode(v) {
   return String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -4645,19 +4727,46 @@ function giftRows() {
   return Object.values(giftState.rows);
 }
 
-function giftCollection(exceptId = null) {
-  const map = new Map();
+function giftBest() {
+  return Math.max(giftState.best || 0, state.streak ? state.streak.best : 0);
+}
+
+function giftCurrent() {
+  return state.streak ? state.streak.count : 0;
+}
+
+function giftPlushKeys(exceptId = null) {
+  const set = new Set();
   giftRows().forEach((g) => {
-    if (g.id === exceptId || !g.opened_at || !STICKER_BY_KEY[g.sticker]) return;
-    const e = map.get(g.sticker) || { count: 0, mine: 0, theirs: 0, holo: false, first: g.opened_at };
-    e.count += 1;
-    if (g.to_device === state.deviceId) e.mine += 1;
-    else e.theirs += 1;
-    if (g.holo) e.holo = true;
-    if (g.opened_at < e.first) e.first = g.opened_at;
-    map.set(g.sticker, e);
+    if (g.id === exceptId || (g.source !== "nfc" && g.source !== "box")) return;
+    const k = stickerKey(g.sticker);
+    if (k) set.add(k);
   });
-  return map;
+  return set;
+}
+
+function giftOwned(key, exceptId = null) {
+  const s = STICKER_BY_KEY[key];
+  if (!s) return false;
+  return s.streak <= giftBest() || giftPlushKeys(exceptId).has(key);
+}
+
+function giftOwnedList() {
+  const plush = giftPlushKeys();
+  const best = giftBest();
+  return STICKERS.filter((s) => s.streak <= best || plush.has(s.key));
+}
+
+function giftHow(key) {
+  const s = STICKER_BY_KEY[key];
+  if (giftPlushKeys().has(key)) return "Desbloqueado con su peluche";
+  return `Desbloqueado con su racha de ${s.streak} días`;
+}
+
+function giftNext() {
+  const best = giftBest();
+  const plush = giftPlushKeys();
+  return STICKERS.find((s) => s.streak > best && !plush.has(s.key)) || null;
 }
 
 function giftsToOpen() {
@@ -4670,14 +4779,11 @@ function giftsWaiting() {
   return giftRows().filter((g) => g.from_device === state.deviceId && g.to_device !== state.deviceId && !g.opened_at);
 }
 
-function rarityOdds() {
-  const total = STICKERS.reduce((a, s) => a + RARITIES[s.rarity].weight, 0);
-  return Object.entries(RARITIES).map(([k, r]) => ({
-    key: k,
-    name: r.name,
-    color: r.color,
-    pct: Math.round((STICKERS.filter((s) => s.rarity === k).length * r.weight * 100) / total)
-  }));
+function giftHistory() {
+  return giftRows()
+    .filter((g) => stickerKey(g.sticker) && (g.opened_at || g.from_device === state.deviceId))
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .slice(0, 12);
 }
 
 async function loadGifts() {
@@ -4702,17 +4808,17 @@ async function loadGiftStatus() {
   const { data, error } = await rpc("gift_status", {});
   if (error) {
     if (rpcMissing(error)) giftState.statusMissing = true;
-    return giftState.status;
+    return giftState.best;
   }
-  if (data && typeof data.available === "number") {
-    giftState.status = data;
+  if (data && typeof data.best === "number") {
+    giftState.best = data.best;
     giftState.statusMissing = false;
+    giftState.statusLoaded = true;
+    giftCheckUnlocks();
+  } else if (data) {
+    giftState.statusMissing = true;
   }
-  return giftState.status;
-}
-
-function giftAvailable() {
-  return giftState.status ? giftState.status.available : 0;
+  return giftState.best;
 }
 
 function refreshGiftUi() {
@@ -4720,6 +4826,33 @@ function refreshGiftUi() {
   const tile = document.querySelector("#hub-gifts .m");
   if (tile) tile.textContent = giftHubMeta();
   if (document.querySelector("#active-sheet .gifts-sheet")) renderGiftsSheet();
+}
+
+function giftCheckUnlocks() {
+  if (!state.coupleId || !state.streak) return;
+  const count = giftCurrent();
+  if (giftState.lastCount !== null && giftState.lastCount !== count && document.querySelector("#active-sheet .gifts-sheet")) renderGiftsSheet();
+  giftState.lastCount = count;
+  if (!giftState.statusLoaded) return;
+  const k = `np_gift_best_${state.coupleId}`;
+  const best = giftBest();
+  const raw = localStorage.getItem(k);
+  if (raw === null) {
+    localStorage.setItem(k, String(best));
+    return;
+  }
+  const prev = Number(raw) || 0;
+  if (best <= prev) return;
+  localStorage.setItem(k, String(best));
+  const fresh = STICKERS.filter((s) => s.streak > prev && s.streak <= best);
+  refreshGiftUi();
+  if (!fresh.length) return;
+  const s = fresh[fresh.length - 1];
+  setTimeout(() => {
+    toast(`¡Desbloquearon ${s.name}! Ya pueden regalarlo`, "gift", 5200);
+    document.getElementById("toast").onclick = () => openStickerDetail(s.key);
+    vibrate([30, 40, 30, 40, 80]);
+  }, 4300);
 }
 
 function giftNotice() {
@@ -4730,7 +4863,7 @@ function giftNotice() {
   setTimeout(() => {
     if (document.getElementById("active-sheet") || giftState.revealing) return;
     const g = inbox[0];
-    toast(g.source === "nfc" ? "Tienes un sticker de peluche sin abrir" : inbox.length === 1 ? `Tienes una caja de ${partnerLabel()} sin abrir` : `Tienes ${inbox.length} cajas sorpresa sin abrir`, "gift", 5200);
+    toast(g.source === "nfc" ? "Tienes un regalo de peluche sin abrir" : inbox.length === 1 ? `Tienes un regalo de ${partnerLabel()} sin abrir` : `Tienes ${inbox.length} regalos sin abrir`, "gift", 5200);
     document.getElementById("toast").onclick = () => openGiftReveal(giftState.rows[g.id] || g);
   }, 2600);
 }
@@ -4741,30 +4874,37 @@ function pingGift(id) {
   } catch (e) {}
 }
 
-function giftBoxSvg(kind = "box", cls = "") {
+function giftBoxSvg(kind = "send", cls = "") {
+  const id = "gb" + (++stickerUid);
   const c = kind === "nfc"
-    ? { a: "#A487FF", b: "#6B4BE0", r: "#7DF2D2", d: "#3FC9A0" }
-    : { a: "#FF6F98", b: "#C92C66", r: "#FFD35C", d: "#F2A922" };
-  const ink = STICKER_INK;
+    ? ["#D7C6FF", "#8D63F2", "#4F2BB8", "#9CF7DF", "#23A97F"]
+    : ["#FFB0CF", "#F0397E", "#9E0E48", "#FFE58A", "#D98E0C"];
   return `<svg class="gbox ${cls}" viewBox="0 0 200 200" aria-hidden="true">
-    <ellipse class="gb-shadow" cx="100" cy="184" rx="60" ry="8" fill="#14052B" opacity=".35"/>
+    <defs>
+      ${gLin(id + "b", 0, 0, 1, 0, [[0, c[2]], [0.3, c[1]], [0.62, c[0]], [1, c[1]]])}
+      ${gLin(id + "l", 0, 0, 0, 1, [[0, c[0]], [1, c[1]]])}
+      ${gLin(id + "r", 0, 0, 1, 0, [[0, c[4]], [0.45, c[3]], [1, c[4]]])}
+      ${gRad(id + "w", "38%", "32%", "75%", [[0, "#FFF8D6"], [0.5, c[3]], [1, c[4]]])}
+    </defs>
+    <ellipse class="gb-shadow" cx="100" cy="184" rx="62" ry="8" fill="#0A0418" opacity=".45"/>
     <g class="gb-body">
-      <path d="M42 96 H158 V164 Q158 178 144 178 H56 Q42 178 42 164 Z" fill="${c.a}" stroke="${ink}" stroke-width="4.5" stroke-linejoin="round"/>
-      <path d="M44 98 H156 V114 H44 Z" fill="${c.b}" opacity=".45"/>
-      <rect x="88" y="96" width="24" height="82" fill="${c.r}" stroke="${ink}" stroke-width="4.5"/>
-      <rect x="92" y="100" width="5" height="74" fill="#fff" opacity=".45"/>
-      <path d="M54 128 Q54 120 62 120" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".5"/>
-      <circle cx="140" cy="156" r="4" fill="#fff" opacity=".5"/>
+      <rect x="44" y="96" width="112" height="82" rx="10" fill="url(#${id}b)"/>
+      <rect x="44" y="98" width="112" height="12" fill="#000" opacity=".16"/>
+      <rect x="88" y="96" width="24" height="82" fill="url(#${id}r)"/>
+      <rect x="55" y="116" width="6" height="50" rx="3" fill="#fff" opacity=".38"/>
+      <circle cx="140" cy="160" r="3.5" fill="#fff" opacity=".45"/>
     </g>
     <g class="gb-lid">
-      <path d="M100 74 C84 42 52 44 58 64 C62 78 88 78 100 74 Z" fill="${c.r}" stroke="${ink}" stroke-width="4.5" stroke-linejoin="round"/>
-      <path d="M100 74 C116 42 148 44 142 64 C138 78 112 78 100 74 Z" fill="${c.r}" stroke="${ink}" stroke-width="4.5" stroke-linejoin="round"/>
-      <path d="M70 60 C76 56 84 60 90 68" fill="none" stroke="${c.d}" stroke-width="3.4" stroke-linecap="round"/>
-      <path d="M130 60 C124 56 116 60 110 68" fill="none" stroke="${c.d}" stroke-width="3.4" stroke-linecap="round"/>
-      <rect x="34" y="72" width="132" height="30" rx="9" fill="${c.a}" stroke="${ink}" stroke-width="4.5"/>
-      <rect x="86" y="72" width="28" height="30" fill="${c.r}" stroke="${ink}" stroke-width="4.5"/>
-      <path d="M44 82 H72" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".5"/>
-      <circle cx="100" cy="72" r="10" fill="${c.r}" stroke="${ink}" stroke-width="4.5"/>
+      <rect x="36" y="74" width="128" height="28" rx="8" fill="url(#${id}l)"/>
+      <rect x="86" y="74" width="28" height="28" fill="url(#${id}r)"/>
+      <rect x="44" y="79" width="38" height="5" rx="2.5" fill="#fff" opacity=".5"/>
+      <path d="M100 76 C82 46 50 44 56 66 C60 80 86 80 100 76Z" fill="url(#${id}w)"/>
+      <path d="M100 76 C118 46 150 44 144 66 C140 80 114 80 100 76Z" fill="url(#${id}w)"/>
+      <path d="M98 74 C86 62 72 58 67 63 C71 70 84 74 98 74Z" fill="${c[4]}" opacity=".5"/>
+      <path d="M102 74 C114 62 128 58 133 63 C129 70 116 74 102 74Z" fill="${c[4]}" opacity=".5"/>
+      <ellipse cx="100" cy="75" rx="12" ry="9" fill="url(#${id}w)"/>
+      <ellipse cx="96" cy="72" rx="4.5" ry="2.6" fill="#fff" opacity=".75"/>
+      <ellipse cx="64" cy="58" rx="6" ry="3" transform="rotate(-30 64 58)" fill="#fff" opacity=".6"/>
     </g>
   </svg>`;
 }
@@ -4772,10 +4912,8 @@ function giftBoxSvg(kind = "box", cls = "") {
 function giftHubMeta() {
   if (giftState.missing) return "Actualiza la base de datos";
   const inbox = giftsToOpen().length;
-  const avail = giftAvailable();
-  if (inbox) return inbox === 1 ? "Tienes una caja sin abrir" : `Tienes ${inbox} cajas sin abrir`;
-  if (avail) return avail === 1 ? "Tienes 1 caja para regalar" : `Tienes ${avail} cajas para regalar`;
-  return `${giftCollection().size} de ${STICKERS.length} stickers`;
+  if (inbox) return inbox === 1 ? "Tienes un regalo sin abrir" : `Tienes ${inbox} regalos sin abrir`;
+  return `${giftOwnedList().length} de ${STICKERS.length} desbloqueados`;
 }
 
 function giftHubTile(tile) {
@@ -4783,36 +4921,13 @@ function giftHubTile(tile) {
   return tile("hub-gifts", "gift", "alt", "Regalos", escapeHtml(giftHubMeta()), giftsToOpen().length, true);
 }
 
-function giftHeroHtml() {
-  if (giftState.missing || giftState.statusMissing) {
-    return `<div class="gf-hero">
-      <div class="gf-hero-pic">${giftBoxSvg("box", "bob")}</div>
-      <div class="gf-hero-txt"><b>Falta un paso</b><span>Corre de nuevo schema.sql en Supabase para activar los regalos.</span></div>
-    </div>`;
-  }
-  const st = giftState.status;
-  const avail = giftAvailable();
-  const done = st ? 3 - st.next_in : 0;
-  const left = st ? st.next_in : 3;
-  const pet = petState.row ? petName() : "";
-  const title = avail ? (avail === 1 ? "Tienes 1 caja sorpresa" : `Tienes ${avail} cajas sorpresa`) : "Gana tu próxima caja";
-  const sub = avail
-    ? `Regálasela a ${partnerLabel()}: al abrirla le sale un sticker al azar.`
-    : pet
-      ? `Dale de comer a ${pet} ${left === 1 ? "1 día más" : `${left} días más`} y ganas una caja para ${partnerLabel()}.`
-      : "Adopten una mascota de racha: cada 3 días que la alimentas ganas una caja.";
-  const dots = [0, 1, 2].map((i) => `<i class="${i < done ? "on" : ""}"></i>`).join("");
-  const btn = avail
-    ? `<button class="big-btn btn-pink" id="gf-send">${icon("gift")}<span>Regalarle una caja</span></button>`
-    : `<button class="big-btn btn-ghost" id="gf-pet">${icon("utensils")}<span>${pet ? `Ir con ${escapeHtml(pet)}` : "Adoptar mascota"}</span></button>`;
-  return `<div class="gf-hero${avail ? " has" : ""}">
-    <div class="gf-hero-top">
-      <div class="gf-hero-pic">${giftBoxSvg("box", "bob")}${avail > 1 ? `<span class="gf-hero-n">x${avail}</span>` : ""}</div>
-      <div class="gf-hero-txt"><b>${escapeHtml(title)}</b><span>${escapeHtml(sub)}</span></div>
-    </div>
-    <div class="gf-prog"><div class="gf-dots">${dots}</div><span>${done} de 3 días cuidando a ${escapeHtml(pet || "su mascota")}</span></div>
-    ${btn}
-  </div>`;
+function giftDate(iso) {
+  return new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+}
+
+function giftWarnHtml() {
+  if (!giftState.missing && !giftState.statusMissing) return "";
+  return `<div class="gf-warn">${icon("alert")}<span>Corre de nuevo schema.sql en Supabase para activar los regalos.</span></div>`;
 }
 
 function giftInboxHtml() {
@@ -4820,68 +4935,118 @@ function giftInboxHtml() {
   const waiting = giftsWaiting().length;
   const rows = inbox.map((g) => `
     <button class="gf-inbox${g.source === "nfc" ? " nfc" : ""}" data-open="${g.id}">
-      <span class="gf-inbox-pic">${giftBoxSvg(g.source === "nfc" ? "nfc" : "box")}</span>
-      <span class="gf-inbox-txt"><b>${g.source === "nfc" ? "Sticker de peluche" : `Caja de ${escapeHtml(partnerLabel())}`}</b><span>${g.note ? `“${escapeHtml(g.note)}”` : g.source === "nfc" ? "Edición holográfica" : "Toca para abrirla"}</span></span>
+      <span class="gf-inbox-pic">${giftBoxSvg(g.source === "nfc" ? "nfc" : "send", "bob")}</span>
+      <span class="gf-inbox-txt"><b>${g.source === "nfc" ? "Regalo de peluche" : `Regalo de ${escapeHtml(partnerLabel())}`}</b><span>${g.note ? `“${escapeHtml(g.note)}”` : "Toca para abrirlo"}</span></span>
       <span class="gf-inbox-go">Abrir</span>
     </button>`).join("");
   const wait = waiting
-    ? `<div class="gf-wait">${icon("clock")}<span>${waiting === 1 ? `${escapeHtml(partnerLabel(true))} aún no abre tu caja` : `${escapeHtml(partnerLabel(true))} tiene ${waiting} cajas tuyas sin abrir`}</span></div>`
+    ? `<div class="gf-wait">${icon("clock")}<span>${waiting === 1 ? `${escapeHtml(partnerLabel(true))} aún no abre tu regalo` : `${escapeHtml(partnerLabel(true))} tiene ${waiting} regalos tuyos sin abrir`}</span></div>`
     : "";
   return rows || wait ? `<div class="gf-in">${rows}${wait}</div>` : "";
 }
 
-function giftGridHtml() {
-  const col = giftCollection();
-  return STICKERS.map((s, i) => {
-    const e = col.get(s.key);
-    const r = RARITIES[s.rarity];
-    const d = `--rc:${r.color};animation-delay:${0.1 + i * 0.03}s`;
-    if (!e) return `<button class="gf-cell locked" data-locked="${s.key}" style="${d}" aria-label="${escapeHtml(s.name)} sin desbloquear">${stickerSvg(s.key, { still: true, thin: true })}<span class="gf-q">?</span></button>`;
-    return `<button class="gf-cell${e.holo ? " holo" : ""}" data-stk="${s.key}" style="${d}" aria-label="${escapeHtml(s.name)}">${stickerSvg(s.key, { still: true, holo: e.holo, thin: true })}${e.count > 1 ? `<span class="gf-n">x${e.count}</span>` : ""}<span class="gf-r"></span></button>`;
+function giftStreakHtml() {
+  const next = giftNext();
+  const cur = giftCurrent();
+  if (!next) {
+    return `<div class="gf-streak done">
+      <span class="gf-streak-ico">${icon("trophy")}</span>
+      <span class="gf-streak-txt"><b>Tienen todos los regalos</b><span>Su mejor racha: ${giftBest()} días</span></span>
+    </div>`;
+  }
+  const pct = Math.min(100, Math.round((cur / next.streak) * 100));
+  const left = Math.max(1, next.streak - cur);
+  return `<button class="gf-streak" data-gift="${next.key}" style="--gc:${next.color}">
+    <span class="gf-streak-pic">${stickerSvg(next.key, { still: true })}</span>
+    <span class="gf-streak-txt">
+      <b>Siguiente: ${escapeHtml(next.name)}</b>
+      <span>${icon("flame")}Racha de ${cur} de ${next.streak} días · ${left === 1 ? "falta 1" : `faltan ${left}`}</span>
+      <span class="gf-streak-bar"><i style="width:${pct}%"></i></span>
+    </span>
+  </button>`;
+}
+
+function giftCardsHtml() {
+  const tab = giftState.tab;
+  const list = STICKERS.filter((s) => (tab === "mine" ? giftOwned(s.key) : tab === "plush" ? s.plush : true));
+  if (!list.length) {
+    return `<div class="gf-empty">${tab === "mine" ? "Aún no desbloquean ninguno. Lleven 3 días de racha para el primero." : "No hay regalos aquí todavía."}</div>`;
+  }
+  return list.map((s, i) => {
+    const own = giftOwned(s.key);
+    return `<button class="gf-card${own ? " own" : " locked"}" data-gift="${s.key}" style="--gc:${s.color};animation-delay:${0.04 + i * 0.03}s" aria-label="${escapeHtml(s.name)}${own ? "" : ", bloqueado"}">
+      ${s.plush ? `<span class="gf-ribbon">Peluche</span>` : ""}
+      <span class="gf-art">${stickerSvg(s.key, { still: !own })}</span>
+      <span class="gf-chip">${own ? `${icon("gift")}Regalar` : `${icon("flame")}${s.streak} días`}</span>
+    </button>`;
   }).join("");
 }
 
+function giftHistoryHtml() {
+  const rows = giftHistory();
+  if (!rows.length) return "";
+  const items = rows.map((g) => {
+    const s = stickerInfo(g.sticker);
+    const mine = g.from_device === state.deviceId;
+    const title = g.source === "nfc"
+      ? `Peluche: ${s.name}`
+      : mine ? `Le regalaste ${s.a}` : `${partnerLabel(true)} te regaló ${s.a}`;
+    const sub = g.note ? `“${g.note}”` : mine && !g.opened_at ? "Aún no lo abre" : giftDate(g.created_at);
+    return `<button class="gf-hrow" data-gift="${s.key}">
+      <span class="gf-hpic">${stickerSvg(s.key, { still: true })}</span>
+      <span class="gf-htxt"><b>${escapeHtml(title)}</b><span>${escapeHtml(sub)}</span></span>
+      ${g.note ? `<span class="gf-hdate">${escapeHtml(giftDate(g.created_at))}</span>` : ""}
+    </button>`;
+  }).join("");
+  return `<div class="gf-head"><h3>Historial</h3></div><div class="gf-hist">${items}</div>`;
+}
+
 function giftsSheetHtml() {
-  const col = giftCollection();
-  const pct = (col.size / STICKERS.length) * 100;
+  const owned = giftOwnedList().length;
+  const plushCount = STICKERS.filter((s) => s.plush).length;
+  const tab = giftState.tab;
   return `
     <div class="gifts-sheet">
       <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
-      <h2>${icon("gift")} Regalos</h2>
-      <div class="sub">Stickers animados para coleccionar juntos</div>
-      ${giftHeroHtml()}
+      <div class="gf-top">
+        <div class="gf-top-pic">${stickerSvg("regalo")}</div>
+        <h2 class="gf-title">Regalos</h2>
+        <p class="gf-lead">Regálale a ${escapeHtml(partnerLabel())} algo animado. Se desbloquean con su racha o con un peluche de verdad.</p>
+      </div>
+      ${giftWarnHtml()}
       ${giftInboxHtml()}
-      <div class="gf-head"><h3>Su colección</h3><span>${col.size} de ${STICKERS.length}</span></div>
-      <div class="gf-bar"><i style="width:${pct}%"></i></div>
-      <div class="gf-grid">${giftGridHtml()}</div>
+      ${giftStreakHtml()}
+      <div class="gf-tabs" role="tablist">
+        <button role="tab" data-tab="all" class="${tab === "all" ? "on" : ""}">Todos</button>
+        <button role="tab" data-tab="mine" class="${tab === "mine" ? "on" : ""}">Desbloqueados <span>${owned}</span></button>
+        <button role="tab" data-tab="plush" class="${tab === "plush" ? "on" : ""}">Peluches <span>${plushCount}</span></button>
+      </div>
+      <div class="gf-grid">${giftCardsHtml()}</div>
       <button class="gf-redeem" id="gf-redeem">
         <span class="gf-redeem-ico">${icon("scan")}</span>
         <span class="gf-redeem-txt"><b>Canjear peluche</b><span>Acerca su etiqueta o escribe el código de su tarjeta</span></span>
         ${icon("chevronRight")}
       </button>
-      <div class="gf-odds">${rarityOdds().map((o) => `<span><i style="background:${o.color}"></i>${o.name} ${o.pct}%</span>`).join("")}</div>
+      ${giftHistoryHtml()}
     </div>`;
 }
 
 function bindGiftsSheet(backdrop) {
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
-  const send = backdrop.querySelector("#gf-send");
-  if (send) send.addEventListener("click", openSendGift);
-  const pet = backdrop.querySelector("#gf-pet");
-  if (pet) pet.addEventListener("click", () => openPetSheet());
   backdrop.querySelector("#gf-redeem").addEventListener("click", () => openRedeem());
   backdrop.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
     const g = giftState.rows[b.dataset.open];
     if (g) openGiftReveal(g);
   }));
-  backdrop.querySelectorAll("[data-stk]").forEach((b) => b.addEventListener("click", () => openStickerDetail(b.dataset.stk)));
-  backdrop.querySelectorAll("[data-locked]").forEach((b) => b.addEventListener("click", () => {
-    const s = STICKER_BY_KEY[b.dataset.locked];
-    b.classList.remove("nope");
-    void b.offsetWidth;
-    b.classList.add("nope");
-    vibrate(15);
-    toast(`Sticker ${RARITIES[s.rarity].name.toLowerCase()}: sale en cajas sorpresa${s.key === "pato" || s.key === "osito" ? " y en peluches" : ""}`, "gift", 3000);
+  backdrop.querySelectorAll("[data-gift]").forEach((b) => b.addEventListener("click", () => openStickerDetail(b.dataset.gift)));
+  backdrop.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+    if (giftState.tab === b.dataset.tab) return;
+    giftState.tab = b.dataset.tab;
+    vibrate(8);
+    backdrop.querySelectorAll("[data-tab]").forEach((t) => t.classList.toggle("on", t === b));
+    const grid = backdrop.querySelector(".gf-grid");
+    grid.innerHTML = giftCardsHtml();
+    grid.querySelectorAll("[data-gift]").forEach((c) => c.addEventListener("click", () => openStickerDetail(c.dataset.gift)));
   }));
 }
 
@@ -4902,116 +5067,112 @@ function openGifts() {
   else loadGiftStatus().then(refreshGiftUi);
 }
 
-function openStickerDetail(key) {
-  const s = STICKER_BY_KEY[key];
-  if (!s) return;
-  const r = RARITIES[s.rarity];
-  const e = giftCollection().get(key);
-  const parts = [];
-  if (e && e.mine) parts.push(e.mine > 1 ? `Tú x${e.mine}` : "Tú");
-  if (e && e.theirs) parts.push(e.theirs > 1 ? `${partnerLabel(true)} x${e.theirs}` : partnerLabel(true));
-  const since = e ? new Date(e.first).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" }) : "";
-  const backdrop = openSheet(`
-    <div class="stk-detail" style="--rc:${r.color}">
-      <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
-      <button class="gf-back" id="gf-back">${icon("chevronLeft")}Regalos</button>
-      <div class="stk-hero"><span class="stk-halo"></span>${stickerSvg(key, { holo: !!(e && e.holo) })}</div>
-      <div class="stk-name">${escapeHtml(s.name)}</div>
-      <div class="stk-rar"><i></i>${r.name}${e && e.holo ? " · Holográfico" : ""}</div>
-      ${e ? `<div class="stk-own">Lo tienen: ${escapeHtml(parts.join(" · "))}<br>Desde el ${escapeHtml(since)}</div>` : ""}
-      <button class="big-btn btn-pink" id="stk-send">${icon("send")}<span>Enviar en el chat</span></button>
-    </div>`);
-  backdrop.querySelector(".sheet").classList.add("gifts");
-  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
-  backdrop.querySelector("#gf-back").addEventListener("click", openGifts);
-  backdrop.querySelector("#stk-send").addEventListener("click", () => {
-    if (needsPartner()) return;
-    openStreakSheet();
-    sendChatSticker(key);
-  });
-  const hero = backdrop.querySelector(".stk-hero");
-  hero.addEventListener("click", () => {
-    hero.classList.remove("boop");
-    void hero.offsetWidth;
-    hero.classList.add("boop");
-    vibrate(12);
-    const b = hero.getBoundingClientRect();
-    heartBurst(b.left + b.width / 2, b.top + b.height / 2, 8);
-  });
+function giftSendError(code, err) {
+  if (err && rpcMissing(err)) return "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase";
+  if (err && isNetworkError(err)) return "Necesitas conexión para enviar el regalo";
+  return {
+    locked: "Aún no desbloquean este regalo",
+    too_many: "Ya enviaste muchos regalos hoy. Intenta mañana",
+    no_partner: "Tu pareja todavía no se une con el código",
+    no_couple: "Primero vincúlate con tu pareja"
+  }[code] || "No se pudo enviar. Intenta de nuevo";
 }
 
-function openSendGift() {
-  if (needsPartner()) return;
-  if (giftAvailable() < 1) {
-    toast("Ya no tienes cajas. Cuida a su mascota para ganar más", "gift", 3600);
-    return;
-  }
+function openStickerDetail(key) {
+  const s = STICKER_BY_KEY[stickerKey(key)];
+  if (!s) return;
+  const own = giftOwned(s.key);
+  const cur = giftCurrent();
+  const pct = Math.min(100, Math.round((cur / s.streak) * 100));
+  const left = Math.max(1, s.streak - cur);
+  const body = own
+    ? `<div class="gd-how">${icon("checkCircle")}${escapeHtml(giftHow(s.key))}</div>
+      <div class="field gd-field">
+        <label for="gd-note">Nota para ${escapeHtml(partnerLabel())} (opcional)</label>
+        <input id="gd-note" maxlength="80" placeholder="Para que sonrías hoy" autocomplete="off">
+      </div>
+      <button class="big-btn btn-pink" id="gd-send">${icon("gift")}<span>Regalar a ${escapeHtml(partnerLabel())}</span></button>
+      <button class="big-btn btn-ghost" id="gd-chat">${icon("send")}<span>Mandar al chat</span></button>`
+    : `<div class="gd-lock">
+        <div class="gd-lock-top"><span>${icon("flame")}Racha de ${s.streak} días</span><b>${cur}/${s.streak}</b></div>
+        <div class="pg-bar"><i style="width:${pct}%"></i></div>
+        <p>${cur ? `Llevan ${cur} ${cur === 1 ? "día" : "días"} seguidos: ${left === 1 ? "falta 1 día" : `faltan ${left} días`} para desbloquearlo.` : `Envíense algo los dos cada día durante ${s.streak} días seguidos para desbloquearlo.`}</p>
+      </div>
+      ${s.plush ? `<div class="gd-or"><span>o</span></div><button class="big-btn btn-pink" id="gd-redeem">${icon("scan")}<span>Tengo el peluche</span></button>` : `<button class="big-btn btn-ghost" id="gd-streak">${icon("flame")}<span>Ir a la racha</span></button>`}`;
   const backdrop = openSheet(`
-    <div class="gf-send">
+    <div class="gd" style="--gc:${s.color}">
       <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
       <button class="gf-back" id="gf-back">${icon("chevronLeft")}Regalos</button>
-      <div class="gf-send-pic">${giftBoxSvg("box", "bob")}</div>
-      <h2 class="gf-send-t">Una caja para ${escapeHtml(partnerLabel())}</h2>
-      <div class="gf-send-sub">Al abrirla le saldrá un sticker al azar. Con suerte, uno legendario.</div>
-      <div class="field">
-        <label for="gf-note">Nota (opcional)</label>
-        <input id="gf-note" maxlength="80" placeholder="Para que sonrías hoy" autocomplete="off">
-      </div>
-      <button class="big-btn btn-pink" id="gf-go">${icon("send")}<span>Enviar caja</span></button>
+      <div class="gd-stage${own ? "" : " locked"}"><span class="gd-halo"></span>${stickerSvg(s.key)}</div>
+      <div class="gd-name">${escapeHtml(s.name)}</div>
+      ${s.plush ? `<div class="gd-tag">${icon("heart")}Edición peluche</div>` : ""}
+      ${body}
     </div>`);
   backdrop.querySelector(".sheet").classList.add("gifts");
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
   backdrop.querySelector("#gf-back").addEventListener("click", openGifts);
-  const go = backdrop.querySelector("#gf-go");
-  const note = backdrop.querySelector("#gf-note");
+  const stage = backdrop.querySelector(".gd-stage");
+  stage.addEventListener("click", () => {
+    stage.classList.remove("boop");
+    void stage.offsetWidth;
+    stage.classList.add("boop");
+    vibrate(12);
+    const b = stage.getBoundingClientRect();
+    heartBurst(b.left + b.width / 2, b.top + b.height / 2, 8);
+  });
+  const redeem = backdrop.querySelector("#gd-redeem");
+  if (redeem) redeem.addEventListener("click", () => openRedeem());
+  const streak = backdrop.querySelector("#gd-streak");
+  if (streak) streak.addEventListener("click", () => openStreakSheet());
+  const chat = backdrop.querySelector("#gd-chat");
+  if (chat) chat.addEventListener("click", () => {
+    if (needsPartner()) return;
+    openStreakSheet();
+    sendChatSticker(s.key);
+  });
+  const send = backdrop.querySelector("#gd-send");
+  if (!send) return;
+  const note = backdrop.querySelector("#gd-note");
   note.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
-      go.click();
+      send.click();
     }
   });
-  go.addEventListener("click", async () => {
-    if (go.disabled) return;
-    go.disabled = true;
-    go.innerHTML = spinner();
-    const { data, error } = await rpc("send_gift", { p_note: note.value.trim() || null });
-    const fail = (msg) => {
-      go.disabled = false;
-      setBtn(go, "send", "Enviar caja");
-      toast(msg, "alert", 4200);
-    };
-    if (error) return fail(rpcMissing(error) ? "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase" : isNetworkError(error) ? "Necesitas conexión para enviar la caja" : "No se pudo enviar. Intenta de nuevo");
-    if (!data || data.error) {
-      if (data && data.error === "none") {
-        await loadGiftStatus();
-        return fail("Ya no tienes cajas para regalar");
-      }
-      return fail(data && data.error === "no_partner" ? "Tu pareja todavía no se une con el código" : "No se pudo enviar. Intenta de nuevo");
+  send.addEventListener("click", async () => {
+    if (send.disabled || needsPartner()) return;
+    send.disabled = true;
+    send.innerHTML = spinner();
+    const text = note.value.trim();
+    const { data, error } = await rpc("send_gift", { p_sticker: s.key, p_note: text || null });
+    if (error || !data || data.error) {
+      send.disabled = false;
+      setBtn(send, "gift", `Regalar a ${partnerLabel()}`);
+      toast(giftSendError(data && data.error, error), "alert", 4200);
+      if (data && data.error === "locked") loadGiftStatus().then(refreshGiftUi);
+      return;
     }
     const id = data.gift;
     pingGift(id);
-    const pic = backdrop.querySelector(".gf-send-pic");
-    pic.classList.add("fly");
-    const r = pic.getBoundingClientRect();
-    heartBurst(r.left + r.width / 2, r.top + r.height / 2, 14);
-    vibrate([30, 40, 60]);
+    giftState.rows[id] = { id, couple_id: state.coupleId, from_device: state.deviceId, to_device: state.partnerId || null, source: "send", sticker: s.key, note: text || null, created_at: new Date().toISOString(), opened_at: null };
     supabase.from("gifts").select("*").eq("id", id).maybeSingle().then(({ data: row }) => {
       if (row) giftState.rows[row.id] = row;
     });
-    if (giftState.status) giftState.status = { ...giftState.status, available: Math.max(0, giftState.status.available - 1), sent: giftState.status.sent + 1 };
+    stage.classList.add("fly");
+    const r = stage.getBoundingClientRect();
+    heartBurst(r.left + r.width / 2, r.top + r.height / 2, 16);
+    vibrate([30, 40, 60]);
     setTimeout(() => {
       openGifts();
-      toast(`Caja enviada a ${partnerLabel()}`, "gift", 3200);
-      loadGiftStatus().then(refreshGiftUi);
+      toast(`Le regalaste ${s.a} a ${partnerLabel()}`, "gift", 3400);
     }, 950);
   });
-  setTimeout(() => note.focus(), 380);
 }
 
 function giftErrorText(code, err) {
   if (err && rpcMissing(err)) return "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase";
-  if (err && isNetworkError(err)) return "Necesitas conexión para abrirla";
-  if (code === "not_found") return "Esta caja ya no existe";
+  if (err && isNetworkError(err)) return "Necesitas conexión para abrirlo";
+  if (code === "not_found") return "Este regalo ya no existe";
   return "No se pudo abrir. Intenta de nuevo";
 }
 
@@ -5019,8 +5180,8 @@ function openGiftReveal(gift, onClose) {
   if (!gift || giftState.revealing) return;
   const fresh = giftState.rows[gift.id] || gift;
   giftState.revealing = true;
-  const kind = fresh.source === "nfc" ? "nfc" : "box";
-  const from = kind === "nfc" ? "Sticker de peluche" : `De ${partnerLabel()}`;
+  const kind = fresh.source === "nfc" ? "nfc" : "send";
+  const from = kind === "nfc" ? "Regalo de peluche" : `De ${partnerLabel()}`;
   const ov = document.createElement("div");
   ov.className = "gift-reveal";
   ov.innerHTML = `
@@ -5028,16 +5189,16 @@ function openGiftReveal(gift, onClose) {
     <button class="close-x gr-x" aria-label="Cerrar">${icon("x")}</button>
     <div class="gr-top">
       <div class="gr-from">${escapeHtml(from)}</div>
-      ${fresh.note ? `<div class="gr-note">“${escapeHtml(fresh.note)}”</div>` : kind === "nfc" ? `<div class="gr-note">Edición holográfica</div>` : ""}
+      ${fresh.note ? `<div class="gr-note">“${escapeHtml(fresh.note)}”</div>` : ""}
     </div>
     <div class="gr-stage">
       <div class="gr-rays"></div>
       <div class="gr-glow"></div>
-      <button class="gr-box" aria-label="Abrir caja">${giftBoxSvg(kind)}</button>
+      <button class="gr-box" aria-label="Abrir regalo">${giftBoxSvg(kind)}</button>
       <div class="gr-stk"></div>
     </div>
     <div class="gr-bottom">
-      <div class="gr-hint">Toca la caja para abrirla</div>
+      <div class="gr-hint">Toca el regalo para abrirlo</div>
       <div class="gr-taps"><i></i><i></i><i></i></div>
     </div>`;
   document.body.appendChild(ov);
@@ -5070,29 +5231,30 @@ function openGiftReveal(gift, onClose) {
   };
   const burst = (r) => {
     opened = true;
-    const s = STICKER_BY_KEY[r.sticker] || STICKER_BY_KEY.regalo;
-    const rar = RARITIES[s.rarity];
-    const before = (giftCollection(fresh.id).get(s.key) || { count: 0 }).count;
-    giftState.rows[fresh.id] = { ...fresh, sticker: s.key, holo: !!r.holo, opened_at: r.opened_at || new Date().toISOString() };
-    ov.style.setProperty("--rc", rar.color);
-    ov.classList.add("open", `r-${s.rarity}`);
+    const s = stickerInfo(r.sticker) || STICKER_BY_KEY.regalo;
+    const had = giftOwned(s.key, fresh.id);
+    giftState.rows[fresh.id] = { ...fresh, sticker: r.sticker || s.key, opened_at: r.opened_at || new Date().toISOString() };
+    ov.style.setProperty("--rc", s.color);
+    ov.classList.add("open");
     box.classList.remove("charging", "shake");
     box.classList.add("pop");
-    stk.innerHTML = stickerSvg(s.key, { holo: !!r.holo });
+    stk.innerHTML = stickerSvg(s.key);
     setTimeout(() => stk.classList.add("show"), 240);
-    const big = s.rarity === "legendario" || s.rarity === "epico";
     setTimeout(() => {
-      confetti(s.rarity === "legendario" ? 130 : big ? 90 : 60);
+      confetti(s.plush ? 120 : 80);
       const b = stk.getBoundingClientRect();
-      heartBurst(b.left + b.width / 2, b.top + b.height / 2, big ? 18 : 12);
+      heartBurst(b.left + b.width / 2, b.top + b.height / 2, 16);
     }, 320);
-    vibrate(big ? [60, 50, 60, 50, 160] : [40, 40, 90]);
+    vibrate([60, 50, 60, 50, 140]);
+    const tag = kind === "nfc"
+      ? had ? "Ya lo tenían: ahora también es de peluche" : "¡Desbloqueado para siempre!"
+      : "Se guardó en su historial";
     bottom.innerHTML = `
-      <div class="gr-rar"><i></i>${rar.name}${r.holo ? " · Holográfico" : ""}</div>
+      <div class="gr-rar"><i></i>${kind === "nfc" ? "Edición peluche" : "Para ti"}</div>
       <div class="gr-name">${escapeHtml(s.name)}</div>
-      <div class="gr-tag ${before ? "dup" : "new"}">${before ? `Repetido · ahora tienen x${before + 1}` : "¡Nuevo en su colección!"}</div>
+      <div class="gr-tag${kind === "nfc" && !had ? " new" : ""}">${escapeHtml(tag)}</div>
       <div class="gr-acts">
-        <button class="big-btn btn-ghost" id="gr-chat">${icon("send")}<span>Enviar al chat</span></button>
+        <button class="big-btn btn-ghost" id="gr-chat">${icon("send")}<span>Mandar al chat</span></button>
         <button class="big-btn btn-primary" id="gr-done"><span>Listo</span></button>
       </div>`;
     bottom.classList.add("done");
@@ -5163,9 +5325,9 @@ function openRedeem(prefill = "", auto = false) {
     <div class="rd-sheet">
       <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
       <button class="gf-back" id="gf-back">${icon("chevronLeft")}Regalos</button>
-      <div class="rd-pic"><span class="rd-wave"></span><span class="rd-wave d2"></span>${stickerSvg("osito", { holo: true })}</div>
+      <div class="rd-pic"><span class="rd-wave"></span><span class="rd-wave d2"></span>${stickerSvg("osito")}</div>
       <h2 class="rd-t">Canjear peluche</h2>
-      <div class="rd-sub">${nfc ? "Escanea la etiqueta del peluche o escribe el código de su tarjeta." : "Acerca tu teléfono a la etiqueta del peluche o escribe el código de su tarjeta."} Cada peluche desbloquea su sticker holográfico una sola vez.</div>
+      <div class="rd-sub">${nfc ? "Escanea la etiqueta del peluche o escribe el código de su tarjeta." : "Acerca tu teléfono a la etiqueta del peluche o escribe el código de su tarjeta."} Cada peluche desbloquea su regalo animado una sola vez.</div>
       ${nfc ? `<button class="big-btn btn-ghost" id="rd-nfc">${icon("scan")}<span>Escanear peluche</span></button>` : ""}
       <div class="field rd-field">
         <label for="rd-code">Código</label>
@@ -5175,7 +5337,7 @@ function openRedeem(prefill = "", auto = false) {
         </div>
       </div>
       <div class="rd-err" id="rd-err" role="status"></div>
-      <button class="big-btn btn-pink" id="rd-go" disabled>${icon("gift")}<span>Desbloquear sticker</span></button>
+      <button class="big-btn btn-pink" id="rd-go" disabled>${icon("gift")}<span>Desbloquear regalo</span></button>
     </div>`);
   backdrop.querySelector(".sheet").classList.add("gifts");
   backdrop.querySelector("#close-detail").addEventListener("click", () => {
@@ -5238,7 +5400,7 @@ function openRedeem(prefill = "", auto = false) {
     const { data, error } = await rpc("redeem_code", { p_code: code });
     const fail = (msg, keep = false) => {
       go.disabled = false;
-      setBtn(go, "gift", "Desbloquear sticker");
+      setBtn(go, "gift", "Desbloquear regalo");
       setErr(msg);
       if (!keep) localStorage.removeItem(GIFT_CODE_KEY);
     };
@@ -5254,7 +5416,7 @@ function openRedeem(prefill = "", auto = false) {
         openGiftReveal(mine, openGifts);
         return;
       }
-      return fail("Este peluche ya está en su colección");
+      return fail("Este peluche ya está en sus regalos");
     }
     if (data.error) {
       return fail({
@@ -5265,9 +5427,8 @@ function openRedeem(prefill = "", auto = false) {
       }[data.error] || "No se pudo canjear. Intenta de nuevo", data.error === "too_many");
     }
     localStorage.removeItem(GIFT_CODE_KEY);
-    let row = null;
     const { data: got } = await supabase.from("gifts").select("*").eq("id", data.gift).maybeSingle();
-    row = got || { id: data.gift, couple_id: state.coupleId, to_device: state.deviceId, source: "nfc", sticker: data.sticker || null, holo: true, created_at: new Date().toISOString() };
+    const row = got || { id: data.gift, couple_id: state.coupleId, to_device: state.deviceId, source: "nfc", sticker: data.sticker || null, holo: true, created_at: new Date().toISOString() };
     giftState.rows[row.id] = row;
     openGiftReveal(row, openGifts);
   };
@@ -5337,11 +5498,11 @@ function showGiftLanding(code) {
   el.innerHTML = `
     <div class="gl-card">
       <div class="gl-pic">${giftBoxSvg("nfc", "bob")}</div>
-      <h2>Tienes un sticker esperando</h2>
-      <p>Este peluche trae un sticker holográfico animado para su colección en Nuestro Mapa.</p>
+      <h2>Tienes un regalo esperando</h2>
+      <p>Este peluche trae un regalo animado para ustedes dos en Nuestro Mapa.</p>
       <div class="gl-code">${fmtGiftCode(code)}</div>
       <button class="big-btn btn-pink" id="gl-copy">${icon("check")}<span>Copiar código</span></button>
-      <p class="gl-small">¿Ya usan la app? Ábrela desde tu pantalla de inicio y ve a Nosotros, Regalos, Canjear peluche. ¿Son nuevos? Vincúlense aquí y el sticker se desbloquea solo.</p>
+      <p class="gl-small">¿Ya usan la app? Ábrela desde tu pantalla de inicio y ve a Nosotros, Regalos, Canjear peluche. ¿Son nuevos? Vincúlense aquí y el regalo se desbloquea solo.</p>
       <button class="big-btn btn-ghost" id="gl-go"><span>Vincularnos aquí</span></button>
     </div>`;
   document.body.appendChild(el);
@@ -5367,19 +5528,6 @@ function showGiftLanding(code) {
   });
 }
 
-function giftAfterFeed() {
-  const before = giftState.status ? giftState.status.available : null;
-  loadGiftStatus().then((st) => {
-    refreshGiftUi();
-    if (!st || before === null || st.available <= before) return;
-    setTimeout(() => {
-      toast(`¡Ganaste una caja sorpresa para ${partnerLabel()}!`, "gift", 5200);
-      document.getElementById("toast").onclick = () => openGifts();
-      vibrate([30, 40, 30, 40, 80]);
-    }, 3900);
-  });
-}
-
 function subscribeGifts() {
   if (giftState.channel) {
     try { supabase.removeChannel(giftState.channel); } catch (e) {}
@@ -5398,40 +5546,43 @@ function subscribeGifts() {
       const prev = giftState.rows[g.id];
       giftState.rows[g.id] = g;
       giftState.loaded = true;
-      if (!prev && g.to_device === state.deviceId && g.source === "box" && !g.opened_at) {
-        toast(`${partnerLabel(true)} te mandó una caja sorpresa`, "gift", 5200);
+      if (!prev && g.to_device === state.deviceId && g.source !== "nfc" && !g.opened_at) {
+        toast(`${partnerLabel(true)} te envió un regalo`, "gift", 5200);
         document.getElementById("toast").onclick = () => openGiftReveal(giftState.rows[g.id]);
         vibrate([40, 60, 40, 60, 90]);
       } else if (prev && !prev.opened_at && g.opened_at && g.from_device === state.deviceId && g.to_device !== state.deviceId) {
-        const s = STICKER_BY_KEY[g.sticker];
-        toast(`${partnerLabel(true)} abrió tu caja y le salió: ${s ? s.name : "un sticker"}`, "gift", 4800);
-        if (s) document.getElementById("toast").onclick = () => openStickerDetail(s.key);
+        const s = stickerInfo(g.sticker);
+        toast(`${partnerLabel(true)} abrió tu regalo${s ? `: ${s.a}` : ""}`, "gift", 4800);
         vibrate([30, 40, 30]);
       }
-      if (!prev && g.from_device === state.deviceId) loadGiftStatus().then(refreshGiftUi);
       refreshGiftUi();
     })
     .subscribe();
 }
 
 function sendChatSticker(key) {
-  if (!STICKER_BY_KEY[key] || needsPartner()) return;
+  const k = stickerKey(key);
+  if (!k || needsPartner()) return;
+  if (!giftOwned(k)) {
+    toast("Aún no desbloquean este regalo", "lock", 3000);
+    return;
+  }
   vibrate(20);
-  sendChatSnap("sticker", { text: key }, stickerSvg(key, { still: true, thin: true }));
+  sendChatSnap("sticker", { text: k }, stickerSvg(k, { still: true }));
 }
 
 function stickerPickerHtml() {
-  const col = giftCollection();
-  const owned = STICKERS.filter((s) => col.has(s.key));
+  const owned = giftOwnedList();
   if (!owned.length) {
+    const first = STICKERS[0];
     return `<div class="stk-empty">
-      <span class="stk-empty-pic">${giftBoxSvg("box")}</span>
-      <span><b>Aún no tienen stickers</b>Ábranlos en cajas sorpresa o canjeando un peluche.</span>
+      <span class="stk-empty-pic">${stickerSvg(first.key, { still: true })}</span>
+      <span><b>Aún no tienen regalos</b>Lleven ${first.streak} días de racha para desbloquear el primero.</span>
       <button class="stk-more" id="stk-more" type="button">Ver regalos</button>
     </div>`;
   }
-  return `<div class="stk-pick-head"><span>Sus stickers</span><button class="stk-more" id="stk-more" type="button">${icon("gift")}Conseguir más</button></div>
-    <div class="stk-pick-grid">${owned.map((s) => `<button class="stk-pick" type="button" data-pick="${s.key}" aria-label="Enviar ${escapeHtml(s.name)}">${stickerSvg(s.key, { still: true, thin: true })}</button>`).join("")}</div>`;
+  return `<div class="stk-pick-head"><span>Sus regalos</span><button class="stk-more" id="stk-more" type="button">${icon("gift")}Ver todos</button></div>
+    <div class="stk-pick-grid">${owned.map((s) => `<button class="stk-pick" type="button" data-pick="${s.key}" aria-label="Enviar ${escapeHtml(s.name)}">${stickerSvg(s.key, { still: true })}</button>`).join("")}</div>`;
 }
 
 function toggleStickerPicker(backdrop, force) {
@@ -5541,6 +5692,7 @@ function unreadSnaps() {
 
 function refreshStreakUi() {
   state.streak = computeStreak();
+  giftCheckUnlocks();
   const s = state.streak;
   const btn = document.getElementById("btn-streak");
   btn.classList.toggle("lit", s.todayDone);
@@ -5649,9 +5801,9 @@ function snapBubbleHtml(r, extra) {
   const side = mine ? "mine" : "theirs";
   const t = `<span class="t">${escapeHtml(chatTime(r.created_at))}</span>`;
   if (r.kind === "sticker") {
-    const key = STICKER_BY_KEY[r.body] ? r.body : null;
-    if (!key) return `<div class="bubble snap ${side} ${extra}">${icon("sticker")}<span>Sticker${t}</span></div>`;
-    return `<div class="bubble sticker ${side} ${extra}" data-stk="${key}">${stickerSvg(key, { still: !/\bplay\b/.test(extra), thin: true })}${t}</div>`;
+    const key = stickerKey(r.body);
+    if (!key) return `<div class="bubble snap ${side} ${extra}">${icon("gift")}<span>Regalo${t}</span></div>`;
+    return `<div class="bubble sticker ${side} ${extra}" data-stk="${key}">${stickerSvg(key, { still: !/\bplay\b/.test(extra) })}${t}</div>`;
   }
   if (r.kind === "text") {
     const rp = r.reply_to ? `<span class="rp">${icon("camera")}${mine ? "Respondiste a su instantánea" : "Respondió a tu instantánea"}</span>` : "";

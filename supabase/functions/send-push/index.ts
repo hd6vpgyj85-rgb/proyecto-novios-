@@ -387,9 +387,9 @@ async function petPush(deviceId) {
 }
 
 const STICKER_NAMES = {
-  rosa: "una rosa", carta: "una carta de amor", globo: "un globo de corazón", cafe: "un café para dos",
-  pato: "un patito", regalo: "un regalo sorpresa", ramo: "un ramo de rosas", cupcake: "un cupcake",
-  osito: "un osito de peluche", anillo: "un anillo", luna: "una luna enamorada", corazon: "un corazón de cristal"
+  corazon: "un corazón con listón", rosa: "una rosa", carta: "una carta de amor", regalo: "una caja de regalo",
+  pastel: "un pastel", ramo: "un ramo de flores", champana: "una champaña", anillo: "un anillo",
+  diamante: "un diamante", osito: "un osito de peluche", pato: "un patito de peluche", conejo: "una conejita de peluche"
 };
 
 async function giftPush(giftId) {
@@ -399,7 +399,7 @@ async function giftPush(giftId) {
     .from("gifts")
     .update({ pushed_at: new Date().toISOString() })
     .eq("id", giftId)
-    .eq("source", "box")
+    .in("source", ["box", "send"])
     .is("pushed_at", null)
     .gt("created_at", since)
     .select("id, from_device, to_device, note");
@@ -410,7 +410,7 @@ async function giftPush(giftId) {
     const { data: d } = await supabase.from("devices").select("name").eq("id", g.from_device).maybeSingle();
     if (d && d.name) who = d.name;
   }
-  const body = g.note ? `${who} te mandó una caja sorpresa: "${String(g.note).slice(0, 80)}"` : `${who} te mandó una caja sorpresa. Ábrela para ver qué sticker te tocó.`;
+  const body = g.note ? `${who} te envió un regalo: "${String(g.note).slice(0, 80)}"` : `${who} te envió un regalo. Ábrelo para ver qué es.`;
   await sendTo(g.to_device, "Te llegó un regalo", body, "./?gifts=1", "np-gift");
 }
 

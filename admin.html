@@ -303,6 +303,10 @@
     return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
+  function pl(n, one, many) {
+    return `${n} ${n === 1 ? one : many}`;
+  }
+
   function bytes(n) {
     n = Number(n) || 0;
     if (n < 1024) return `${n} B`;
@@ -452,9 +456,9 @@
           <div class="ds">Creada ${esc(fmtDate(c.created_at))} · ${esc(ago(c.last_activity))}</div>
           <div class="chips">
             <span class="chip code">${esc(c.code)}</span>
-            <span class="chip">${c.counts.memories} recuerdos</span>
-            <span class="chip">${c.counts.snaps} instantáneas</span>
-            <span class="chip">${c.counts.streakDays} días de racha</span>
+            <span class="chip">${pl(c.counts.memories, "recuerdo", "recuerdos")}</span>
+            <span class="chip">${pl(c.counts.snaps, "instantánea", "instantáneas")}</span>
+            <span class="chip">${pl(c.counts.streakDays, "día", "días")} de racha</span>
             ${live ? `<span class="chip live"><span class="dot on"></span>Ubicación en vivo</span>` : ""}
           </div>
         </div>
@@ -480,7 +484,7 @@
       <div class="kpis">
         ${kpi("users", "Parejas", d.couples.length, `${users} ${users === 1 ? "usuario" : "usuarios"}`, "", 0)}
         ${kpi("pulse", "Activas", active, "con actividad en 7 días", "", 0.04)}
-        ${kpi("image", "Archivos", t.files, `${t.memoryFiles + t.snapFiles} fotos · ${t.voiceFiles} de voz`, "", 0.08)}
+        ${kpi("image", "Archivos", t.files, `${pl(t.memoryFiles + t.snapFiles, "foto", "fotos")} · ${pl(t.voiceFiles, "nota", "notas")} de voz`, "", 0.08)}
         ${kpi("disk", "Almacenamiento", bytes(t.bytes), `${usedPct.toFixed(usedPct < 10 ? 1 : 0)}% de 1 GB del plan gratis`, `<div class="meter"><i style="width:${usedPct}%"></i></div>`, 0.12)}
       </div>
       <div class="card" style="animation-delay:.16s">

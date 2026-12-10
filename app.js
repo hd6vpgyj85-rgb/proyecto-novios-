@@ -796,6 +796,8 @@ async function loadPartner() {
 
 const NAME = ["coalesce", ["get", "name:es"], ["get", "name:latin"], ["get", "name"]];
 const EMPTY = { type: "FeatureCollection", features: [] };
+const OUTING_CUTOFF_MS = 5 * 3600 * 1000;
+const outing = { active: null, idx: 0, markers: [], anim: null, play: null };
 
 function mapStyle() {
   const fadeIn = (from, to, max = 1) => ["interpolate", ["linear"], ["zoom"], from, 0, to, max];
@@ -843,7 +845,8 @@ function mapStyle() {
         maxzoom: 13,
         attribution: "Mapzen Terrain"
       },
-      route: { type: "geojson", data: EMPTY }
+      route: { type: "geojson", data: EMPTY },
+      outing: { type: "geojson", data: EMPTY }
     },
     layers: [
       { id: "background", type: "background", paint: { "background-color": "#3b765f" } },
@@ -1008,6 +1011,20 @@ function mapStyle() {
         source: "route",
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#FFE2B8", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.6, 16, 3.5], "line-dasharray": [0, 4, 3] }
+      },
+      {
+        id: "outing-glow",
+        type: "line",
+        source: "outing",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#F36A78", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 8, 16, 18], "line-opacity": 0.4, "line-blur": 5 }
+      },
+      {
+        id: "outing-line",
+        type: "line",
+        source: "outing",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#FFE2B8", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2.5, 16, 5], "line-dasharray": [1.2, 1.6] }
       },
       {
         id: "water-name",
@@ -1573,6 +1590,7 @@ async function fetchRoute(from, to, mode) {
 }
 
 async function drawRoute(row) {
+  if (outing.active) clearOuting();
   if (!state.myLatLng) {
     toast("Activa tu ubicación para ver la ruta", "locate");
     return;
@@ -2388,6 +2406,7 @@ function openMemoryForm(latlng) {
 function openMemoryDetail(row) {
   const author = row.author_device === state.deviceId ? "ti" : (state.partnerName || "tu pareja");
   const anniv = anniversaryLabel(row.created_at);
+  const trip = outing.active && outing.active.stops.some((st) => st.mems.some((m) => m.id === row.id)) ? null : outingFor(row.id);
   const backdrop = openSheet(`
     <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
     <h2>${icon("heart", true)} Un recuerdo de ustedes</h2>
@@ -2397,9 +2416,17 @@ function openMemoryDetail(row) {
     ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}
     ${row.voice_url && safeUrl(row.voice_url) ? voicePlayerHtml(row.voice_url) : ""}
     ${row.song ? songHtml(row.song) : ""}
+    ${trip ? `<button class="big-btn btn-pink" id="btn-outing-memory">${icon("route")}<span>Ver el recorrido de ese día · ${trip.stops.length} lugares</span></button>` : ""}
     <button class="big-btn btn-ghost" id="btn-directions-memory">${icon("navigate")}<span>Cómo llegar</span></button>
   `);
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  const tripBtn = backdrop.querySelector("#btn-outing-memory");
+  if (tripBtn) {
+    tripBtn.addEventListener("click", () => {
+      const idx = trip.stops.findIndex((st) => st.mems.some((m) => m.id === row.id));
+      showOuting(trip, idx > 0 ? idx : null);
+    });
+  }
   backdrop.querySelector("#btn-directions-memory").addEventListener("click", () => {
     window.open(mapsUrl(row.lat, row.lng), "_blank");
   });
@@ -7937,6 +7964,297 @@ function openChallenges() {
   }));
 }
 
+function outingDayOf(iso) {
+  return localDay(new Date(new Date(iso).getTime() - OUTING_CUTOFF_MS));
+}
+
+function outingList() {
+  const groups = new Map();
+  Object.values(state.memoriesById).forEach((m) => {
+    if (!m.created_at || !isFinite(Number(m.lat)) || !isFinite(Number(m.lng))) return;
+    const k = outingDayOf(m.created_at);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  });
+  const out = [];
+  groups.forEach((mems, day) => {
+    mems.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    const stops = [];
+    mems.forEach((m) => {
+      const p = { lat: Number(m.lat), lng: Number(m.lng) };
+      const same = stops.find((s) => distanceMeters(s, p) < 80);
+      if (same) {
+        same.mems.push(m);
+        if (!same.name && m.place_name) same.name = m.place_name;
+        return;
+      }
+      stops.push({ ...p, mems: [m], at: m.created_at, name: m.place_name || "" });
+    });
+    if (stops.length < 2) return;
+    let dist = 0;
+    for (let i = 1; i < stops.length; i++) dist += distanceMeters(stops[i - 1], stops[i]);
+    out.push({ day, stops, dist, start: stops[0].at, end: mems[mems.length - 1].created_at, count: mems.length });
+  });
+  return out.sort((a, b) => (a.day < b.day ? 1 : -1));
+}
+
+function outingFor(memoryId) {
+  return outingList().find((o) => o.stops.some((s) => s.mems.some((m) => m.id === memoryId))) || null;
+}
+
+function outingTitle(o, withYear = true) {
+  const [y, m, d] = o.day.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  const wd = date.toLocaleDateString("es-MX", { weekday: "long" });
+  const rest = date.toLocaleDateString("es-MX", withYear && y !== new Date().getFullYear() ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "long" });
+  return `${wd.charAt(0).toUpperCase() + wd.slice(1)} ${rest}`;
+}
+
+function outingHours(o) {
+  const a = chatTime(o.start);
+  const b = chatTime(o.end);
+  return a === b ? a : `de ${a} a ${b}`;
+}
+
+function stopName(s, i) {
+  return s.name || `Parada ${i + 1}`;
+}
+
+function outingSummary(o) {
+  return `${o.stops.length} lugares · ${formatDistance(o.dist)} · ${outingHours(o)}`;
+}
+
+function arcCoords(stops) {
+  const coords = [];
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1];
+    const b = stops[i];
+    const dx = b.lng - a.lng;
+    const dy = b.lat - a.lat;
+    const cx = (a.lng + b.lng) / 2 - dy * 0.18;
+    const cy = (a.lat + b.lat) / 2 + dx * 0.18;
+    for (let k = i === 1 ? 0 : 1; k <= 24; k++) {
+      const t = k / 24;
+      const u = 1 - t;
+      coords.push([u * u * a.lng + 2 * u * t * cx + t * t * b.lng, u * u * a.lat + 2 * u * t * cy + t * t * b.lat]);
+    }
+  }
+  return coords;
+}
+
+function setOutingLine(coords) {
+  const src = state.map && state.map.getSource("outing");
+  if (src) src.setData(coords.length > 1 ? { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } } : EMPTY);
+}
+
+function stopOutingPlay() {
+  if (outing.play) clearTimeout(outing.play);
+  outing.play = null;
+  const btn = document.getElementById("out-play");
+  if (btn) {
+    btn.innerHTML = icon("play", true);
+    btn.setAttribute("aria-label", "Reproducir recorrido");
+  }
+}
+
+function clearOuting() {
+  stopOutingPlay();
+  if (outing.anim) cancelAnimationFrame(outing.anim);
+  outing.anim = null;
+  outing.markers.forEach((mk) => mk.remove());
+  outing.markers = [];
+  outing.active = null;
+  setOutingLine([]);
+  document.body.classList.remove("outing-on");
+  const card = document.getElementById("outing-card");
+  if (card) {
+    card.classList.add("closing");
+    setTimeout(() => card.remove(), 280);
+  }
+}
+
+function outingStopHtml(o, i) {
+  const s = o.stops[i];
+  const m = s.mems.find((x) => x.photo_url && safeUrl(x.photo_url)) || null;
+  const note = s.mems.map((x) => x.note).find(Boolean) || "";
+  const extra = s.mems.length > 1 ? ` · ${s.mems.length} recuerdos` : "";
+  return `
+    <div class="oc-num">${i + 1}</div>
+    ${m ? `<img class="oc-thumb" data-media="${escapeHtml(m.photo_url)}" alt="">` : `<div class="oc-thumb ph">${icon("heart", true)}</div>`}
+    <div class="oc-txt">
+      <strong>${escapeHtml(stopName(s, i))}</strong>
+      <span>${escapeHtml(chatTime(s.at))}${extra}${i > 0 ? ` · a ${escapeHtml(formatDistance(distanceMeters(o.stops[i - 1], s)))}` : ""}</span>
+      ${note ? `<em>“${escapeHtml(note)}”</em>` : ""}
+    </div>`;
+}
+
+function focusOutingStop(i, fly = true) {
+  const o = outing.active;
+  if (!o) return;
+  outing.idx = Math.max(0, Math.min(o.stops.length - 1, i));
+  const card = document.getElementById("outing-card");
+  if (!card) return;
+  const stop = card.querySelector(".oc-stop");
+  stop.innerHTML = outingStopHtml(o, outing.idx);
+  stop.classList.remove("swap");
+  void stop.offsetWidth;
+  stop.classList.add("swap");
+  hydrateMedia(stop);
+  card.querySelector("#out-prev").disabled = outing.idx === 0;
+  card.querySelector("#out-next").disabled = outing.idx === o.stops.length - 1;
+  card.querySelectorAll(".oc-dots i").forEach((d, k) => d.classList.toggle("on", k === outing.idx));
+  outing.markers.forEach((mk, k) => mk.getElement().firstElementChild.classList.toggle("on", k === outing.idx));
+  if (fly) {
+    const s = o.stops[outing.idx];
+    state.map.easeTo({ center: [s.lng, s.lat], zoom: Math.max(state.map.getZoom(), 15.4), offset: [0, -Math.round(card.offsetHeight / 2)], duration: 1100, essential: true });
+  }
+}
+
+function fitOuting(o) {
+  const bounds = new maplibregl.LngLatBounds();
+  o.stops.forEach((s) => bounds.extend([s.lng, s.lat]));
+  const card = document.getElementById("outing-card");
+  const bottom = (card ? card.offsetHeight : 200) + 60;
+  state.map.fitBounds(bounds, { padding: { top: 130, bottom, left: 60, right: 60 }, duration: 1400, maxZoom: 16, essential: true });
+}
+
+function playOuting() {
+  const o = outing.active;
+  if (!o) return;
+  if (outing.play) {
+    stopOutingPlay();
+    return;
+  }
+  const btn = document.getElementById("out-play");
+  btn.innerHTML = icon("pause", true);
+  btn.setAttribute("aria-label", "Pausar recorrido");
+  let i = outing.idx >= o.stops.length - 1 ? 0 : outing.idx;
+  const step = () => {
+    if (outing.active !== o) return;
+    focusOutingStop(i);
+    i += 1;
+    if (i >= o.stops.length) {
+      outing.play = setTimeout(() => {
+        stopOutingPlay();
+        if (outing.active === o) fitOuting(o);
+      }, 2600);
+      return;
+    }
+    outing.play = setTimeout(step, 2600);
+  };
+  step();
+}
+
+function showOuting(o, startIdx = null) {
+  if (!state.map || !o) return;
+  clearRoute();
+  const prevCard = document.getElementById("outing-card");
+  if (prevCard) prevCard.remove();
+  stopOutingPlay();
+  if (outing.anim) cancelAnimationFrame(outing.anim);
+  outing.markers.forEach((mk) => mk.remove());
+  outing.markers = [];
+  outing.active = o;
+  outing.idx = 0;
+  closeSheet();
+  document.body.classList.add("outing-on");
+  const card = document.createElement("div");
+  card.className = "outing-card";
+  card.id = "outing-card";
+  card.innerHTML = `
+    <div class="oc-head">
+      <div class="oc-ico">${icon("route")}</div>
+      <div class="oc-title">
+        <strong>${escapeHtml(outingTitle(o))}</strong>
+        <span>${escapeHtml(outingSummary(o))}</span>
+      </div>
+      <button class="oc-close" id="out-close" aria-label="Cerrar recorrido">${icon("x")}</button>
+    </div>
+    <button class="oc-stop" id="out-open" aria-label="Ver recuerdo"></button>
+    <div class="oc-nav">
+      <button class="oc-btn" id="out-prev" aria-label="Lugar anterior">${icon("chevronLeft")}</button>
+      <div class="oc-dots">${o.stops.map(() => "<i></i>").join("")}</div>
+      <button class="oc-btn play" id="out-play" aria-label="Reproducir recorrido">${icon("play", true)}</button>
+      <button class="oc-btn" id="out-next" aria-label="Lugar siguiente">${icon("chevronRight")}</button>
+    </div>`;
+  document.getElementById("screen-app").appendChild(card);
+  card.querySelector("#out-close").addEventListener("click", clearOuting);
+  card.querySelector("#out-prev").addEventListener("click", () => { stopOutingPlay(); focusOutingStop(outing.idx - 1); });
+  card.querySelector("#out-next").addEventListener("click", () => { stopOutingPlay(); focusOutingStop(outing.idx + 1); });
+  card.querySelector("#out-play").addEventListener("click", playOuting);
+  card.querySelector("#out-open").addEventListener("click", () => {
+    stopOutingPlay();
+    const s = o.stops[outing.idx];
+    const m = s.mems[0];
+    if (m && state.memoriesById[m.id]) openMemoryDetail(state.memoriesById[m.id]);
+  });
+  let sx = null;
+  card.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; }, { passive: true });
+  card.addEventListener("touchend", (e) => {
+    if (sx === null) return;
+    const dx = e.changedTouches[0].clientX - sx;
+    sx = null;
+    if (Math.abs(dx) < 50) return;
+    stopOutingPlay();
+    focusOutingStop(outing.idx + (dx < 0 ? 1 : -1));
+  });
+  o.stops.forEach((s, i) => {
+    const el = document.createElement("div");
+    el.className = "out-stop-host";
+    el.innerHTML = `<div class="out-stop"><span>${i + 1}</span></div>`;
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      stopOutingPlay();
+      focusOutingStop(i);
+    });
+    outing.markers.push(new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([s.lng, s.lat]).addTo(state.map));
+  });
+  focusOutingStop(0, false);
+  fitOuting(o);
+  const coords = arcCoords(o.stops);
+  const start = performance.now();
+  const drawMs = 1300 + o.stops.length * 250;
+  const legs = o.stops.length - 1;
+  const frame = (now) => {
+    if (outing.active !== o) return;
+    const t = Math.min(1, (now - start) / drawMs);
+    const e = 1 - Math.pow(1 - t, 2);
+    setOutingLine(coords.slice(0, Math.max(2, Math.ceil(coords.length * e))));
+    const reached = Math.floor(e * legs + 0.001);
+    outing.markers.forEach((mk, k) => { if (k <= reached) mk.getElement().firstElementChild.classList.add("show"); });
+    if (t < 1) outing.anim = requestAnimationFrame(frame);
+    else outing.anim = null;
+  };
+  outing.anim = requestAnimationFrame(frame);
+  if (startIdx !== null) setTimeout(() => { if (outing.active === o) focusOutingStop(startIdx); }, 1700);
+}
+
+function hubOutingsMeta() {
+  const list = outingList();
+  return list.length ? `${list.length} ${list.length === 1 ? "recorrido" : "recorridos"} en el mapa` : "Sus salidas en el mapa";
+}
+
+function openOutings() {
+  const list = outingList();
+  const rows = list.slice(0, 60).map((o, i) => `
+    <button class="out-row" data-i="${i}" style="animation-delay:${0.06 + Math.min(i, 10) * 0.04}s">
+      <div class="ico-box date">${icon("route")}</div>
+      <div class="out-main">
+        <div class="label">${escapeHtml(outingTitle(o))}</div>
+        <div class="desc">${escapeHtml(outingSummary(o))}</div>
+        <div class="out-path">${o.stops.map((s, k) => `<span>${escapeHtml(stopName(s, k))}</span>`).join(icon("chevronRight"))}</div>
+      </div>
+    </button>`).join("");
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("route")} Sus salidas</h2>
+    <div class="sub">Cuando guardan recuerdos en varios lugares el mismo día, aquí aparece el recorrido completo</div>
+    ${list.length ? `<div class="out-list">${rows}</div>` : `<div class="out-empty"><div class="oe-ico">${icon("route")}</div><p>Todavía no hay recorridos. En su próxima cita guarden un recuerdo en cada lugar al que vayan y aquí verán su ruta completa.</p></div>`}
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  backdrop.querySelectorAll(".out-row").forEach((b) => b.addEventListener("click", () => showOuting(list[Number(b.dataset.i)])));
+}
+
 function openHub() {
   const photos = memoriesWithPhotos().length;
   const unlocked = unlockedIds();
@@ -7980,6 +8298,7 @@ function openHub() {
       ${tile("hub-caps", "lock", "dim", "Cápsulas del tiempo", escapeHtml(capsMeta.meta), capsMeta.dot)}
       ${tile("hub-challenges", "trophy", "alt", escapeHtml(chMeta.title), escapeHtml(chMeta.meta), chMeta.dot, true)}
       ${tile("hub-wrapped", "sparkles", "alt", `Su ${wrappedDefaultYear()} juntos`, "Su año en tarjetas para compartir", 0, true)}
+      ${tile("hub-outings", "route", "date", "Sus salidas", escapeHtml(hubOutingsMeta()), 0, true)}
       ${tile("hub-roulette", "dice", "date", "Ruleta de cita", "Que decida la suerte", 0, true)}
       ${otd.length ? tile("hub-otd", "history", "done", "Un día como hoy", otd[0].a.label, 0, true) : ""}
       ${tile("hub-settings", "sliders", "dim", "Ajustes", "Mapa, recordatorios y más", 0, true)}
@@ -8006,6 +8325,7 @@ function openHub() {
     closeSheet();
     openWrapped();
   });
+  backdrop.querySelector("#hub-outings").addEventListener("click", openOutings);
   backdrop.querySelector("#hub-roulette").addEventListener("click", openRoulette);
   backdrop.querySelector("#hub-settings").addEventListener("click", openSettings);
   const otdBtn = backdrop.querySelector("#hub-otd");

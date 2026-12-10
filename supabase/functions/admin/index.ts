@@ -1,0 +1,301 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_ROLE_KEY = Deno.env.get("SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ADMIN_TOKEN = Deno.env.get("ADMIN_TOKEN") || "";
+const ADMIN_NAME = Deno.env.get("ADMIN_NAME") || "";
+const BUCKET = "memories";
+
+const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type"
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+}
+
+function normalize(s: string) {
+  return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+}
+
+function safeEqual(a: string, b: string) {
+  const ea = new TextEncoder().encode(a);
+  const eb = new TextEncoder().encode(b);
+  let diff = ea.length ^ eb.length;
+  for (let i = 0; i < Math.max(ea.length, eb.length); i++) diff |= (ea[i] ?? 0) ^ (eb[i] ?? 0);
+  return diff === 0;
+}
+
+function authorized(token: string, name: string) {
+  if (ADMIN_TOKEN.length < 24 || !ADMIN_NAME) return false;
+  const okToken = safeEqual(String(token || ""), ADMIN_TOKEN);
+  const okName = safeEqual(normalize(name), normalize(ADMIN_NAME));
+  return okToken && okName;
+}
+
+type FileRow = { name: string; path: string; size: number; mimetype: string; created_at: string | null };
+
+async function listFolder(prefix: string) {
+  const out: any[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.storage.from(BUCKET).list(prefix, { limit: 1000, offset, sortBy: { column: "name", order: "asc" } });
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+async function listFiles(folder: string): Promise<FileRow[]> {
+  const items = await listFolder(folder);
+  return items
+    .filter((it) => it.id && it.name !== ".emptyFolderPlaceholder")
+    .map((it) => ({
+      name: it.name,
+      path: `${folder}/${it.name}`,
+      size: Number(it.metadata?.size || 0),
+      mimetype: String(it.metadata?.mimetype || ""),
+      created_at: it.created_at || it.updated_at || null
+    }));
+}
+
+function kindOf(name: string) {
+  if (name.startsWith("voice-")) return "voice";
+  if (name.startsWith("snap-")) return "snap";
+  return "memory";
+}
+
+async function selectAll(table: string, columns: string, coupleId?: string) {
+  const rows: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    let q = supabase.from(table).select(columns).range(from, from + 999);
+    if (coupleId) q = q.eq("couple_id", coupleId);
+    const { data, error } = await q;
+    if (error) {
+      if (rows.length === 0) return [];
+      break;
+    }
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return rows;
+}
+
+function refSet(rows: any[]) {
+  const set = new Set<string>();
+  rows.forEach((r) => {
+    ["photo_url", "voice_url"].forEach((k) => {
+      const url = r[k];
+      if (!url) return;
+      const i = String(url).indexOf(`/${BUCKET}/`);
+      if (i >= 0) set.add(decodeURIComponent(String(url).slice(i + BUCKET.length + 2).split("?")[0]));
+    });
+  });
+  return set;
+}
+
+function storageStats(files: FileRow[], refs: Set<string>) {
+  const s = { bytes: 0, files: files.length, memory: 0, snap: 0, voice: 0, unused: 0, memoryFiles: 0, snapFiles: 0, voiceFiles: 0, unusedFiles: 0 };
+  files.forEach((f) => {
+    s.bytes += f.size;
+    if (!refs.has(f.path)) {
+      s.unused += f.size;
+      s.unusedFiles += 1;
+      return;
+    }
+    const k = kindOf(f.name) as "memory" | "snap" | "voice";
+    s[k] += f.size;
+    s[`${k}Files` as "memoryFiles"] += 1;
+  });
+  return s;
+}
+
+function countBy(rows: any[]) {
+  const m = new Map<string, number>();
+  rows.forEach((r) => m.set(r.couple_id, (m.get(r.couple_id) || 0) + 1));
+  return m;
+}
+
+function lastBy(rows: any[], field = "created_at") {
+  const m = new Map<string, string>();
+  rows.forEach((r) => {
+    const t = r[field];
+    if (t && (!m.has(r.couple_id) || t > m.get(r.couple_id)!)) m.set(r.couple_id, t);
+  });
+  return m;
+}
+
+function deviceView(d: any, locs: Map<string, any>) {
+  const loc = locs.get(d.id);
+  return {
+    id: d.id,
+    name: d.name || null,
+    role: d.role,
+    created_at: d.created_at,
+    tz: d.tz || null,
+    push: !!d.push_subscription,
+    reminders: [d.morning_at ? `Mañana ${d.morning_at}` : null, d.night_at ? `Noche ${d.night_at}` : null].filter(Boolean),
+    sharing: !!(loc && loc.sharing),
+    location_at: loc ? loc.updated_at : null
+  };
+}
+
+async function summary() {
+  const [couples, devices, memories, missions, dates, snaps, wishes, streak, locations, rootItems] = await Promise.all([
+    selectAll("couples", "*"),
+    selectAll("devices", "id, couple_id, role, name, created_at, tz, push_subscription, morning_at, night_at"),
+    selectAll("memories", "id, couple_id, created_at, photo_url, voice_url"),
+    selectAll("missions", "couple_id, status, created_at"),
+    selectAll("dates", "couple_id, created_at"),
+    selectAll("snaps", "couple_id, created_at, photo_url, voice_url"),
+    selectAll("wishes", "couple_id, created_at"),
+    selectAll("streak_days", "couple_id, day, created_at"),
+    selectAll("locations", "device_id, couple_id, sharing, updated_at"),
+    listFolder("")
+  ]);
+  const refs = refSet([...memories, ...snaps]);
+  const folders = rootItems.filter((it) => !it.id).map((it) => it.name);
+  const filesByFolder = new Map<string, FileRow[]>();
+  for (let i = 0; i < folders.length; i += 8) {
+    const chunk = folders.slice(i, i + 8);
+    const lists = await Promise.all(chunk.map((f) => listFiles(f).catch(() => [])));
+    chunk.forEach((f, k) => filesByFolder.set(f, lists[k]));
+  }
+  const locs = new Map(locations.map((l: any) => [l.device_id, l]));
+  const counts = {
+    memories: countBy(memories),
+    missions: countBy(missions),
+    missionsDone: countBy(missions.filter((m: any) => m.status === "completed")),
+    dates: countBy(dates),
+    snaps: countBy(snaps),
+    wishes: countBy(wishes),
+    streak: countBy(streak)
+  };
+  const last = [lastBy(memories), lastBy(missions), lastBy(dates), lastBy(snaps), lastBy(wishes), lastBy(streak)];
+  const coupleIds = new Set(couples.map((c: any) => c.id));
+  const list = couples.map((c: any) => {
+    const files = filesByFolder.get(c.id) || [];
+    const lastActivity = last.map((m) => m.get(c.id)).filter(Boolean).sort().pop() || null;
+    return {
+      id: c.id,
+      code: c.code,
+      created_at: c.created_at,
+      explore_mode: c.explore_mode ?? null,
+      devices: devices.filter((d: any) => d.couple_id === c.id).sort((a: any, b: any) => (a.role < b.role ? -1 : 1)).map((d: any) => deviceView(d, locs)),
+      counts: {
+        memories: counts.memories.get(c.id) || 0,
+        missions: counts.missions.get(c.id) || 0,
+        missionsDone: counts.missionsDone.get(c.id) || 0,
+        dates: counts.dates.get(c.id) || 0,
+        snaps: counts.snaps.get(c.id) || 0,
+        wishes: counts.wishes.get(c.id) || 0,
+        streakDays: new Set(streak.filter((s: any) => s.couple_id === c.id).map((s: any) => s.day)).size
+      },
+      last_activity: lastActivity,
+      storage: storageStats(files, refs)
+    };
+  });
+  const orphanFolders = folders.filter((f) => !coupleIds.has(f));
+  const orphanFiles = orphanFolders.flatMap((f) => filesByFolder.get(f) || []);
+  return {
+    generated_at: new Date().toISOString(),
+    couples: list,
+    devices: devices.length,
+    orphans: { folders: orphanFolders.length, files: orphanFiles.length, bytes: orphanFiles.reduce((a, f) => a + f.size, 0) }
+  };
+}
+
+async function coupleDetail(id: string) {
+  const { data: couple } = await supabase.from("couples").select("*").eq("id", id).maybeSingle();
+  if (!couple) return null;
+  const [devices, memories, snaps, missions, dates, wishes, locations, files] = await Promise.all([
+    selectAll("devices", "id, couple_id, role, name, created_at, tz, push_subscription, morning_at, night_at", id),
+    selectAll("memories", "id, couple_id, author_device, place_name, note, cat, created_at, photo_url, voice_url", id),
+    selectAll("snaps", "id, couple_id, sender, kind, day, created_at, viewed_at, photo_url, voice_url", id),
+    selectAll("missions", "id, couple_id, title, status, created_at, completed_at", id),
+    selectAll("dates", "id, couple_id, title, place_name, starts_at, status, created_at", id),
+    selectAll("wishes", "id, couple_id, place_name, done_at, created_at", id),
+    selectAll("locations", "device_id, couple_id, sharing, updated_at", id),
+    listFiles(id)
+  ]);
+  const names = new Map(devices.map((d: any) => [d.id, d.name || (d.role === "a" ? "Quien creó el mapa" : "Pareja")]));
+  const owners = new Map<string, any>();
+  const pathOf = (url: string) => {
+    const i = String(url).indexOf(`/${BUCKET}/`);
+    return i >= 0 ? decodeURIComponent(String(url).slice(i + BUCKET.length + 2).split("?")[0]) : null;
+  };
+  memories.forEach((m: any) => {
+    ["photo_url", "voice_url"].forEach((k) => {
+      const p = m[k] && pathOf(m[k]);
+      if (p) owners.set(p, { type: "memory", label: m.place_name || "Recuerdo", detail: m.note || null, by: names.get(m.author_device) || null, at: m.created_at });
+    });
+  });
+  snaps.forEach((s: any) => {
+    ["photo_url", "voice_url"].forEach((k) => {
+      const p = s[k] && pathOf(s[k]);
+      if (p) owners.set(p, { type: "snap", label: s.kind === "voice" ? "Nota de voz del chat" : "Instantánea", detail: s.viewed_at ? "Vista" : "Sin abrir", by: names.get(s.sender) || null, at: s.created_at });
+    });
+  });
+  const signed = new Map<string, string>();
+  for (let i = 0; i < files.length; i += 100) {
+    const chunk = files.slice(i, i + 100).map((f) => f.path);
+    const { data } = await supabase.storage.from(BUCKET).createSignedUrls(chunk, 3600);
+    (data || []).forEach((d: any) => { if (d.path && d.signedUrl) signed.set(d.path, d.signedUrl); });
+  }
+  const refs = new Set(owners.keys());
+  const locs = new Map(locations.map((l: any) => [l.device_id, l]));
+  return {
+    couple: { id: couple.id, code: couple.code, created_at: couple.created_at, explore_mode: couple.explore_mode ?? null },
+    devices: devices.map((d: any) => deviceView(d, locs)),
+    counts: {
+      memories: memories.length,
+      missions: missions.length,
+      missionsDone: missions.filter((m: any) => m.status === "completed").length,
+      dates: dates.length,
+      snaps: snaps.length,
+      wishes: wishes.length,
+      wishesDone: wishes.filter((w: any) => w.done_at).length
+    },
+    storage: storageStats(files, refs),
+    files: files.map((f) => ({
+      name: f.name,
+      size: f.size,
+      mimetype: f.mimetype,
+      created_at: f.created_at,
+      kind: refs.has(f.path) ? kindOf(f.name) : "unused",
+      url: signed.get(f.path) || null,
+      ref: owners.get(f.path) || null
+    }))
+  };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "not_found" }, 404);
+  let body: any = {};
+  try {
+    body = await req.json();
+  } catch (_) {
+    return json({ error: "bad_request" }, 400);
+  }
+  if (!authorized(body.token, body.name)) {
+    await new Promise((r) => setTimeout(r, 700));
+    return json({ error: "unauthorized" }, 401);
+  }
+  try {
+    if (body.action === "summary") return json(await summary());
+    if (body.action === "couple" && typeof body.id === "string") {
+      const data = await coupleDetail(body.id);
+      return data ? json(data) : json({ error: "not_found" }, 404);
+    }
+    if (body.action === "check") return json({ ok: true });
+    return json({ error: "bad_request" }, 400);
+  } catch (e) {
+    console.error("admin error", e);
+    return json({ error: "server_error" }, 500);
+  }
+});

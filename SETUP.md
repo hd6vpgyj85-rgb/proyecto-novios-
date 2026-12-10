@@ -143,6 +143,25 @@ Qué manda:
 
 En iOS, las notificaciones push de una página web **solo funcionan si la app se agrega a la pantalla de inicio** (Compartir → Agregar a pantalla de inicio) y se abre desde ahí, no desde Safari directamente. Es una restricción de Apple, no de esta app. En Android funciona directamente desde el navegador.
 
+## 11. Panel de administración
+
+Una página privada (`admin.html`) para ver todas las parejas: quiénes son, su actividad, y cada foto y nota de voz con lo que pesa. Los datos los entrega una función de Supabase que revisa un token secreto y tu nombre, así que nada de eso queda en el código.
+
+1. **Edge Functions → Deploy a new function → Via Editor**, nómbrala `admin`, pega el contenido de `supabase/functions/admin/index.ts` y dale **Deploy function**.
+2. En **Details** de la función apaga **Verify JWT** (igual que en `send-push`).
+3. En **Edge Functions → Secrets** agrega:
+
+| Nombre | Valor |
+|---|---|
+| `ADMIN_TOKEN` | una clave larga al azar (mínimo 24 caracteres; si es más corta la función no deja entrar a nadie) |
+| `ADMIN_NAME` | el nombre con el que vas a entrar (no importan mayúsculas ni acentos) |
+
+4. Tu link de acceso es `https://TU-USUARIO.github.io/TU-REPO/admin.html#k=TU_ADMIN_TOKEN`. Ábrelo, escribe tu nombre y listo.
+
+Sin el token la página solo muestra "404". El token va después de `#`, así que no viaja al servidor de GitHub Pages, y la página lo quita de la barra de direcciones al abrirse. Si alguien más llega a tener el link, cambia `ADMIN_TOKEN` en Secrets y el link viejo deja de funcionar.
+
+En el panel ves por pareja: nombres, código, fecha de creación, última actividad, notificaciones, recordatorios, si comparten ubicación, cuántos recuerdos, instantáneas, misiones, citas y wishlist, y el almacenamiento por tipo (fotos de recuerdos, instantáneas y chat, notas de voz y archivos sin usar). Toca una pareja para ver todos sus archivos ordenados por peso o por fecha; al abrir uno ves su peso, formato, dimensiones, fecha y a qué recuerdo o mensaje pertenece. Los textos del chat no se muestran.
+
 ## Servicios externos (todos gratis y sin llave)
 
 - **Mapa:** MapLibre GL con mapa vectorial de OpenFreeMap (datos de OpenStreetMap) y estilo oscuro propio: vegetación, zonas urbanas, edificios en 3D y relieve.

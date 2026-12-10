@@ -307,6 +307,50 @@ async function tick() {
   }
 }
 
+const DL_FRESH_MS = 6 * 3600 * 1000;
+
+async function downloadPush(deviceId) {
+  if (!UUID_RE.test(String(deviceId || ""))) return;
+  const { data: d, error } = await supabase
+    .from("devices")
+    .select("id, couple_id, name, dl_request_at, dl_answer, dl_answer_at, dl_pushed_at")
+    .eq("id", deviceId)
+    .maybeSingle();
+  if (error || !d) return;
+  const t = (v) => (v ? new Date(v).getTime() || 0 : 0);
+  const pushed = t(d.dl_pushed_at);
+  const asked = t(d.dl_request_at);
+  const answered = t(d.dl_answer_at);
+  const now = Date.now();
+  if (asked && asked > pushed && now - asked < DL_FRESH_MS) {
+    await supabase.from("devices").update({ dl_pushed_at: new Date().toISOString() }).eq("id", d.id);
+    const name = d.name || "Tu pareja";
+    await sendToOthers(d.couple_id, d.id, "Permiso para descargar", `${name} quiere descargar fotos y videos de su mapa. Toca para responder.`, "./?downloads=1", "np-dl");
+    return;
+  }
+  if (answered && answered > pushed && now - answered < DL_FRESH_MS && (d.dl_answer === "yes" || d.dl_answer === "no")) {
+    await supabase.from("devices").update({ dl_pushed_at: new Date().toISOString() }).eq("id", d.id);
+    const yes = d.dl_answer === "yes";
+    await sendTo(d.id, yes ? "Ya puedes descargar" : "Descarga no permitida", yes ? "Tu pareja aceptó: ya puedes descargar fotos y videos." : "Tu pareja prefirió no permitir la descarga.", "./?downloads=1", "np-dl");
+  }
+}
+
+async function downloadsTick() {
+  const since = new Date(Date.now() - DL_FRESH_MS).toISOString();
+  const { data, error } = await supabase
+    .from("devices")
+    .select("id")
+    .or(`dl_request_at.gt.${since},dl_answer_at.gt.${since}`);
+  if (error) return;
+  for (const d of data || []) {
+    try {
+      await downloadPush(d.id);
+    } catch (e) {
+      console.error("downloads", d.id, e);
+    }
+  }
+}
+
 const WATCHED = ["missions", "memories", "dates", "snaps"];
 const FRESH_MS = 10 * 60 * 1000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -346,13 +390,16 @@ Deno.serve(async (req) => {
   if (table) {
     record = await verifiedRecord(table, type, record);
     if (!record) return new Response("ignored");
-  } else if (type !== "tick") {
+  } else if (type !== "tick" && type !== "download") {
     return new Response("ignored");
   }
 
   try {
     if (type === "tick" && !table) {
       await tick();
+      await downloadsTick();
+    } else if (type === "download" && !table) {
+      await downloadPush(payload.device);
     } else if (table === "missions" && type === "INSERT") {
       const body = record.note ? `${record.title} — ${record.note}` : record.title;
       await sendTo(record.assigned_to, "Nueva misión", body, `./?mission=${record.id}`);

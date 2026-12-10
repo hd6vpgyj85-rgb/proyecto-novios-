@@ -2480,6 +2480,23 @@
   .fs-foot { position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); margin: 14px -20px calc(-24px - env(safe-area-inset-bottom)); padding: 12px 20px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(26, 8, 51, 0) 0%, var(--panel-solid) 30%); z-index: 2; }
   .fs-foot .big-btn { margin: 0; }
   .fs-foot .big-btn:disabled { opacity: .45; }
+  body:not(.dl-ok) img, body:not(.dl-ok) video { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+  body.media-veil img, body.media-veil video { filter: blur(28px) !important; }
+  .dl-wrap { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+  .dl-card { padding: 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); }
+  .dl-card.ask { border-color: rgba(243, 106, 120, 0.55); background: rgba(243, 106, 120, 0.1); }
+  .dl-card.ok { border-color: rgba(120, 220, 160, 0.4); }
+  .dl-top { display: flex; gap: 12px; align-items: flex-start; }
+  .dl-top > .i { width: 22px; height: 22px; flex-shrink: 0; margin-top: 1px; color: var(--yellow); }
+  .dl-top div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .dl-top strong { font-size: 15px; }
+  .dl-top span { font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .dl-card .big-btn { margin-top: 12px; margin-bottom: 0; }
+  .dl-hero { width: 64px; height: 64px; margin: 4px auto 12px; display: grid; place-items: center; border-radius: 20px; background: rgba(255, 180, 88, 0.14); color: var(--yellow); }
+  .dl-hero .i { width: 30px; height: 30px; }
+  .dl-foot { margin-top: 6px; font-size: 12.5px; line-height: 1.45; color: var(--muted); text-align: center; }
+  .dl-video { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; margin: -4px 0 10px; padding: 10px; background: none; color: var(--yellow); font-size: 14px; font-weight: 600; }
+  .dl-video .i { width: 16px; height: 16px; }
   .ach-summary { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
   .ach-summary .bar { flex: 1; height: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
   .ach-summary .bar i { display: block; height: 100%; background: var(--sunset-h); border-radius: 10px; transition: width 1.2s cubic-bezier(.2, .8, .2, 1); }

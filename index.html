@@ -878,7 +878,8 @@
   .chat-compose .quick-row { margin: 0 0 8px; padding: 0; }
   .chat-compose .quick-row .chip { padding: 7px 12px; font-size: 13px; }
   .chat-compose.recording .quick-row { display: none; }
-  .composer { display: flex; align-items: flex-end; gap: 8px; }
+  .composer { display: flex; align-items: flex-end; gap: 6px; }
+  .composer.typing #cmp-photo, .composer.typing #cmp-gallery { display: none; }
   .cmp-btn {
     width: 44px; height: 44px;
     border-radius: 50%;
@@ -4428,7 +4429,8 @@ async function sendChatSnap(kind, payload, pendingHtml) {
 
 function composerHtml() {
   return `
-    <button class="cmp-btn" type="button" id="cmp-photo" aria-label="Enviar instantánea">${icon("camera")}</button>
+    <button class="cmp-btn" type="button" id="cmp-photo" aria-label="Tomar foto">${icon("camera")}</button>
+    <button class="cmp-btn" type="button" id="cmp-gallery" aria-label="Enviar foto de la galería">${icon("image")}</button>
     <div class="cmp-field"><textarea id="cmp-text" rows="1" maxlength="280" placeholder="Mensaje para ${escapeHtml(partnerLabel())}"></textarea></div>
     <button class="cmp-btn primary" type="button" id="cmp-action" data-mode="mic" aria-label="Grabar nota de voz">${icon("mic")}</button>
   `;
@@ -4438,7 +4440,7 @@ function bindComposer(backdrop, prefill = "") {
   const wrap = backdrop.querySelector(".chat-compose");
   const box = backdrop.querySelector("#composer");
   wrap.classList.remove("recording");
-  box.classList.remove("recording");
+  box.classList.remove("recording", "typing");
   box.innerHTML = composerHtml();
   const ta = box.querySelector("#cmp-text");
   const action = box.querySelector("#cmp-action");
@@ -4450,6 +4452,7 @@ function bindComposer(backdrop, prefill = "") {
   };
   const sync = () => {
     const mode = ta.value.trim() ? "send" : "mic";
+    box.classList.toggle("typing", mode === "send");
     if (action.dataset.mode === mode) return;
     action.dataset.mode = mode;
     action.innerHTML = icon(mode);
@@ -4490,7 +4493,10 @@ function bindComposer(backdrop, prefill = "") {
     else startChatRecording(backdrop);
   });
   box.querySelector("#cmp-photo").addEventListener("click", () => {
-    if (!needsPartner()) pickSnapPhoto();
+    if (!needsPartner()) pickSnapPhoto("camera");
+  });
+  box.querySelector("#cmp-gallery").addEventListener("click", () => {
+    if (!needsPartner()) pickSnapPhoto("gallery");
   });
   if (prefill) {
     ta.value = prefill;
@@ -4590,43 +4596,51 @@ function openStreakSheet(opts = {}) {
   if (opts.record) startChatRecording(backdrop);
 }
 
-function pickSnapPhoto() {
+function pickSnapPhoto(source = "camera") {
   if (!state.partnerId) {
     toast("Tu pareja todavía no se une con el código", "link");
     return;
   }
+  const old = document.getElementById("input-snap");
+  if (old) old.remove();
   const input = document.createElement("input");
   input.type = "file";
   input.accept = "image/*";
-  input.setAttribute("capture", "environment");
+  if (source === "camera") input.setAttribute("capture", "environment");
   input.style.display = "none";
   input.id = "input-snap";
   document.body.appendChild(input);
   input.addEventListener("change", () => {
     const f = input.files[0];
     input.remove();
-    if (f) openSnapPreview(f);
+    if (!f) return;
+    if (f.type && !f.type.startsWith("image/")) {
+      toast("Elige una foto", "alert");
+      return;
+    }
+    openSnapPreview(f, source);
   });
+  input.addEventListener("cancel", () => input.remove());
   input.click();
 }
 
-function openSnapPreview(file) {
+function openSnapPreview(file, source = "camera") {
   const url = URL.createObjectURL(file);
   const backdrop = openSheet(`
-    <h2>${icon("camera")} Instantánea</h2>
+    <h2>${icon(source === "gallery" ? "image" : "camera")} ${source === "gallery" ? "Foto" : "Instantánea"}</h2>
     <div class="sub">${escapeHtml(partnerLabel(true))} solo podrá verla una vez</div>
     <img class="snap-preview" src="${url}" alt="">
     <div class="field">
       <input id="input-snap-caption" maxlength="120" placeholder="Agrega un texto (opcional)">
     </div>
     <div class="btn-row">
-      <button class="big-btn btn-ghost" id="btn-snap-retake">${icon("camera")}<span>Otra</span></button>
+      <button class="big-btn btn-ghost" id="btn-snap-retake">${icon(source === "gallery" ? "image" : "camera")}<span>Otra</span></button>
       <button class="big-btn btn-pink" id="btn-snap-send">${icon("send")}<span>Enviar</span></button>
     </div>
   `);
   backdrop.querySelector("#btn-snap-retake").addEventListener("click", () => {
     URL.revokeObjectURL(url);
-    pickSnapPhoto();
+    pickSnapPhoto(source);
   });
   backdrop.querySelector("#btn-snap-send").addEventListener("click", async (e) => {
     const btn = e.currentTarget;

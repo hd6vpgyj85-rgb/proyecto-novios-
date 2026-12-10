@@ -840,6 +840,12 @@
   }
 
   .mk-host { cursor: pointer; }
+  .mk-host.mk-fade .mk-wrap { animation: markerFade .6s ease-in forwards; }
+  @keyframes markerFade {
+    0% { opacity: 1; transform: scale(1); }
+    30% { opacity: 1; transform: scale(1.15); }
+    100% { opacity: 0; transform: scale(0.2) translateY(-10px); }
+  }
   .mk-wrap { animation: markerDrop .7s var(--spring) both; transform-origin: bottom center; padding-bottom: 4px; }
 
   @keyframes markerDrop {
@@ -3784,11 +3790,45 @@ function missionIcon(row) {
   return preset ? preset.icon : "star";
 }
 
+const MISSION_DONE_MS = 5000;
+const missionFade = {};
+
+function fadeMissionMarker(id) {
+  clearTimeout(missionFade[id]);
+  const key = "s_" + id;
+  const marker = state.markers[key];
+  missionFade[id] = setTimeout(() => {
+    if (state.markers[key] !== marker) return;
+    const el = marker.getElement();
+    el.classList.add("mk-fade");
+    missionFade[id] = setTimeout(() => {
+      delete missionFade[id];
+      if (state.markers[key] !== marker) return;
+      marker.remove();
+      delete state.markers[key];
+    }, 650);
+  }, MISSION_DONE_MS);
+}
+
 function addMissionMarker(row, skipExisting = true) {
-  if (skipExisting && state.markers["s_" + row.id]) return;
+  const key = "s_" + row.id;
+  if (skipExisting && state.markers[key]) return;
   state.missionsById[row.id] = row;
-  if (state.markers["s_" + row.id]) state.markers["s_" + row.id].remove();
-  state.markers["s_" + row.id] = createMarker(row.lat, row.lng, missionCls(row), missionIcon(row), () => openMissionDetail(state.missionsById[row.id]));
+  const marker = state.markers[key];
+  const shown = marker ? marker.npStatus : null;
+  if (row.status !== "completed" || shown !== "completed") {
+    clearTimeout(missionFade[row.id]);
+    delete missionFade[row.id];
+    if (marker) marker.remove();
+    delete state.markers[key];
+    const justDone = row.status === "completed" && !!shown && state.loaded;
+    if (row.status !== "completed" || justDone) {
+      const m = createMarker(row.lat, row.lng, missionCls(row), missionIcon(row), () => openMissionDetail(state.missionsById[row.id]));
+      m.npStatus = row.status;
+      state.markers[key] = m;
+      if (justDone) fadeMissionMarker(row.id);
+    }
+  }
   updateBadge();
   scheduleRefresh();
 }

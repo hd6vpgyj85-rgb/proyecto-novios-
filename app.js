@@ -543,6 +543,208 @@ function compressImage(file, maxSize = 1600, quality = 0.82) {
   });
 }
 
+const VIDEO_MAX_S = 30;
+const VIDEO_DIRECT_MAX = 10 * 1048576;
+const VIDEO_HARD_MAX = 45 * 1048576;
+const VIDEO_LONG_SIDE = 1280;
+const VIDEO_BPS = 2200000;
+
+function videoClock(s) {
+  const t = Math.max(0, Math.round(s || 0));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+}
+
+function pickVideoMime() {
+  if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== "function") return "";
+  if (!HTMLCanvasElement.prototype.captureStream) return "";
+  const opts = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  return opts.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+}
+
+function videoExt(type) {
+  const t = String(type || "").toLowerCase();
+  if (t.includes("webm")) return "webm";
+  if (t.includes("quicktime")) return "mov";
+  return "mp4";
+}
+
+function loadVideoMeta(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.setAttribute("playsinline", "");
+    v.preload = "auto";
+    const fail = () => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      reject(new Error("video"));
+    };
+    const timer = setTimeout(fail, 15000);
+    v.onloadedmetadata = () => {
+      clearTimeout(timer);
+      const duration = Number.isFinite(v.duration) ? v.duration : 0;
+      if (!v.videoWidth || !v.videoHeight) {
+        fail();
+        return;
+      }
+      resolve({ file, url, el: v, duration, w: v.videoWidth, h: v.videoHeight });
+    };
+    v.onerror = fail;
+    v.src = url;
+    v.load();
+  });
+}
+
+function videoFrame(meta, at, maxSide = 720) {
+  return new Promise((resolve) => {
+    const v = meta.el;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      v.removeEventListener("seeked", draw);
+      try {
+        const scale = Math.min(1, maxSide / Math.max(meta.w, meta.h));
+        const c = document.createElement("canvas");
+        c.width = Math.max(2, Math.round(meta.w * scale));
+        c.height = Math.max(2, Math.round(meta.h * scale));
+        c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+        c.toBlob((b) => resolve(b && b.size ? b : null), "image/jpeg", 0.78);
+      } catch (e) {
+        resolve(null);
+      }
+    };
+    const draw = () => setTimeout(finish, 60);
+    const timer = setTimeout(finish, 4000);
+    v.addEventListener("seeked", draw);
+    const t = Math.max(0, Math.min(at, Math.max(0, meta.duration - 0.05)));
+    if (Math.abs(v.currentTime - t) < 0.01 && v.readyState >= 2) draw();
+    else v.currentTime = t;
+  });
+}
+
+function transcodeVideo(meta, start, len, onProgress) {
+  const mime = pickVideoMime();
+  if (!mime) return Promise.reject(new Error("transcode"));
+  const scale = Math.min(1, VIDEO_LONG_SIDE / Math.max(meta.w, meta.h));
+  const w = Math.max(2, Math.round((meta.w * scale) / 2) * 2);
+  const h = Math.max(2, Math.round((meta.h * scale) / 2) * 2);
+  const v = document.createElement("video");
+  v.playsInline = true;
+  v.setAttribute("playsinline", "");
+  v.preload = "auto";
+  v.src = `${meta.url}#t=${start.toFixed(2)}`;
+  let ac = null;
+  let audio = [];
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ac = new AC();
+    const src = ac.createMediaElementSource(v);
+    const dest = ac.createMediaStreamDestination();
+    src.connect(dest);
+    audio = dest.stream.getAudioTracks();
+    if (ac.state === "suspended") ac.resume().catch(() => {});
+  } catch (e) {
+    v.muted = true;
+  }
+  const playing = v.play();
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, w, h);
+  return new Promise((resolve, reject) => {
+    let rec = null;
+    let raf = 0;
+    let done = false;
+    let began = 0;
+    const chunks = [];
+    const cleanup = () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(guard);
+      document.removeEventListener("visibilitychange", onVis);
+      v.onended = null;
+      try { v.pause(); } catch (e) {}
+      v.removeAttribute("src");
+      try { v.load(); } catch (e) {}
+      if (ac) ac.close().catch(() => {});
+    };
+    const finish = (err) => {
+      if (done) return;
+      done = true;
+      const settle = () => {
+        cleanup();
+        if (err) {
+          reject(err);
+          return;
+        }
+        const blob = new Blob(chunks, { type: mime.split(";")[0] });
+        if (!blob.size) reject(new Error("transcode"));
+        else resolve(blob);
+      };
+      if (rec && rec.state !== "inactive") {
+        rec.onstop = settle;
+        try { rec.stop(); } catch (e) { settle(); }
+      } else settle();
+    };
+    const onVis = () => {
+      if (document.hidden) finish(new Error("hidden"));
+    };
+    document.addEventListener("visibilitychange", onVis);
+    const guard = setTimeout(() => finish(new Error("slow")), (len * 2.5 + 15) * 1000);
+    const step = () => {
+      if (done) return;
+      ctx.drawImage(v, 0, 0, w, h);
+      const pos = v.currentTime - start;
+      if (onProgress) onProgress(Math.max(0, Math.min(1, pos / len)));
+      if (pos >= len || v.ended || (began && performance.now() - began > (len + 6) * 1000 && pos <= 0)) {
+        finish(pos > 0.5 ? null : new Error("transcode"));
+        return;
+      }
+      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(step);
+      else raf = requestAnimationFrame(step);
+    };
+    v.onended = () => finish(chunks.length || (rec && rec.state === "recording") ? null : new Error("transcode"));
+    Promise.resolve(playing).then(() => {
+      if (done) return;
+      const stream = canvas.captureStream(30);
+      audio.forEach((t) => stream.addTrack(t));
+      try {
+        rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: VIDEO_BPS, audioBitsPerSecond: 96000 });
+      } catch (e) {
+        finish(new Error("transcode"));
+        return;
+      }
+      rec.ondataavailable = (e) => {
+        if (e.data && e.data.size) chunks.push(e.data);
+      };
+      rec.start(1000);
+      began = performance.now();
+      step();
+    }).catch(() => finish(new Error("play")));
+  });
+}
+
+async function prepareVideo(meta, start, onProgress) {
+  const len = Math.min(VIDEO_MAX_S, Math.max(0.5, meta.duration - start));
+  const tooLong = meta.duration > VIDEO_MAX_S + 0.5;
+  const heavy = meta.file.size > VIDEO_DIRECT_MAX;
+  const mov = /quicktime/i.test(meta.file.type || "") || /\.mov$/i.test(meta.file.name || "");
+  if (!tooLong && !heavy && !mov) return meta.file;
+  try {
+    const blob = await transcodeVideo(meta, start, len, onProgress);
+    if (blob.size <= VIDEO_HARD_MAX) return blob;
+  } catch (e) {}
+  if (!tooLong && meta.file.size <= VIDEO_HARD_MAX) return meta.file;
+  const err = new Error(tooLong ? "video_long" : "video_heavy");
+  err.code = tooLong ? "video_long" : "video_heavy";
+  throw err;
+}
+
 function randomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let out = "";
@@ -1454,7 +1656,7 @@ function introFlow() {
 function addMemoryMarker(row) {
   if (state.memoriesById[row.id]) return;
   state.memoriesById[row.id] = row;
-  state.markers["m_" + row.id] = createMarker(row.lat, row.lng, "mk-memory", "heart", () => openMemoryDetail(row));
+  state.markers["m_" + row.id] = createMarker(row.lat, row.lng, "mk-memory", "heart", () => openMemoryDetail(state.memoriesById[row.id] || row));
   scheduleRefresh();
 }
 
@@ -1986,6 +2188,13 @@ function subscribeRealtime() {
         vibrate([40, 60, 40]);
       }
     })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "memories", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      if (payload.new && payload.new.id) applyMemoryRow(payload.new);
+    })
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "memories" }, (payload) => {
+      const id = payload.old && payload.old.id;
+      if (id && state.memoriesById[id]) removeMemoryLocal(id);
+    })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "missions", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
       addMissionMarker(payload.new, false);
       if (payload.new.assigned_to === state.deviceId) {
@@ -2209,7 +2418,7 @@ async function resync() {
       return;
     }
     if (state.couple && rowChanged(couple, state.couple)) rtFire("couples:UPDATE", { new: couple, old: state.couple });
-    diffTable("memories", memories || [], state.memoriesById, () => {});
+    diffTable("memories", memories || [], state.memoriesById, (id) => removeMemoryLocal(id));
     diffTable("missions", missions || [], state.missionsById, removeMissionLocal);
     diffTable("dates", dates || [], state.datesById, (id) => removeDateMarker(id));
     diffTable("wishes", wishes || [], state.wishesById, (id) => removeWish(id));
@@ -2339,15 +2548,15 @@ function placeSub(latlng, fallback) {
 
 function openMemoryForm(latlng) {
   let photoFile = null;
+  let video = null;
+  let posterUrl = null;
   const backdrop = openSheet(`
     <h2>${icon("letter")} Dejar un recuerdo</h2>
     <div class="sub">${latlng.name ? placeSub(latlng) : "Se guardará justo en este punto del mapa"}</div>
     <div class="field">
-      <div class="photo-pick" id="photo-pick">
-        <span class="big-ico">${icon("camera")}</span>
-        <div>Toca para agregar una foto</div>
-      </div>
-      <input type="file" accept="image/*" id="input-photo" style="display:none;">
+      <div class="photo-pick" id="photo-pick"></div>
+      <input type="file" accept="image/*,video/*" id="input-photo" style="display:none;">
+      <div class="vid-trim hidden" id="vid-trim"></div>
     </div>
     <div class="field">
       <label>Nota</label>
@@ -2368,31 +2577,132 @@ function openMemoryForm(latlng) {
 
   const pick = backdrop.querySelector("#photo-pick");
   const fileInput = backdrop.querySelector("#input-photo");
+  const trim = backdrop.querySelector("#vid-trim");
+  const emptyPick = () => {
+    pick.style.backgroundImage = "";
+    pick.classList.remove("has-photo", "has-video", "busy");
+    pick.innerHTML = `<span class="big-ico">${icon("camera")}</span><div>Toca para agregar una foto o un video</div><div class="pick-hint">Videos de hasta ${VIDEO_MAX_S} segundos</div>`;
+  };
+  const dropVideo = () => {
+    if (video) URL.revokeObjectURL(video.meta.url);
+    if (posterUrl) URL.revokeObjectURL(posterUrl);
+    video = null;
+    posterUrl = null;
+    trim.classList.add("hidden");
+    trim.innerHTML = "";
+  };
+  const clipLen = () => (video ? Math.min(VIDEO_MAX_S, video.meta.duration - video.start) : 0);
+  const showPoster = async () => {
+    if (!video) return;
+    const cur = video;
+    const blob = await videoFrame(cur.meta, Math.min(cur.start + 0.4, cur.meta.duration / 2 + cur.start));
+    if (video !== cur) return;
+    cur.poster = blob;
+    if (posterUrl) URL.revokeObjectURL(posterUrl);
+    posterUrl = blob ? URL.createObjectURL(blob) : null;
+    pick.style.backgroundImage = posterUrl ? `url(${posterUrl})` : "";
+    pick.classList.remove("busy");
+    pick.classList.add("has-photo", "has-video");
+    pick.innerHTML = `<span class="vid-badge">${icon("play")}<span>${videoClock(clipLen())}</span></span><span class="vid-change">Cambiar</span>`;
+  };
+  emptyPick();
   pick.addEventListener("click", () => fileInput.click());
+
+  const handleVideo = async (f) => {
+    dropVideo();
+    photoFile = null;
+    pick.style.backgroundImage = "";
+    pick.classList.remove("has-photo", "has-video");
+    pick.classList.add("busy");
+    pick.innerHTML = `${spinner()}<div>Abriendo video…</div>`;
+    let meta;
+    try {
+      meta = await loadVideoMeta(f);
+    } catch (e) {
+      emptyPick();
+      toast("No se pudo abrir ese video. Prueba con otro", "alert", 4200);
+      return;
+    }
+    const tooLong = meta.duration > VIDEO_MAX_S + 0.5;
+    const canCut = !!pickVideoMime();
+    if (tooLong && !canCut) {
+      URL.revokeObjectURL(meta.url);
+      emptyPick();
+      toast(`Tu video dura ${videoClock(meta.duration)}. Recórtalo a ${VIDEO_MAX_S} segundos en tu galería e inténtalo otra vez`, "alert", 5600);
+      return;
+    }
+    if (!tooLong && !canCut && f.size > VIDEO_HARD_MAX) {
+      URL.revokeObjectURL(meta.url);
+      emptyPick();
+      toast("Ese video pesa demasiado. Prueba con uno más corto", "alert", 4600);
+      return;
+    }
+    video = { meta, start: 0, poster: null };
+    if (tooLong) {
+      const max = Math.max(0, meta.duration - VIDEO_MAX_S);
+      trim.innerHTML = `
+        <div class="vt-top"><span>${icon("film")}Elige qué ${VIDEO_MAX_S} segundos guardar</span><strong id="vt-range">0:00 – ${videoClock(VIDEO_MAX_S)}</strong></div>
+        <input type="range" id="vt-start" min="0" max="${max.toFixed(1)}" step="0.1" value="0" aria-label="Inicio del video">
+        <div class="vt-hint">Tu video dura ${videoClock(meta.duration)}. Solo se guarda la parte que elijas.</div>`;
+      trim.classList.remove("hidden");
+      const range = trim.querySelector("#vt-start");
+      const label = trim.querySelector("#vt-range");
+      let t = 0;
+      range.addEventListener("input", () => {
+        if (!video) return;
+        video.start = Number(range.value) || 0;
+        label.textContent = `${videoClock(video.start)} – ${videoClock(video.start + clipLen())}`;
+        clearTimeout(t);
+        t = setTimeout(showPoster, 220);
+      });
+    }
+    await showPoster();
+  };
+
   fileInput.addEventListener("change", () => {
     const f = fileInput.files[0];
+    fileInput.value = "";
     if (!f) return;
+    if (/^video\//.test(f.type) || /\.(mov|mp4|m4v|webm|3gp|mkv)$/i.test(f.name || "")) {
+      handleVideo(f);
+      return;
+    }
+    dropVideo();
     photoFile = f;
     const reader = new FileReader();
     reader.onload = () => {
       pick.style.backgroundImage = `url(${reader.result})`;
-      pick.innerHTML = "";
+      pick.classList.remove("has-video", "busy");
+      pick.innerHTML = `<span class="vid-change">Cambiar</span>`;
       pick.classList.add("has-photo");
     };
     reader.readAsDataURL(f);
   });
 
+  const gone = new MutationObserver(() => {
+    if (!backdrop.isConnected) {
+      gone.disconnect();
+      dropVideo();
+    }
+  });
+  gone.observe(document.body, { childList: true });
+
   backdrop.querySelector("#btn-save-memory").addEventListener("click", async (e) => {
     const note = backdrop.querySelector("#input-note").value.trim();
     const song = backdrop.querySelector("#input-song").value.trim();
     const voiceBlob = recorder.blob;
-    if (!note && !song && !photoFile && !voiceBlob) {
-      toast("Agrega al menos una foto, nota, audio o canción", "alert");
+    if (!note && !song && !photoFile && !video && !voiceBlob) {
+      toast("Agrega al menos una foto, video, nota, audio o canción", "alert");
       return;
     }
     const btn = e.currentTarget;
     btn.disabled = true;
     btn.innerHTML = spinner();
+    const clip = video;
+    const videoJob = clip ? prepareVideo(clip.meta, clip.start, (p) => {
+      btn.innerHTML = `${spinner()}<span>Preparando video ${Math.round(p * 100)}%</span>`;
+    }) : null;
+    if (videoJob) videoJob.catch(() => {});
     let item = null;
     const keepOffline = async () => {
       await queueMemory(item);
@@ -2403,6 +2713,8 @@ function openMemoryForm(latlng) {
       vibrate(40);
     };
     try {
+      const videoBlob = videoJob ? await videoJob : null;
+      if (videoBlob) btn.innerHTML = `${spinner()}<span>Subiendo video…</span>`;
       item = {
         id: newMemoryId(),
         couple: state.coupleId,
@@ -2414,6 +2726,8 @@ function openMemoryForm(latlng) {
         song: song || null,
         cat: latlng.catKey || null,
         photo: photoFile ? await compressImage(photoFile) : null,
+        video: videoBlob,
+        poster: videoBlob && clip.poster ? clip.poster : null,
         voice: voiceBlob || null,
         created_at: new Date().toISOString()
       };
@@ -2435,7 +2749,8 @@ function openMemoryForm(latlng) {
           return;
         } catch (e2) {}
       }
-      toast(saveErrorText(err, "No se pudo guardar. Intenta de nuevo."), "alert", 5000);
+      toast(saveErrorText(err, "No se pudo guardar. Intenta de nuevo."), "alert", 5600);
+      if (err && err.code === "quota") document.getElementById("toast").onclick = () => openSpaceManager();
       btn.disabled = false;
       btn.innerHTML = `${icon("heart")}<span>Guardar recuerdo</span>`;
     }
@@ -2452,13 +2767,16 @@ function openMemoryDetail(row) {
     <div class="meta-line">${row.place_name ? escapeHtml(row.place_name) + " · " : ""}${formatDate(row.created_at)} · dejado por ${escapeHtml(author)}</div>
     ${anniv ? `<div class="place-pill">${icon("history")}${escapeHtml(anniv.label)} · un día como hoy</div>` : ""}
     ${row.photo_url && safeUrl(row.photo_url) ? `<button class="detail-photo-wrap" id="btn-photo" aria-label="Ver foto completa"><img class="detail-photo" data-media="${escapeHtml(row.photo_url)}" alt=""><span class="zoom-hint">${icon("expand")}Ver foto</span></button>` : ""}
+    ${row.video_url && safeUrl(row.video_url) ? `<div class="detail-video"><video controls playsinline preload="metadata" data-media="${escapeHtml(row.video_url)}"${row.video_poster && safeUrl(row.video_poster) ? ` data-poster="${escapeHtml(row.video_poster)}"` : ""}></video></div>` : ""}
     ${row.note ? `<p class="love-note">“${escapeHtml(row.note)}”</p>` : ""}
     ${row.voice_url && safeUrl(row.voice_url) ? voicePlayerHtml(row.voice_url) : ""}
     ${row.song ? songHtml(row.song) : ""}
     ${trip ? `<button class="big-btn btn-pink" id="btn-outing-memory">${icon("route")}<span>Ver el recorrido de ese día · ${trip.stops.length} lugares</span></button>` : ""}
     <button class="big-btn btn-ghost" id="btn-directions-memory">${icon("navigate")}<span>Cómo llegar</span></button>
+    <button class="link-btn mem-manage" id="btn-manage-memory">${icon("trash")}<span>${memoryMedia(row).length ? "Borrar o quitar archivos" : "Borrar recuerdo"}</span></button>
   `);
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  backdrop.querySelector("#btn-manage-memory").addEventListener("click", () => openMemoryManage(row));
   const tripBtn = backdrop.querySelector("#btn-outing-memory");
   if (tripBtn) {
     tripBtn.addEventListener("click", () => {
@@ -2476,6 +2794,199 @@ function openMemoryDetail(row) {
       openLightbox(row.photo_url, photoBtn.querySelector("img"), caption);
     });
   }
+}
+
+const MEDIA_KINDS = {
+  photo: { fields: ["photo_url"], icon: "image", noun: "la foto", label: "Foto" },
+  video: { fields: ["video_url", "video_poster"], icon: "film", noun: "el video", label: "Video" },
+  voice: { fields: ["voice_url"], icon: "mic", noun: "la nota de voz", label: "Nota de voz" }
+};
+
+function memoryMedia(row) {
+  return Object.keys(MEDIA_KINDS).filter((k) => row && row[MEDIA_KINDS[k].fields[0]]);
+}
+
+function memCover(m) {
+  if (!m) return "";
+  if (m.photo_url && safeUrl(m.photo_url)) return m.photo_url;
+  if (m.video_url && m.video_poster && safeUrl(m.video_poster)) return m.video_poster;
+  return "";
+}
+
+function memoryIsEmpty(m) {
+  return !m.note && !m.song && !m.photo_url && !m.video_url && !m.voice_url;
+}
+
+function memoryFiles(row, kinds) {
+  const out = [];
+  kinds.forEach((k) => MEDIA_KINDS[k].fields.forEach((f) => {
+    const p = row[f] ? storagePath(row[f]) : null;
+    if (p) out.push(p);
+  }));
+  return out;
+}
+
+async function removeFiles(paths) {
+  const list = [...new Set(paths.filter(Boolean))];
+  if (!list.length) return;
+  const bucket = supabase.storage.from("memories");
+  for (let i = 0; i < list.length; i += 100) {
+    try {
+      await bucket.remove(list.slice(i, i + 100));
+    } catch (e) {}
+  }
+  loadQuota();
+}
+
+function applyMemoryRow(row) {
+  if (!state.memoriesById[row.id]) {
+    addMemoryMarker(row);
+    return;
+  }
+  state.memoriesById[row.id] = row;
+  scheduleRefresh();
+}
+
+function removeMemoryLocal(id) {
+  const marker = state.markers["m_" + id];
+  if (marker) marker.remove();
+  delete state.markers["m_" + id];
+  if (!state.memoriesById[id]) return;
+  delete state.memoriesById[id];
+  if (outing.active && outing.active.stops.some((st) => st.mems.some((m) => m.id === id))) clearOuting();
+  scheduleRefresh();
+}
+
+async function deleteMemory(row) {
+  const files = memoryFiles(row, Object.keys(MEDIA_KINDS));
+  const { error } = await supabase.from("memories").delete().eq("id", row.id);
+  if (error) throw error;
+  removeMemoryLocal(row.id);
+  await removeFiles(files);
+  return { deleted: true };
+}
+
+async function stripMemoryMedia(row, kinds) {
+  const patch = {};
+  kinds.forEach((k) => MEDIA_KINDS[k].fields.forEach((f) => {
+    if (row[f]) patch[f] = null;
+  }));
+  if (!Object.keys(patch).length) return { deleted: false };
+  const next = { ...row, ...patch };
+  if (memoryIsEmpty(next)) return deleteMemory(row);
+  const files = memoryFiles(row, kinds);
+  const { error } = await supabase.from("memories").update(patch).eq("id", row.id);
+  if (error) throw error;
+  applyMemoryRow(next);
+  await removeFiles(files);
+  return { deleted: false, row: next };
+}
+
+function armButton(btn, confirmText, run) {
+  const idle = btn.innerHTML;
+  let armed = 0;
+  btn.addEventListener("click", async () => {
+    if (btn.disabled) return;
+    if (!armed) {
+      armed = setTimeout(() => {
+        armed = 0;
+        btn.classList.remove("armed");
+        btn.innerHTML = idle;
+      }, 4000);
+      btn.classList.add("armed");
+      btn.innerHTML = `${icon("alert")}<span>${confirmText}</span>`;
+      vibrate(20);
+      return;
+    }
+    clearTimeout(armed);
+    armed = 0;
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    try {
+      await run();
+    } catch (e) {
+      btn.disabled = false;
+      btn.classList.remove("armed");
+      btn.innerHTML = idle;
+      toast(isNetworkError(e) ? "Necesitas conexión para borrar" : "No se pudo borrar. Intenta de nuevo", "alert", 4000);
+    }
+  });
+}
+
+function openMemoryManage(row) {
+  const cur = state.memoriesById[row.id] || row;
+  const kinds = memoryMedia(cur);
+  const opts = kinds.map((k) => {
+    const left = memoryIsEmpty({ ...cur, ...Object.fromEntries(MEDIA_KINDS[k].fields.map((f) => [f, null])) });
+    return `<button class="mm-opt" data-kind="${k}">
+      <span class="mm-ico">${icon(MEDIA_KINDS[k].icon)}</span>
+      <span class="mm-txt"><strong>Quitar ${MEDIA_KINDS[k].noun}</strong><small>${left ? "Es lo único que tiene, así que se borra el recuerdo" : "El recuerdo se queda en el mapa con lo demás"}</small></span>
+    </button>`;
+  }).join("");
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("trash")} Borrar del recuerdo</h2>
+    <div class="sub">Lo que borren desaparece para siempre en los dos teléfonos y libera espacio.</div>
+    ${opts ? `<div class="mm-list">${opts}</div>` : ""}
+    <button class="big-btn btn-danger-fill" id="mm-all">${icon("trash")}<span>Borrar el recuerdo completo</span></button>
+    <button class="big-btn btn-ghost" id="mm-back">${icon("chevronLeft")}<span>Volver</span></button>
+  `);
+  const back = () => {
+    const now = state.memoriesById[cur.id];
+    if (now) openMemoryDetail(now);
+    else closeSheet();
+  };
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  backdrop.querySelector("#mm-back").addEventListener("click", back);
+  backdrop.querySelectorAll(".mm-opt").forEach((b) => {
+    armButton(b, `Toca otra vez para quitar ${MEDIA_KINDS[b.dataset.kind].noun}`, async () => {
+      const res = await stripMemoryMedia(state.memoriesById[cur.id] || cur, [b.dataset.kind]);
+      if (res.deleted) {
+        closeSheet();
+        toast("Recuerdo borrado", "trash");
+      } else {
+        toast(`Listo, quitaron ${MEDIA_KINDS[b.dataset.kind].noun}`, "trash");
+        openMemoryDetail(res.row);
+      }
+    });
+  });
+  armButton(backdrop.querySelector("#mm-all"), "Toca otra vez para borrarlo", async () => {
+    await deleteMemory(state.memoriesById[cur.id] || cur);
+    closeSheet();
+    toast("Recuerdo borrado", "trash");
+  });
+}
+
+function openVideoLightbox(m, onMap = null) {
+  const lb = document.createElement("div");
+  lb.className = "lightbox lb-video";
+  const caption = photoCaption(m);
+  lb.innerHTML = `
+    <div class="lb-top">
+      <div class="lb-group">${onMap ? `<button class="lb-btn" id="lb-map" aria-label="Ver en el mapa">${icon("pin")}</button>` : ""}</div>
+      <button class="lb-btn" id="lb-close" aria-label="Cerrar">${icon("x")}</button>
+    </div>
+    <div class="lb-stage"><video controls autoplay playsinline data-media="${escapeHtml(m.video_url)}"${m.video_poster ? ` data-poster="${escapeHtml(m.video_poster)}"` : ""}></video></div>
+    ${caption ? `<div class="lb-caption">${caption}</div>` : ""}
+  `;
+  document.body.appendChild(lb);
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    const v = lb.querySelector("video");
+    if (v) v.pause();
+    lb.classList.add("closing");
+    setTimeout(() => lb.remove(), 280);
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+  };
+  document.addEventListener("keydown", onKey);
+  lb.querySelector("#lb-close").addEventListener("click", close);
+  const mapBtn = lb.querySelector("#lb-map");
+  if (mapBtn) mapBtn.addEventListener("click", () => {
+    close();
+    onMap();
+  });
 }
 
 function openLightbox(src, thumb, captionHtml, onMap = null) {
@@ -3546,10 +4057,21 @@ function hydrateMedia(root) {
       else el.src = u;
     });
   });
+  const posters = root.matches("[data-poster]") ? [root] : [];
+  root.querySelectorAll("[data-poster]").forEach((el) => posters.push(el));
+  posters.forEach((el) => {
+    const url = el.getAttribute("data-poster");
+    el.removeAttribute("data-poster");
+    signMedia(url).then((u) => { el.poster = u; });
+  });
   const voices = root.matches("[data-voice]") ? [root] : [];
   root.querySelectorAll("[data-voice]").forEach((el) => voices.push(el));
   voices.forEach((el) => signMedia(el.dataset.voice));
 }
+
+document.addEventListener("click", (e) => {
+  if (e.target.closest && e.target.closest("#btn-free-space")) openSpaceManager();
+});
 
 new MutationObserver((muts) => {
   muts.forEach((m) => m.addedNodes.forEach(hydrateMedia));
@@ -5600,14 +6122,14 @@ function flyToMemory(m, open = true) {
 }
 
 function openOtd(m, a) {
-  const photo = m.photo_url && safeUrl(m.photo_url);
+  const photo = memCover(m);
   const more = todaysMemories().length - 1;
   const backdrop = openSheet(`
     <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
     <h2>${icon("history")} Un día como hoy</h2>
     <div class="sub">${more > 0 ? `Y ${more} ${more === 1 ? "recuerdo más" : "recuerdos más"} de este mismo día` : "Un recuerdo de ustedes cumple hoy"}</div>
     <div class="otd-card">
-      ${photo ? `<img data-media="${escapeHtml(m.photo_url)}" alt="">` : ""}
+      ${photo ? `<img data-media="${escapeHtml(photo)}" alt="">` : ""}
       <div class="body">
         <span class="when">${icon("history")}${escapeHtml(a.label)}</span>
         ${m.note ? `<p class="love-note">“${escapeHtml(m.note)}”</p>` : ""}
@@ -5940,8 +6462,14 @@ function warnQuota() {
   if (localStorage.getItem(key)) return;
   localStorage.setItem(key, "1");
   setTimeout(() => {
-    if (level === "full") toast("Se llenó el espacio de su mapa. Borren fotos o instantáneas viejas para seguir subiendo", "alert", 5200);
-    else toast(`Ya usaron el ${Math.floor(pct * 100)}% de su espacio para fotos`, "alert", 4200);
+    if (level === "full") {
+      toast("Se llenó el espacio de su mapa. Toca aquí para liberar espacio", "alert", 5600);
+      document.getElementById("toast").onclick = () => openSpaceManager();
+    }
+    else {
+      toast(`Ya usaron el ${Math.floor(pct * 100)}% de su espacio. Toca para ver qué ocupa más`, "alert", 4600);
+      document.getElementById("toast").onclick = () => openSpaceManager();
+    }
   }, 2500);
 }
 
@@ -5974,7 +6502,8 @@ function spaceCardHtml() {
         <strong>${lim ? `${Math.floor(pct * 100)}%` : "Sin límite"}</strong>
       </div>
       ${lim ? `<div class="sc-bar"><i style="width:${(pct * 100).toFixed(1)}%"></i></div>` : ""}
-      <div class="hint">${level === " full" ? "Ya no caben más fotos ni notas de voz. Borren recuerdos o instantáneas que ya no quieran para liberar espacio." : "Fotos y notas de voz de los dos. Si se llena, borren recuerdos o instantáneas viejas para liberar espacio."}</div>
+      <div class="hint">${level === " full" ? "Ya no caben más fotos, videos ni notas de voz. Borren lo que ya no quieran para seguir subiendo." : "Fotos, videos y notas de voz de los dos. Si se llena, borren lo que ya no quieran."}</div>
+      <button type="button" class="sc-free" id="btn-free-space">${icon("trash")}<span>Liberar espacio</span>${icon("chevronRight")}</button>
     </div>`;
 }
 
@@ -5990,11 +6519,249 @@ function refreshSpaceCard() {
   if (slot && quota.known) slot.outerHTML = spaceCardHtml();
 }
 
+const spaceMgr = { items: [], locked: 0, filter: "all", sel: new Set(), busy: false };
+
+function fileKindFromName(name) {
+  if (/^(video|poster)-/.test(name)) return "video";
+  if (/^voice-/.test(name)) return "voice";
+  return "photo";
+}
+
+async function collectSpaceItems() {
+  const bucket = supabase.storage.from("memories");
+  const files = [];
+  for (let offset = 0; offset < 20000; offset += 1000) {
+    const { data, error } = await bucket.list(state.coupleId, { limit: 1000, offset, sortBy: { column: "name", order: "asc" } });
+    if (error) throw error;
+    (data || []).forEach((f) => {
+      if (f && f.name && f.id !== null) files.push(f);
+    });
+    if (!data || data.length < 1000) break;
+  }
+  const { data: snaps } = await supabase.from("snaps").select("id, kind, sender, photo_url, voice_url, created_at").eq("couple_id", state.coupleId).order("created_at", { ascending: false }).limit(1000);
+  const owners = new Map();
+  Object.values(state.memoriesById).forEach((m) => {
+    Object.keys(MEDIA_KINDS).forEach((k) => MEDIA_KINDS[k].fields.forEach((f) => {
+      const p = m[f] ? storagePath(m[f]) : null;
+      if (p) owners.set(p, { src: "memory", kind: k, ref: m });
+    }));
+  });
+  (snaps || []).forEach((r) => {
+    const v = r.voice_url ? storagePath(r.voice_url) : null;
+    if (v) owners.set(v, { src: "snap", kind: "voice", ref: r });
+    const ph = r.photo_url ? storagePath(r.photo_url) : null;
+    if (ph) owners.set(ph, { src: "instant" });
+  });
+  const groups = new Map();
+  let locked = 0;
+  files.forEach((f) => {
+    const path = `${state.coupleId}/${f.name}`;
+    const size = Number((f.metadata && f.metadata.size) || 0);
+    const own = owners.get(path);
+    let key;
+    let base;
+    if (own && own.src === "memory") {
+      key = `m:${own.ref.id}:${own.kind}`;
+      const m = own.ref;
+      base = { src: "memory", kind: own.kind, ref: m, at: m.created_at, title: m.place_name || "Recuerdo sin lugar", thumb: own.kind === "photo" ? m.photo_url : own.kind === "video" ? m.video_poster : null, sub: MEDIA_KINDS[own.kind].label };
+    } else if (own && own.src === "snap") {
+      key = `s:${own.ref.id}`;
+      const r = own.ref;
+      base = { src: "snap", kind: "voice", ref: r, at: r.created_at, title: "Nota de voz del chat", thumb: null, sub: r.sender === state.deviceId ? "La mandaste tú" : `La mandó ${partnerLabel()}` };
+    } else if ((own && own.src === "instant") || /^cap-/.test(f.name)) {
+      locked += size;
+      return;
+    } else {
+      const made = new Date(f.created_at || 0).getTime();
+      if (made && Date.now() - made < 3600000) {
+        locked += size;
+        return;
+      }
+      key = `o:${path}`;
+      base = { src: "orphan", kind: fileKindFromName(f.name), ref: null, at: f.created_at || null, title: "Archivo que no se terminó de guardar", thumb: null, sub: "No aparece en ningún recuerdo" };
+    }
+    const g = groups.get(key) || { key, ...base, paths: [], size: 0 };
+    g.paths.push(path);
+    g.size += size;
+    groups.set(key, g);
+  });
+  spaceMgr.items = [...groups.values()].sort((a, b) => b.size - a.size || String(b.at).localeCompare(String(a.at)));
+  spaceMgr.locked = locked;
+  spaceMgr.sel = new Set([...spaceMgr.sel].filter((k) => groups.has(k)));
+}
+
+function spaceUsageHtml() {
+  if (!quota.known) return "";
+  const lim = quota.limit;
+  const pct = lim ? Math.min(1, quota.used / lim) : 0;
+  const level = !lim ? "" : pct >= 1 ? " full" : pct >= 0.9 ? " warn" : "";
+  return `<div class="space-card fs-usage${level}">
+    <div class="sc-top"><span>${icon("image")}${lim ? `${formatBytes(quota.used)} de ${formatBytes(lim)}` : `${formatBytes(quota.used)} usados`}</span><strong>${lim ? `${Math.floor(pct * 100)}%` : "Sin límite"}</strong></div>
+    ${lim ? `<div class="sc-bar"><i style="width:${(pct * 100).toFixed(1)}%"></i></div>` : ""}
+  </div>`;
+}
+
+function spaceRowHtml(it) {
+  const on = spaceMgr.sel.has(it.key);
+  const when = it.at ? new Date(it.at).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }) : "";
+  const thumb = it.thumb && safeUrl(it.thumb)
+    ? `<img data-media="${escapeHtml(it.thumb)}" alt="" loading="lazy">${it.kind === "video" ? `<i class="fs-play">${icon("play")}</i>` : ""}`
+    : icon(it.kind === "video" ? "film" : it.kind === "voice" ? "mic" : "image");
+  return `<button type="button" class="fs-row${on ? " on" : ""}" data-key="${escapeHtml(it.key)}" aria-pressed="${on}">
+    <span class="fs-thumb">${thumb}</span>
+    <span class="fs-txt"><strong>${escapeHtml(it.title)}</strong><small>${escapeHtml([it.sub, when].filter(Boolean).join(" · "))}</small></span>
+    <span class="fs-size">${formatBytes(it.size)}</span>
+    <span class="fs-check">${icon("check")}</span>
+  </button>`;
+}
+
+async function freeSpaceItems(items) {
+  const mems = new Map();
+  const paths = [];
+  const snaps = [];
+  items.forEach((it) => {
+    if (it.src === "memory") {
+      const set = mems.get(it.ref.id) || new Set();
+      set.add(it.kind);
+      mems.set(it.ref.id, set);
+    } else if (it.src === "snap") snaps.push(it);
+    else paths.push(...it.paths);
+  });
+  let freed = 0;
+  let failed = 0;
+  const sizeOf = (pred) => items.filter(pred).reduce((n, it) => n + it.size, 0);
+  for (const [id, kinds] of mems) {
+    const row = state.memoriesById[id];
+    if (!row) continue;
+    try {
+      await stripMemoryMedia(row, [...kinds]);
+      freed += sizeOf((it) => it.src === "memory" && it.ref.id === id);
+    } catch (e) {
+      failed++;
+    }
+  }
+  for (const it of snaps) {
+    const { error } = await supabase.from("snaps").update({ voice_url: null }).eq("id", it.ref.id);
+    if (error) {
+      failed++;
+      continue;
+    }
+    if (state.snapsById[it.ref.id]) state.snapsById[it.ref.id] = { ...state.snapsById[it.ref.id], voice_url: null };
+    paths.push(...it.paths);
+    freed += it.size;
+  }
+  if (paths.length) {
+    await removeFiles(paths);
+    freed += sizeOf((it) => it.src === "orphan");
+  }
+  if (snaps.length) refreshStreakUi();
+  return { freed, failed };
+}
+
+async function openSpaceManager() {
+  spaceMgr.sel = new Set();
+  spaceMgr.filter = "all";
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("trash")} Liberar espacio</h2>
+    <div class="sub">Elijan qué borrar. Se borra para siempre en los dos teléfonos. Si quitan la foto o el video de un recuerdo, el recuerdo se queda en el mapa con su nota.</div>
+    <div id="fs-usage">${spaceUsageHtml()}</div>
+    <div class="fs-chips" id="fs-chips"></div>
+    <div class="fs-list" id="fs-list"><div class="fs-loading">${spinner()}<span>Buscando sus archivos…</span></div></div>
+    <div class="fs-foot"><button class="big-btn btn-danger-fill" id="fs-go" disabled>${icon("trash")}<span>Elijan qué borrar</span></button></div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  const listEl = backdrop.querySelector("#fs-list");
+  const chipsEl = backdrop.querySelector("#fs-chips");
+  const go = backdrop.querySelector("#fs-go");
+  let armed = 0;
+  const disarm = () => {
+    clearTimeout(armed);
+    armed = 0;
+    go.classList.remove("armed");
+  };
+  const paintFoot = () => {
+    disarm();
+    const chosen = spaceMgr.items.filter((it) => spaceMgr.sel.has(it.key));
+    const total = chosen.reduce((n, it) => n + it.size, 0);
+    go.disabled = !chosen.length || spaceMgr.busy;
+    go.innerHTML = chosen.length
+      ? `${icon("trash")}<span>Borrar ${chosen.length} · liberar ${formatBytes(total)}</span>`
+      : `${icon("trash")}<span>Elijan qué borrar</span>`;
+  };
+  const paint = () => {
+    const counts = { all: spaceMgr.items.length, video: 0, photo: 0, voice: 0 };
+    spaceMgr.items.forEach((it) => { counts[it.kind] = (counts[it.kind] || 0) + 1; });
+    const chips = [["all", "Todo"], ["video", "Videos"], ["photo", "Fotos"], ["voice", "Audios"]].filter(([k]) => k === "all" || counts[k]);
+    chipsEl.innerHTML = spaceMgr.items.length ? chips.map(([k, label]) => `<button type="button" class="chip${spaceMgr.filter === k ? " active" : ""}" data-f="${k}">${label} · ${counts[k]}</button>`).join("") : "";
+    chipsEl.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => {
+      spaceMgr.filter = b.dataset.f;
+      paint();
+    }));
+    const shown = spaceMgr.items.filter((it) => spaceMgr.filter === "all" || it.kind === spaceMgr.filter);
+    const lockedNote = spaceMgr.locked ? `<div class="fs-note">${icon("lock")}<span>${formatBytes(spaceMgr.locked)} son de cápsulas del tiempo selladas o instantáneas sin abrir y no se pueden borrar desde aquí.</span></div>` : "";
+    listEl.innerHTML = shown.length
+      ? shown.map(spaceRowHtml).join("") + lockedNote
+      : `<div class="fs-empty">${icon("checkCircle")}<p>No tienen fotos, videos ni audios guardados${spaceMgr.filter === "all" ? "" : " de este tipo"}.</p></div>${lockedNote}`;
+    listEl.querySelectorAll(".fs-row").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.key;
+      if (spaceMgr.sel.has(k)) spaceMgr.sel.delete(k);
+      else spaceMgr.sel.add(k);
+      const on = spaceMgr.sel.has(k);
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+      paintFoot();
+    }));
+    paintFoot();
+  };
+  const load = async () => {
+    try {
+      await collectSpaceItems();
+      if (!backdrop.isConnected) return;
+      paint();
+    } catch (e) {
+      if (!backdrop.isConnected) return;
+      listEl.innerHTML = `<div class="fs-empty">${icon("cloudOff")}<p>${isNetworkError(e) ? "Necesitas conexión para ver sus archivos." : "No se pudieron cargar sus archivos. Intenta de nuevo."}</p></div>`;
+    }
+  };
+  go.addEventListener("click", async () => {
+    if (go.disabled) return;
+    const chosen = spaceMgr.items.filter((it) => spaceMgr.sel.has(it.key));
+    if (!chosen.length) return;
+    if (!armed) {
+      go.classList.add("armed");
+      go.innerHTML = `${icon("alert")}<span>Toca otra vez para borrar ${chosen.length === 1 ? "1 archivo" : `${chosen.length} archivos`}</span>`;
+      armed = setTimeout(paintFoot, 4000);
+      vibrate(20);
+      return;
+    }
+    disarm();
+    spaceMgr.busy = true;
+    go.disabled = true;
+    go.innerHTML = spinner();
+    const { freed, failed } = await freeSpaceItems(chosen);
+    spaceMgr.busy = false;
+    spaceMgr.sel = new Set();
+    await loadQuota();
+    if (!backdrop.isConnected) return;
+    const usage = backdrop.querySelector("#fs-usage");
+    if (usage) usage.innerHTML = spaceUsageHtml();
+    if (failed && !freed) toast("No se pudo borrar. Revisen su conexión e intenten de nuevo", "alert", 4200);
+    else if (failed) toast(`Liberaron ${formatBytes(freed)}, pero algunos archivos no se pudieron borrar`, "alert", 4600);
+    else toast(`Listo, liberaron ${formatBytes(freed)}`, "trash", 3400);
+    listEl.innerHTML = `<div class="fs-loading">${spinner()}<span>Actualizando…</span></div>`;
+    await load();
+  });
+  load();
+}
+
 function saveErrorText(err, fallback) {
-  if (err && err.code === "quota") return "Se llenó el espacio de su mapa. Quiten la foto o borren recuerdos viejos para liberar espacio";
+  if (err && err.code === "video_long") return `Este teléfono no pudo recortar el video. Recórtalo a ${VIDEO_MAX_S} segundos en tu galería e inténtalo otra vez`;
+  if (err && err.code === "video_heavy") return "El video pesa demasiado. Prueba con uno más corto o grabado en menor calidad";
+  if (err && err.code === "quota") return "Se llenó el espacio de su mapa. Liberen espacio en Ajustes, sección Espacio";
   const msg = String((err && (err.message || err.error || err.details)) || "").toLowerCase();
   const code = String((err && (err.code || err.statusCode)) || "");
-  if (msg.includes("mime")) return "Supabase no acepta audio en el bucket memories. Quita la restricción de tipos de archivo";
+  if (msg.includes("mime")) return "Supabase no acepta ese tipo de archivo en el bucket memories. Corre de nuevo schema.sql o quita la restricción de tipos";
   if (msg.includes("maximum allowed size") || msg.includes("too large") || code === "413") return "El archivo es muy pesado para subirlo";
   if (code === "PGRST204" || code === "42703" || (msg.includes("column") && (msg.includes("could not find") || msg.includes("does not exist")))) return "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase";
   if (msg.includes("bucket not found")) return "No existe el bucket memories en Supabase";
@@ -6258,8 +7025,12 @@ function openWishList() {
 
 function memoriesWithPhotos() {
   return Object.values(state.memoriesById)
-    .filter((m) => m.photo_url && safeUrl(m.photo_url))
+    .filter((m) => memCover(m))
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+}
+
+function playBadge(m) {
+  return !m.photo_url && m.video_url ? `<span class="g-play">${icon("play")}</span>` : "";
 }
 
 const CITY_CACHE_KEY = "np_city_cache_v1";
@@ -6412,7 +7183,9 @@ function openGallery() {
     root.querySelectorAll("[data-photo]").forEach((el) => {
       el.addEventListener("click", () => {
         const m = state.memoriesById[el.dataset.photo];
-        if (m) openLightbox(m.photo_url, el.querySelector("img"), photoCaption(m), () => flyToMemory(m));
+        if (!m) return;
+        if (!m.photo_url && m.video_url) openVideoLightbox(m, () => flyToMemory(m));
+        else openLightbox(m.photo_url, el.querySelector("img"), photoCaption(m), () => flyToMemory(m));
       });
     });
   }
@@ -6428,7 +7201,7 @@ function openGallery() {
     let i = 0;
     bodyEl.innerHTML = groups.map((g) => `
       <div class="gallery-month">${escapeHtml(g.label)}</div>
-      <div class="gallery-grid">${g.items.map((m) => `<button class="g-item" data-photo="${m.id}" style="--i:${Math.min(i++, 24)}"><img data-media="${escapeHtml(m.photo_url)}" alt="" loading="lazy"></button>`).join("")}</div>
+      <div class="gallery-grid">${g.items.map((m) => `<button class="g-item" data-photo="${m.id}" style="--i:${Math.min(i++, 24)}"><img data-media="${escapeHtml(memCover(m))}" alt="" loading="lazy">${playBadge(m)}</button>`).join("")}</div>
     `).join("");
     bindPhotos(bodyEl);
   }
@@ -6442,7 +7215,7 @@ function openGallery() {
     const cards = groups.map((g, i) => {
       const cover = g.items[0];
       return `<button type="button" class="alb-card${g.id === "~otros" ? " other" : ""}" data-city="${escapeHtml(g.id)}" style="--i:${Math.min(i, 12)}">
-        <img data-media="${escapeHtml(cover.photo_url)}" alt="" loading="lazy">
+        <img data-media="${escapeHtml(memCover(cover))}" alt="" loading="lazy">
         <span class="alb-shade"></span>
         <span class="alb-count">${icon("image")}${g.items.length}</span>
         <span class="alb-name">${escapeHtml(g.city)}</span>
@@ -6487,7 +7260,7 @@ function openGallery() {
         </div>
         <div class="alb-photos">${g.items.map((m, i) => `
           <button type="button" class="alb-photo" data-photo="${m.id}" style="--r:${tilt[i % tilt.length]}deg;--i:${Math.min(i, 14)}">
-            <img data-media="${escapeHtml(m.photo_url)}" alt="" loading="lazy">
+            <img data-media="${escapeHtml(memCover(m))}" alt="" loading="lazy">${playBadge(m)}
             <span class="alb-cap">${m.note ? escapeHtml(m.note.length > 60 ? m.note.slice(0, 58) + "…" : m.note) : escapeHtml(new Date(m.created_at).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }))}</span>
           </button>`).join("")}
         </div>
@@ -8210,12 +8983,12 @@ function clearOuting() {
 
 function outingStopHtml(o, i) {
   const s = o.stops[i];
-  const m = s.mems.find((x) => x.photo_url && safeUrl(x.photo_url)) || null;
+  const m = s.mems.find((x) => memCover(x)) || null;
   const note = s.mems.map((x) => x.note).find(Boolean) || "";
   const extra = s.mems.length > 1 ? ` · ${s.mems.length} recuerdos` : "";
   return `
     <div class="oc-num">${i + 1}</div>
-    ${m ? `<img class="oc-thumb" data-media="${escapeHtml(m.photo_url)}" alt="">` : `<div class="oc-thumb ph">${icon("heart", true)}</div>`}
+    ${m ? `<img class="oc-thumb" data-media="${escapeHtml(memCover(m))}" alt="">` : `<div class="oc-thumb ph">${icon("heart", true)}</div>`}
     <div class="oc-txt">
       <strong>${escapeHtml(stopName(s, i))}</strong>
       <span>${escapeHtml(chatTime(s.at))}${extra}${i > 0 ? ` · a ${escapeHtml(formatDistance(distanceMeters(o.stops[i - 1], s)))}` : ""}</span>
@@ -8459,6 +9232,27 @@ async function uploadMemory(item) {
       photoUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
     }
   }
+  let videoUrl = item.video_url || null;
+  let posterUrl = item.video_poster || null;
+  if (item.video && !videoUrl) {
+    const type = (item.video.type || "video/mp4").split(";")[0] || "video/mp4";
+    const path = `${item.couple}/video-${item.id}.${videoExt(type)}`;
+    try {
+      videoUrl = await putFile(path, item.video, type);
+    } catch (e) {
+      if (!alreadyExists(e)) throw e;
+      videoUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+    }
+  }
+  if (item.poster && !posterUrl) {
+    const path = `${item.couple}/poster-${item.id}.jpg`;
+    try {
+      posterUrl = await putFile(path, item.poster, "image/jpeg");
+    } catch (e) {
+      if (!alreadyExists(e)) throw e;
+      posterUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+    }
+  }
   if (item.voice && !voiceUrl) {
     const type = (item.voice.type || "audio/webm").split(";")[0];
     const path = `${item.couple}/voice-${item.id}.${audioExt(type)}`;
@@ -8483,6 +9277,8 @@ async function uploadMemory(item) {
     voice_url: voiceUrl,
     cat: item.cat || null
   };
+  if (videoUrl) row.video_url = videoUrl;
+  if (videoUrl && posterUrl) row.video_poster = posterUrl;
   if (item.queued) row.created_at = item.created_at;
   const { data, error } = await supabase.from("memories").insert(row).select().single();
   if (error) {
@@ -8518,7 +9314,7 @@ function removePendingMarker(id) {
 }
 
 function openPendingDetail(item) {
-  const url = item.photo ? URL.createObjectURL(item.photo) : null;
+  const url = item.photo ? URL.createObjectURL(item.photo) : item.poster ? URL.createObjectURL(item.poster) : null;
   const backdrop = openSheet(`
     <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
     <h2>${icon("clock")} Recuerdo por subir</h2>
@@ -8526,6 +9322,7 @@ function openPendingDetail(item) {
     <div class="pending-note">${icon("cloudOff")}<span>${item.error ? escapeHtml(item.error) : "Lo guardaste sin señal. Se sube solo en cuanto vuelva la conexión y entonces tu pareja también lo verá."}</span></div>
     ${url ? `<img class="detail-photo pending-photo" src="${url}" alt="">` : ""}
     ${item.note ? `<p class="love-note">“${escapeHtml(item.note)}”</p>` : ""}
+    ${item.video ? `<div class="pending-chip">${icon("film")}Video guardado</div>` : ""}
     ${item.voice ? `<div class="pending-chip">${icon("mic")}Nota de voz guardada</div>` : ""}
     ${item.song ? `<div class="pending-chip">${icon("music")}${escapeHtml(item.song)}</div>` : ""}
     <button class="big-btn btn-pink" id="btn-pending-retry">${icon("rotate")}<span>Intentar subir ahora</span></button>

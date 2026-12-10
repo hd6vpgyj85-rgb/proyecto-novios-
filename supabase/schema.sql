@@ -101,6 +101,8 @@ alter table devices add column if not exists last_morning text;
 alter table devices add column if not exists last_night text;
 alter table memories add column if not exists cat text;
 alter table memories add column if not exists voice_url text;
+alter table memories add column if not exists video_url text;
+alter table memories add column if not exists video_poster text;
 alter table dates add column if not exists cat text;
 alter table snaps add column if not exists voice_url text;
 alter table snaps add column if not exists reaction text;
@@ -533,3 +535,17 @@ create policy "couple upload memories bucket" on storage.objects for insert to a
     and public.couple_storage_ok(name));
 create policy "couple delete memories bucket" on storage.objects for delete to authenticated
   using (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c));
+
+do $$
+begin
+  update storage.buckets
+  set allowed_mime_types = array(
+    select distinct t from unnest(allowed_mime_types || array['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime','audio/webm','audio/mp4','audio/mpeg','audio/ogg','audio/aac']) as t
+  )
+  where id = 'memories' and allowed_mime_types is not null and cardinality(allowed_mime_types) > 0;
+  update storage.buckets
+  set file_size_limit = 52428800
+  where id = 'memories' and file_size_limit is not null and file_size_limit < 52428800;
+exception when others then
+  null;
+end $$;

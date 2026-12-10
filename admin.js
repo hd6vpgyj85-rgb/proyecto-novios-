@@ -1,0 +1,595 @@
+(() => {
+  const CFG = window.NP_CONFIG || {};
+  const ENDPOINT = `${CFG.SUPABASE_URL}/functions/v1/admin`;
+  const FREE_BYTES = 1024 * 1024 * 1024;
+  const K_TOKEN = "np_admin_k";
+  const K_NAME = "np_admin_n";
+  const KINDS = [
+    { key: "memory", label: "Fotos de recuerdos", short: "Recuerdo", color: "var(--s-memory)" },
+    { key: "snap", label: "Instantáneas y chat", short: "Instantánea", color: "var(--s-snap)" },
+    { key: "voice", label: "Notas de voz", short: "Voz", color: "var(--s-voice)" },
+    { key: "unused", label: "Sin usar", short: "Sin usar", color: "var(--s-unused)" }
+  ];
+  const KIND = Object.fromEntries(KINDS.map((k) => [k.key, k]));
+
+  const ICONS = {
+    heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>',
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+    disk: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+    pulse: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    back: '<path d="m15 18-6-6 6-6"/>',
+    chev: '<path d="m9 18 6-6-6-6"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'
+  };
+  const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
+
+  const S = { token: null, name: null, data: null, detail: null, q: "", sort: "size", filter: "all", fsort: "size", view: "list", loading: false };
+  const $ = (id) => document.getElementById(id);
+  const app = $("app");
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function pl(n, one, many) {
+    return `${n} ${n === 1 ? one : many}`;
+  }
+
+  function bytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return `${n} B`;
+    const u = ["KB", "MB", "GB"];
+    let v = n / 1024;
+    let i = 0;
+    while (v >= 1000 && i < u.length - 1) { v /= 1024; i++; }
+    return `${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)} ${u[i]}`;
+  }
+
+  function fmtDate(ts, withTime = false) {
+    if (!ts) return "—";
+    const d = new Date(ts);
+    const opts = { day: "numeric", month: "short", year: "numeric" };
+    if (withTime) Object.assign(opts, { hour: "numeric", minute: "2-digit" });
+    return d.toLocaleString("es-MX", opts);
+  }
+
+  function ago(ts) {
+    if (!ts) return "sin actividad";
+    const s = Math.max(0, (Date.now() - new Date(ts).getTime()) / 1000);
+    if (s < 60) return "ahora";
+    if (s < 3600) return `hace ${Math.floor(s / 60)} min`;
+    if (s < 86400) return `hace ${Math.floor(s / 3600)} h`;
+    const d = Math.floor(s / 86400);
+    if (d < 30) return `hace ${d} ${d === 1 ? "día" : "días"}`;
+    const m = Math.floor(d / 30);
+    return `hace ${m} ${m === 1 ? "mes" : "meses"}`;
+  }
+
+  function initial(name) {
+    const n = String(name || "").trim();
+    return n ? esc(n[0].toUpperCase()) : "?";
+  }
+
+  function coupleName(c) {
+    const names = c.devices.map((d) => d.name).filter(Boolean);
+    if (names.length) return names.join(" & ");
+    return c.devices.length ? "Sin nombre" : "Pareja sin dispositivos";
+  }
+
+  function avatars(c) {
+    const a = c.devices[0];
+    const b = c.devices[1];
+    return `<div class="avs"><span class="av${a ? "" : " none"}">${a ? initial(a.name) : "?"}</span><span class="av b${b ? "" : " none"}">${b ? initial(b.name) : "+"}</span></div>`;
+  }
+
+  function show(screen) {
+    ["gate", "login", "app"].forEach((s) => $("screen-" + s).classList.toggle("hidden", s !== screen));
+  }
+
+  async function call(action, extra = {}) {
+    let res;
+    try {
+      res = await fetch(ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY || "" },
+        body: JSON.stringify({ action, token: S.token, name: S.name, ...extra })
+      });
+    } catch (err) {
+      const e = new Error("network");
+      e.code = 0;
+      throw e;
+    }
+    if (res.status === 401) {
+      const e = new Error("unauthorized");
+      e.code = 401;
+      throw e;
+    }
+    if (!res.ok) {
+      let detail = "";
+      try { detail = (await res.json()).error || ""; } catch (_) {}
+      const e = new Error("http " + res.status);
+      e.code = res.status;
+      e.detail = detail;
+      throw e;
+    }
+    return res.json();
+  }
+
+  function stackHtml(st, mini = false) {
+    const total = KINDS.reduce((a, k) => a + (st[k.key] || 0), 0);
+    if (!total) return `<div class="stack empty${mini ? " mini" : ""}"></div>`;
+    const segs = KINDS.filter((k) => st[k.key] > 0).map((k) => {
+      const pct = (st[k.key] / total) * 100;
+      const files = st[k.key + "Files"];
+      const tip = `<b>${esc(k.label)}</b>${bytes(st[k.key])} · ${pct.toFixed(1)}%${files != null ? ` · ${files} ${files === 1 ? "archivo" : "archivos"}` : ""}`;
+      return `<span class="seg" style="flex:${st[k.key]} 1 0; background:${k.color}" data-tip="${esc(tip)}"></span>`;
+    }).join("");
+    return `<div class="stack${mini ? " mini" : ""}" role="img" aria-label="${esc(KINDS.map((k) => `${k.label} ${bytes(st[k.key] || 0)}`).join(", "))}">${segs}</div>`;
+  }
+
+  function legendHtml(st) {
+    const total = KINDS.reduce((a, k) => a + (st[k.key] || 0), 0) || 1;
+    return `<div class="legend">${KINDS.map((k) => `
+      <div class="it"><span class="sw" style="background:${k.color}"></span><div><div class="nm">${esc(k.label)}</div><span class="v">${bytes(st[k.key] || 0)}</span> <span class="p">${(((st[k.key] || 0) / total) * 100).toFixed(1)}%</span></div></div>`).join("")}</div>`;
+  }
+
+  function totals() {
+    const d = S.data;
+    const t = { memory: 0, snap: 0, voice: 0, unused: 0, memoryFiles: 0, snapFiles: 0, voiceFiles: 0, unusedFiles: 0, bytes: 0, files: 0 };
+    d.couples.forEach((c) => {
+      Object.keys(t).forEach((k) => { t[k] += c.storage[k] || 0; });
+    });
+    t.unused += d.orphans.bytes;
+    t.unusedFiles += d.orphans.files;
+    t.bytes += d.orphans.bytes;
+    t.files += d.orphans.files;
+    return t;
+  }
+
+  function topbar(extra = "") {
+    return `
+      <div class="top">
+        <div class="mark">${icon("heart")}</div>
+        <div style="min-width:0"><h1>Panel admin</h1><div class="meta">Nuestro Mapa${S.data ? ` · ${esc(fmtDate(S.data.generated_at, true))}` : ""}${extra}</div></div>
+        <div class="acts">
+          <button class="btn btn-ghost btn-icon" id="btn-refresh" aria-label="Actualizar" title="Actualizar">${icon("refresh")}</button>
+          <button class="btn btn-ghost btn-icon" id="btn-logout" aria-label="Salir" title="Salir">${icon("logout")}</button>
+        </div>
+      </div>`;
+  }
+
+  function bindTop() {
+    $("btn-refresh").addEventListener("click", () => refresh());
+    $("btn-logout").addEventListener("click", logout);
+  }
+
+  function sortedCouples() {
+    const q = S.q.trim().toLowerCase();
+    let list = S.data.couples.filter((c) => !q || c.code.toLowerCase().includes(q) || c.devices.some((d) => (d.name || "").toLowerCase().includes(q)));
+    const by = {
+      size: (a, b) => b.storage.bytes - a.storage.bytes,
+      recent: (a, b) => String(b.created_at).localeCompare(String(a.created_at)),
+      active: (a, b) => String(b.last_activity || "").localeCompare(String(a.last_activity || ""))
+    }[S.sort];
+    return list.sort(by);
+  }
+
+  function rowHtml(c, i) {
+    const live = c.devices.some((d) => d.sharing && d.location_at && Date.now() - new Date(d.location_at).getTime() < 180000);
+    return `
+      <button class="row" data-id="${esc(c.id)}" style="animation-delay:${Math.min(i, 12) * 0.03}s">
+        ${avatars(c)}
+        <div style="min-width:0">
+          <div class="nm">${esc(coupleName(c))}</div>
+          <div class="ds">Creada ${esc(fmtDate(c.created_at))} · ${esc(ago(c.last_activity))}</div>
+          <div class="chips">
+            <span class="chip code">${esc(c.code)}</span>
+            <span class="chip">${pl(c.counts.memories, "recuerdo", "recuerdos")}</span>
+            <span class="chip">${pl(c.counts.snaps, "instantánea", "instantáneas")}</span>
+            <span class="chip">${pl(c.counts.streakDays, "día", "días")} de racha</span>
+            ${live ? `<span class="chip live"><span class="dot on"></span>Ubicación en vivo</span>` : ""}
+          </div>
+        </div>
+        <div class="sz">
+          <b>${bytes(c.storage.bytes)}</b>
+          <small>${c.storage.files} ${c.storage.files === 1 ? "archivo" : "archivos"}</small>
+          ${stackHtml(c.storage, true)}
+        </div>
+      </button>`;
+  }
+
+  function renderList() {
+    S.view = "list";
+    const d = S.data;
+    const t = totals();
+    const users = d.devices;
+    const weekAgo = Date.now() - 7 * 86400000;
+    const active = d.couples.filter((c) => c.last_activity && new Date(c.last_activity).getTime() > weekAgo).length;
+    const usedPct = Math.min(100, (t.bytes / FREE_BYTES) * 100);
+    const kpi = (ic, lb, vl, sm, extra = "", delay = 0) => `<div class="kpi" style="animation-delay:${delay}s"><div class="lb">${icon(ic)}${lb}</div><div class="vl">${vl}</div><div class="sm">${sm}</div>${extra}</div>`;
+    app.innerHTML = `
+      ${topbar()}
+      <div class="kpis">
+        ${kpi("users", "Parejas", d.couples.length, `${users} ${users === 1 ? "usuario" : "usuarios"}`, "", 0)}
+        ${kpi("pulse", "Activas", active, "con actividad en 7 días", "", 0.04)}
+        ${kpi("image", "Archivos", t.files, `${pl(t.memoryFiles + t.snapFiles, "foto", "fotos")} · ${pl(t.voiceFiles, "nota", "notas")} de voz`, "", 0.08)}
+        ${kpi("disk", "Almacenamiento", bytes(t.bytes), `${usedPct.toFixed(usedPct < 10 ? 1 : 0)}% de 1 GB del plan gratis`, `<div class="meter"><i style="width:${usedPct}%"></i></div>`, 0.12)}
+      </div>
+      <div class="card" style="animation-delay:.16s">
+        <h2>Almacenamiento por tipo <span class="r">${bytes(t.bytes)}</span></h2>
+        ${stackHtml(t)}
+        ${legendHtml(t)}
+        ${d.orphans.bytes ? `<div class="note">${icon("folder")}<div>${bytes(d.orphans.bytes)} en ${d.orphans.folders} ${d.orphans.folders === 1 ? "carpeta" : "carpetas"} de parejas que ya no existen (contado en Sin usar).</div></div>` : ""}
+        <div class="cap">Sin usar: archivos que ya no aparecen en ningún recuerdo ni chat.</div>
+      </div>
+      <div class="toolbar">
+        <h3>Parejas</h3>
+        <div class="seg-ctl" role="tablist">
+          <button data-sort="size" class="${S.sort === "size" ? "on" : ""}">Más pesadas</button>
+          <button data-sort="recent" class="${S.sort === "recent" ? "on" : ""}">Nuevas</button>
+          <button data-sort="active" class="${S.sort === "active" ? "on" : ""}">Activas</button>
+        </div>
+        <label class="search">${icon("search")}<input id="q" type="search" placeholder="Buscar por nombre o código" value="${esc(S.q)}" autocomplete="off"></label>
+      </div>
+      <div class="list" id="list"></div>
+    `;
+    bindTop();
+    paintRows();
+    $("q").addEventListener("input", (e) => { S.q = e.target.value; paintRows(); });
+    app.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
+      S.sort = b.dataset.sort;
+      app.querySelectorAll("[data-sort]").forEach((x) => x.classList.toggle("on", x === b));
+      paintRows();
+    }));
+  }
+
+  function paintRows() {
+    const list = sortedCouples();
+    const el = $("list");
+    el.innerHTML = list.length ? list.map(rowHtml).join("") : `<div class="empty-state">${S.data.couples.length ? "Ninguna pareja coincide con la búsqueda" : "Todavía no hay parejas"}</div>`;
+    el.querySelectorAll(".row").forEach((r) => r.addEventListener("click", () => openCouple(r.dataset.id)));
+  }
+
+  async function openCouple(id) {
+    S.view = "detail";
+    S.filter = "all";
+    const c = S.data.couples.find((x) => x.id === id);
+    app.innerHTML = `${topbar()}<button class="back" id="btn-back">${icon("back")}Parejas</button><div class="loading"><div class="ring"></div>Cargando ${esc(c ? coupleName(c) : "pareja")}</div>`;
+    bindTop();
+    $("btn-back").addEventListener("click", backToList);
+    window.scrollTo({ top: 0 });
+    history.pushState({ v: "detail", id }, "");
+    try {
+      S.detail = await call("couple", { id });
+      renderDetail();
+    } catch (e) {
+      handleError(e, () => openCouple(id));
+    }
+  }
+
+  function backToList() {
+    if (history.state && history.state.v === "detail") history.back();
+    else renderList();
+  }
+
+  window.addEventListener("popstate", () => {
+    closeLightbox();
+    if (S.data && S.view === "detail") renderList();
+  });
+
+  function personHtml(d, i) {
+    const fact = (k, v) => `<div class="fact"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+    const loc = d.sharing ? `<span class="dot${d.location_at && Date.now() - new Date(d.location_at).getTime() < 180000 ? " on" : ""}"></span>Compartiendo · ${esc(ago(d.location_at))}` : `<span class="dot"></span>No comparte`;
+    return `
+      <div class="person" style="animation-delay:${i * 0.05}s">
+        <div class="pt"><span class="av${i ? " b" : ""}" style="${i ? "margin-left:0" : ""}">${initial(d.name)}</span><div><div class="pn">${esc(d.name || "Sin nombre")}</div><div class="pr">${d.role === "a" ? "Creó el mapa" : "Se unió con el código"} · ${esc(fmtDate(d.created_at))}</div></div></div>
+        <div class="facts">
+          ${fact("Notificaciones", `<span class="dot${d.push ? " on" : ""}"></span>${d.push ? "Activadas" : "Apagadas"}`)}
+          ${fact("Ubicación", loc)}
+          ${fact("Recordatorios", esc(d.reminders.length ? d.reminders.join(" · ") : "Ninguno"))}
+          ${fact("Zona horaria", esc(d.tz || "—"))}
+        </div>
+      </div>`;
+  }
+
+  function renderDetail() {
+    const D = S.detail;
+    const c = { devices: D.devices };
+    const k = D.counts;
+    const st = D.storage;
+    const count = (vl, lb, small = "", i = 0) => `<div class="count" style="animation-delay:${0.1 + i * 0.03}s"><div class="vl">${vl}${small ? `<small>${small}</small>` : ""}</div><div class="lb">${lb}</div></div>`;
+    app.innerHTML = `
+      ${topbar()}
+      <button class="back" id="btn-back">${icon("back")}Parejas</button>
+      <div class="head">
+        ${avatars(c)}
+        <div style="min-width:0">
+          <h2>${esc(coupleName(c))}</h2>
+          <div class="ds"><span class="chip code">${esc(D.couple.code)}</span>Creada ${esc(fmtDate(D.couple.created_at))} · Mapa ${D.couple.explore_mode ? "por descubrir" : "completo"}</div>
+        </div>
+      </div>
+      <div class="people">${D.devices.length ? D.devices.map(personHtml).join("") : `<div class="empty-state">Esta pareja no tiene dispositivos</div>`}</div>
+      <div class="counts">
+        ${count(k.memories, "Recuerdos", "", 0)}
+        ${count(k.snaps, "Instantáneas y chispas", "", 1)}
+        ${count(k.missionsDone, "Misiones cumplidas", `/${k.missions}`, 2)}
+        ${count(k.dates, "Citas", "", 3)}
+        ${count(k.wishesDone, "Wishlist cumplida", `/${k.wishes}`, 4)}
+      </div>
+      <div class="card" style="animation-delay:.2s">
+        <h2>Almacenamiento <span class="r">${bytes(st.bytes)} · ${st.files} ${st.files === 1 ? "archivo" : "archivos"}</span></h2>
+        ${stackHtml(st)}
+        ${legendHtml(st)}
+      </div>
+      <div class="toolbar">
+        <h3>Archivos</h3>
+        <div class="seg-ctl">
+          <button data-fsort="size" class="${S.fsort === "size" ? "on" : ""}">Más pesados</button>
+          <button data-fsort="recent" class="${S.fsort === "recent" ? "on" : ""}">Recientes</button>
+        </div>
+        <div class="chipbar" id="chipbar"></div>
+      </div>
+      <div class="grid" id="files"></div>
+    `;
+    bindTop();
+    $("btn-back").addEventListener("click", backToList);
+    app.querySelectorAll("[data-fsort]").forEach((b) => b.addEventListener("click", () => {
+      S.fsort = b.dataset.fsort;
+      app.querySelectorAll("[data-fsort]").forEach((x) => x.classList.toggle("on", x === b));
+      paintFiles();
+    }));
+    paintChips();
+    paintFiles();
+  }
+
+  function paintChips() {
+    const files = S.detail.files;
+    const n = (key) => files.filter((f) => key === "all" || f.kind === key).length;
+    const chips = [{ key: "all", label: "Todos" }].concat(KINDS.map((k) => ({ key: k.key, label: k.short, color: k.color })));
+    $("chipbar").innerHTML = chips.map((c) => `<button class="fchip${S.filter === c.key ? " on" : ""}" data-f="${c.key}">${c.color ? `<span class="sw" style="background:${c.color}"></span>` : ""}${c.label} <small>${n(c.key)}</small></button>`).join("");
+    $("chipbar").querySelectorAll(".fchip").forEach((b) => b.addEventListener("click", () => {
+      S.filter = b.dataset.f;
+      paintChips();
+      paintFiles();
+    }));
+  }
+
+  function filteredFiles() {
+    const list = S.detail.files.filter((f) => S.filter === "all" || f.kind === S.filter);
+    return list.sort(S.fsort === "size" ? (a, b) => b.size - a.size : (a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  }
+
+  function isAudio(f) {
+    return (f.mimetype || "").startsWith("audio/") || f.name.startsWith("voice-");
+  }
+
+  function paintFiles() {
+    const list = filteredFiles();
+    const el = $("files");
+    if (!list.length) {
+      el.innerHTML = `<div class="empty-state" style="grid-column:1/-1">No hay archivos aquí</div>`;
+      return;
+    }
+    el.innerHTML = list.map((f, i) => {
+      const k = KIND[f.kind] || KIND.memory;
+      const media = isAudio(f) ? `<div class="vo">${icon("mic")}</div>` : f.url ? `<img loading="lazy" decoding="async" src="${esc(f.url)}" alt="">` : `<div class="vo" style="color:var(--faint)">${icon("image")}</div>`;
+      return `<button class="tile" data-i="${i}" style="animation-delay:${Math.min(i, 15) * 0.02}s">${media}<span class="kd"><i style="background:${k.color}"></i>${esc(k.short)}</span><span class="ov"><b>${bytes(f.size)}</b><span>${esc(fmtDate(f.created_at))}</span></span></button>`;
+    }).join("");
+    el.querySelectorAll("img").forEach((img) => {
+      if (img.complete) img.classList.add("ok");
+      img.addEventListener("load", () => img.classList.add("ok"));
+    });
+    el.querySelectorAll(".tile").forEach((t) => t.addEventListener("click", () => openLightbox(list[Number(t.dataset.i)])));
+  }
+
+  function openLightbox(f) {
+    closeLightbox();
+    const k = KIND[f.kind] || KIND.memory;
+    const fact = (key, v, id = "") => `<div class="fact"><div class="k">${key}</div><div class="v"${id ? ` id="${id}"` : ""}>${v}</div></div>`;
+    const media = isAudio(f)
+      ? `<div class="audio">${icon("mic")}${f.url ? `<audio controls preload="metadata" src="${esc(f.url)}"></audio>` : ""}</div>`
+      : f.url ? `<img src="${esc(f.url)}" alt="" id="lb-img">` : "";
+    const ref = f.ref
+      ? `<div class="ref"><div class="k">${f.ref.type === "memory" ? "Recuerdo" : "Chat"}</div><div>${esc(f.ref.label)}${f.ref.by ? ` · ${esc(f.ref.by)}` : ""}</div>${f.ref.detail ? `<div class="d">${esc(f.ref.detail)}</div>` : ""}</div>`
+      : `<div class="ref"><div class="k">Sin usar</div><div class="d">Ningún recuerdo ni mensaje usa este archivo.</div></div>`;
+    const wrap = document.createElement("div");
+    wrap.className = "lb-wrap";
+    wrap.id = "lightbox";
+    wrap.setAttribute("role", "dialog");
+    wrap.setAttribute("aria-modal", "true");
+    wrap.innerHTML = `
+      <div class="lb-top">
+        <div class="t">${esc(f.name)}</div>
+        <div class="acts">
+          ${f.url ? `<a class="btn btn-ghost btn-icon" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir original" title="Abrir original">${icon("download")}</a>` : ""}
+          <button class="btn btn-ghost btn-icon" id="lb-close" aria-label="Cerrar">${icon("x")}</button>
+        </div>
+      </div>
+      <div class="lb-body">
+        <div class="lb-media">${media}</div>
+        <div class="lb-info">
+          <div class="facts">
+            ${fact("Tipo", `<span class="dot" style="background:${k.color}"></span>${esc(k.label)}`)}
+            ${fact("Peso", bytes(f.size))}
+            ${fact("Formato", esc(f.mimetype || "—"))}
+            ${fact(isAudio(f) ? "Duración" : "Dimensiones", "—", "lb-dim")}
+            ${fact("Subido", esc(fmtDate(f.created_at, true)))}
+            ${fact("Archivo", `<span style="word-break:break-all">${esc(f.name)}</span>`)}
+          </div>
+          ${ref}
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    document.body.style.overflow = "hidden";
+    wrap.querySelector("#lb-close").addEventListener("click", closeLightbox);
+    wrap.addEventListener("click", (e) => { if (e.target === wrap || e.target.classList.contains("lb-media")) closeLightbox(); });
+    const img = wrap.querySelector("#lb-img");
+    if (img) img.addEventListener("load", () => { $("lb-dim").textContent = `${img.naturalWidth} × ${img.naturalHeight}`; });
+    const au = wrap.querySelector("audio");
+    if (au) au.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(au.duration)) $("lb-dim").textContent = `${Math.round(au.duration)} s`;
+    });
+  }
+
+  function closeLightbox() {
+    const lb = $("lightbox");
+    if (!lb) return;
+    const au = lb.querySelector("audio");
+    if (au) au.pause();
+    lb.remove();
+    document.body.style.overflow = "";
+  }
+
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLightbox(); });
+
+  const tip = $("tip");
+  function placeTip(x, y) {
+    const r = tip.getBoundingClientRect();
+    let left = x + 14;
+    let top = y - r.height - 12;
+    if (left + r.width > innerWidth - 8) left = x - r.width - 14;
+    if (top < 8) top = y + 18;
+    tip.style.left = Math.max(8, left) + "px";
+    tip.style.top = top + "px";
+  }
+  document.addEventListener("pointermove", (e) => {
+    const t = e.target.closest && e.target.closest("[data-tip]");
+    if (!t) { tip.classList.remove("show"); return; }
+    tip.innerHTML = t.dataset.tip;
+    tip.classList.add("show");
+    placeTip(e.clientX, e.clientY);
+  });
+  document.addEventListener("pointerdown", (e) => {
+    const t = e.target.closest && e.target.closest("[data-tip]");
+    if (!t || e.pointerType === "mouse") return;
+    tip.innerHTML = t.dataset.tip;
+    tip.classList.add("show");
+    placeTip(e.clientX, e.clientY);
+    clearTimeout(placeTip._t);
+    placeTip._t = setTimeout(() => tip.classList.remove("show"), 2200);
+  });
+
+  function errorText(e) {
+    if (!e || e.code === 0) return "No hubo respuesta de la función admin. Revisa en Supabase que exista una función llamada exactamente admin y que tenga Verify JWT apagado.";
+    if (e.code === 404) return "La función admin no existe en Supabase (o tiene otro nombre).";
+    if (e.code === 500 && e.detail === "missing_admin_secrets") return "Faltan los secretos ADMIN_TOKEN y ADMIN_NAME en Edge Functions → Secrets.";
+    if (e.code === 500 && e.detail === "missing_service_key") return "La función no encuentra la service role key de Supabase. Revisa sus Logs.";
+    if (e.code === 500) return "La función admin falló al leer los datos. Revisa sus Logs en Supabase.";
+    if (e.code === 503 || e.code === 502 || e.code === 504) return "La función admin no arrancó. Vuelve a desplegarla en Supabase.";
+    return `La función admin respondió con error ${e.code}${e.detail ? ` (${e.detail})` : ""}.`;
+  }
+
+  function handleError(e, retry) {
+    if (e && e.code === 401) {
+      sessionStorage.removeItem(K_NAME);
+      S.name = null;
+      showLogin("Tu sesión ya no es válida. Entra de nuevo.");
+      return;
+    }
+    app.innerHTML = `${S.data ? topbar() : ""}<div class="empty-state" style="margin-top:20px">${icon("alert")}<p style="margin:10px 0 16px">${esc(errorText(e))}</p><button class="btn btn-primary" id="btn-retry">Reintentar</button></div>`;
+    if (S.data) bindTop();
+    $("btn-retry").addEventListener("click", retry);
+  }
+
+  async function refresh() {
+    if (S.loading) return;
+    S.loading = true;
+    const btn = $("btn-refresh");
+    if (btn) btn.classList.add("spin");
+    if (!S.data) {
+      show("app");
+      app.innerHTML = `<div class="loading" style="min-height:70vh"><div class="ring"></div>Cargando parejas</div>`;
+    }
+    try {
+      S.data = await call("summary");
+      if (S.view === "detail" && S.detail) {
+        S.detail = await call("couple", { id: S.detail.couple.id });
+        renderDetail();
+      } else {
+        renderList();
+      }
+    } catch (e) {
+      handleError(e, refresh);
+    } finally {
+      S.loading = false;
+    }
+  }
+
+  function showLogin(msg = "") {
+    show("login");
+    $("login-err").textContent = msg;
+    setTimeout(() => $("login-name").focus(), 50);
+  }
+
+  function logout() {
+    sessionStorage.removeItem(K_NAME);
+    sessionStorage.removeItem(K_TOKEN);
+    S.token = null;
+    S.name = null;
+    S.data = null;
+    S.detail = null;
+    closeLightbox();
+    show("gate");
+  }
+
+  $("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("login-name").value.trim();
+    if (!name) return;
+    const btn = $("login-btn");
+    btn.disabled = true;
+    btn.textContent = "Verificando…";
+    $("login-err").textContent = "";
+    S.name = name;
+    try {
+      await call("check");
+      sessionStorage.setItem(K_NAME, name);
+      S.view = "list";
+      refresh();
+    } catch (err) {
+      S.name = null;
+      const form = $("login-form");
+      form.classList.remove("shake");
+      void form.offsetWidth;
+      form.classList.add("shake");
+      $("login-err").textContent = err && err.code === 401 ? "Acceso denegado" : errorText(err);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Entrar";
+    }
+  });
+
+  function init() {
+    const hash = new URLSearchParams(location.hash.slice(1));
+    const k = hash.get("k");
+    if (k) {
+      sessionStorage.setItem(K_TOKEN, k);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    S.token = sessionStorage.getItem(K_TOKEN);
+    S.name = sessionStorage.getItem(K_NAME);
+    if (!S.token || !CFG.SUPABASE_URL) {
+      show("gate");
+      return;
+    }
+    if (!S.name) {
+      showLogin();
+      return;
+    }
+    refresh();
+  }
+
+  window.addEventListener("hashchange", () => {
+    if (location.hash.includes("k=")) init();
+  });
+
+  init();
+})();

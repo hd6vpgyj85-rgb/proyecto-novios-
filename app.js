@@ -226,7 +226,10 @@ const ICONS = {
   lock: '<rect width="16" height="11" x="4" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   map: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
   arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
-  rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'
+  rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+  chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+  chevronRight: '<path d="m9 18 6-6-6-6"/>'
 };
 
 function icon(name, fill = false) {
@@ -6082,12 +6085,162 @@ function memoriesWithPhotos() {
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 }
 
+const CITY_CACHE_KEY = "np_city_cache_v1";
+const cityCache = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(CITY_CACHE_KEY) || "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch (e) {
+    return {};
+  }
+})();
+const cityPending = new Map();
+let cityChain = Promise.resolve();
+let cityLast = 0;
+
+function cityKeyOf(m) {
+  return `${Number(m.lat).toFixed(2)},${Number(m.lng).toFixed(2)}`;
+}
+
+function cleanPlace(s) {
+  return String(s || "").replace(/[<>&"'`]/g, "").trim().slice(0, 60);
+}
+
+function saveCityCache() {
+  try {
+    localStorage.setItem(CITY_CACHE_KEY, JSON.stringify(cityCache));
+  } catch (e) {}
+}
+
+function resolveCity(m) {
+  const key = cityKeyOf(m);
+  if (Object.prototype.hasOwnProperty.call(cityCache, key)) return Promise.resolve(cityCache[key]);
+  if (cityPending.has(key)) return cityPending.get(key);
+  const p = cityChain = cityChain.then(async () => {
+    const wait = cityLast + 1100 - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    cityLast = Date.now();
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${Number(m.lat)}&lon=${Number(m.lng)}&zoom=10&addressdetails=1&accept-language=es`);
+      if (!res.ok) return undefined;
+      const d = await res.json();
+      const a = (d && d.address) || {};
+      const name = cleanPlace(a.city || a.town || a.village || a.municipality || a.county || a.state_district || a.state || "");
+      const region = cleanPlace(a.state || "");
+      const entry = name ? { c: name, r: region && region !== name ? region : "", k: cleanPlace(a.country || "") } : null;
+      cityCache[key] = entry;
+      saveCityCache();
+      return entry;
+    } catch (e) {
+      return undefined;
+    } finally {
+      cityPending.delete(key);
+    }
+  });
+  cityPending.set(key, p);
+  return p;
+}
+
+function albumGroups(items) {
+  const map = new Map();
+  let pending = 0;
+  items.forEach((m) => {
+    const key = cityKeyOf(m);
+    const known = Object.prototype.hasOwnProperty.call(cityCache, key);
+    if (!known) {
+      pending++;
+      return;
+    }
+    const e = cityCache[key];
+    const id = e ? `${e.c}|${e.r}|${e.k}`.toLowerCase() : "~otros";
+    if (!map.has(id)) map.set(id, { id, city: e ? e.c : "Otros lugares", region: e ? [e.r, e.k].filter(Boolean).join(" · ") : "Sin ciudad identificada", items: [] });
+    map.get(id).items.push(m);
+  });
+  const groups = [...map.values()].sort((a, b) => {
+    if (a.id === "~otros") return 1;
+    if (b.id === "~otros") return -1;
+    return new Date(b.items[0].created_at) - new Date(a.items[0].created_at);
+  });
+  return { groups, pending };
+}
+
+function monthSpan(items) {
+  const fmt = (d) => new Date(d).toLocaleDateString("es-MX", { month: "short", year: "numeric" }).replace(".", "");
+  const first = fmt(items[items.length - 1].created_at);
+  const last = fmt(items[0].created_at);
+  return first === last ? first : `${first} – ${last}`;
+}
+
+function photoCaption(m) {
+  return `${m.note ? `<p class="love-note">“${escapeHtml(m.note)}”</p>` : ""}<div class="meta">${m.place_name ? escapeHtml(m.place_name) + " · " : ""}${formatDate(m.created_at)}</div>`;
+}
+
+function fitMemories(list) {
+  closeSheet();
+  if (list.length === 1) {
+    state.map.flyTo({ center: [list[0].lng, list[0].lat], zoom: 15, pitch: 45, duration: 2400, essential: true });
+    return;
+  }
+  let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
+  list.forEach((m) => {
+    minLng = Math.min(minLng, m.lng);
+    maxLng = Math.max(maxLng, m.lng);
+    minLat = Math.min(minLat, m.lat);
+    maxLat = Math.max(maxLat, m.lat);
+  });
+  state.map.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: 90, maxZoom: 15.5, pitch: 40, duration: 2400, essential: true });
+}
+
 function openGallery() {
   const items = memoriesWithPhotos();
-  let body = "";
-  if (!items.length) {
-    body = `<div class="sub">Aún no hay fotos. Dejen un recuerdo con foto y aparecerá aquí.</div>`;
-  } else {
+  let view = localStorage.getItem("np_gallery_view") === "album" ? "album" : "photos";
+  let page = null;
+  let alive = true;
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("image")} Galería</h2>
+    <div class="sub">${items.length} ${items.length === 1 ? "foto" : "fotos"} de sus recuerdos</div>
+    ${items.length ? `<div class="gal-seg" role="tablist">
+      <button type="button" role="tab" data-view="photos">${icon("layoutGrid")}<span>Fotos</span></button>
+      <button type="button" role="tab" data-view="album">${icon("book")}<span>Álbum por ciudad</span></button>
+      <i class="gal-seg-pill"></i>
+    </div>` : ""}
+    <div id="gal-body"></div>
+  `);
+  const sheet = backdrop.querySelector(".sheet");
+  const bodyEl = backdrop.querySelector("#gal-body");
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  const seg = backdrop.querySelector(".gal-seg");
+  if (seg) {
+    seg.querySelectorAll("button").forEach((b) => {
+      b.addEventListener("click", () => {
+        if (b.dataset.view === view && !page) return;
+        view = b.dataset.view;
+        page = null;
+        localStorage.setItem("np_gallery_view", view);
+        render();
+      });
+    });
+  }
+  const gone = new MutationObserver(() => {
+    if (!backdrop.isConnected || !backdrop.id) {
+      alive = false;
+      gone.disconnect();
+    }
+  });
+  gone.observe(document.body, { childList: true });
+  gone.observe(backdrop, { attributes: true, attributeFilter: ["id"] });
+
+  function bindPhotos(root) {
+    root.querySelectorAll("[data-photo]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const m = state.memoriesById[el.dataset.photo];
+        if (m) openLightbox(m.photo_url, el.querySelector("img"), photoCaption(m), () => flyToMemory(m));
+      });
+    });
+  }
+
+  function renderPhotos() {
     const groups = [];
     items.forEach((m) => {
       const label = new Date(m.created_at).toLocaleDateString("es-MX", { month: "long", year: "numeric" });
@@ -6096,25 +6249,160 @@ function openGallery() {
       else groups.push({ label, items: [m] });
     });
     let i = 0;
-    body = groups.map((g) => `
+    bodyEl.innerHTML = groups.map((g) => `
       <div class="gallery-month">${escapeHtml(g.label)}</div>
-      <div class="gallery-grid">${g.items.map((m) => `<button class="g-item" data-id="${m.id}" style="--i:${Math.min(i++, 24)}"><img data-media="${escapeHtml(m.photo_url)}" alt="" loading="lazy"></button>`).join("")}</div>
+      <div class="gallery-grid">${g.items.map((m) => `<button class="g-item" data-photo="${m.id}" style="--i:${Math.min(i++, 24)}"><img data-media="${escapeHtml(m.photo_url)}" alt="" loading="lazy"></button>`).join("")}</div>
     `).join("");
+    bindPhotos(bodyEl);
   }
-  const backdrop = openSheet(`
-    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
-    <h2>${icon("image")} Galería</h2>
-    <div class="sub">${items.length} ${items.length === 1 ? "foto" : "fotos"} de sus recuerdos</div>
-    ${body}
-  `);
-  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
-  backdrop.querySelectorAll(".g-item").forEach((el) => {
-    el.addEventListener("click", () => {
-      const m = state.memoriesById[el.dataset.id];
-      const caption = `${m.note ? `<p class="love-note">“${escapeHtml(m.note)}”</p>` : ""}<div class="meta">${m.place_name ? escapeHtml(m.place_name) + " · " : ""}${formatDate(m.created_at)}</div>`;
-      openLightbox(m.photo_url, el.querySelector("img"), caption, () => flyToMemory(m));
+
+  function renderIndex() {
+    const { groups, pending } = albumGroups(items);
+    const cities = groups.filter((g) => g.id !== "~otros").length;
+    const intro = groups.length
+      ? `<div class="alb-intro"><strong>${cities}</strong> ${cities === 1 ? "ciudad" : "ciudades"} con recuerdos${pending ? "" : ". Toca una para abrir su página."}</div>`
+      : "";
+    const cards = groups.map((g, i) => {
+      const cover = g.items[0];
+      return `<button type="button" class="alb-card${g.id === "~otros" ? " other" : ""}" data-city="${escapeHtml(g.id)}" style="--i:${Math.min(i, 12)}">
+        <img data-media="${escapeHtml(cover.photo_url)}" alt="" loading="lazy">
+        <span class="alb-shade"></span>
+        <span class="alb-count">${icon("image")}${g.items.length}</span>
+        <span class="alb-name">${escapeHtml(g.city)}</span>
+        <span class="alb-region">${escapeHtml(g.region)}</span>
+      </button>`;
+    }).join("");
+    const loading = !pending
+      ? ""
+      : resolving
+        ? `<div class="alb-loading"><span class="alb-spin"></span>Ordenando sus fotos por ciudad… faltan ${pending} ${pending === 1 ? "foto" : "fotos"}</div>`
+        : `<div class="alb-loading err">${icon("alert")}<span>No se pudieron ubicar ${pending} ${pending === 1 ? "foto" : "fotos"}. Revisen su conexión y vuelvan a abrir el álbum.</span></div>`;
+    bodyEl.innerHTML = `${intro}${loading}<div class="alb-grid">${cards}</div>`;
+    bodyEl.querySelectorAll("[data-city]").forEach((el) => {
+      el.addEventListener("click", () => {
+        page = el.dataset.city;
+        render();
+        sheet.scrollTo({ top: 0, behavior: "smooth" });
+      });
     });
-  });
+  }
+
+  function renderPage() {
+    const { groups } = albumGroups(items);
+    const idx = groups.findIndex((g) => g.id === page);
+    if (idx < 0) {
+      page = null;
+      renderIndex();
+      return;
+    }
+    const g = groups[idx];
+    const prev = groups[idx - 1];
+    const next = groups[idx + 1];
+    const tilt = [-2.2, 1.6, -1.1, 2.4, -1.8, 1.2];
+    bodyEl.innerHTML = `
+      <div class="alb-page" style="--dir:${state.albDir || 0}">
+        <button type="button" class="alb-back" id="alb-back">${icon("chevronLeft")}<span>Todas las ciudades</span></button>
+        <div class="alb-head">
+          <div class="alb-kicker">Página ${idx + 1} de ${groups.length}</div>
+          <div class="alb-title">${escapeHtml(g.city)}</div>
+          <div class="alb-meta">${escapeHtml(g.region)}</div>
+          <div class="alb-stats"><span>${icon("image")}${g.items.length} ${g.items.length === 1 ? "foto" : "fotos"}</span><span>${icon("calendar")}${escapeHtml(monthSpan(g.items))}</span></div>
+        </div>
+        <div class="alb-photos">${g.items.map((m, i) => `
+          <button type="button" class="alb-photo" data-photo="${m.id}" style="--r:${tilt[i % tilt.length]}deg;--i:${Math.min(i, 14)}">
+            <img data-media="${escapeHtml(m.photo_url)}" alt="" loading="lazy">
+            <span class="alb-cap">${m.note ? escapeHtml(m.note.length > 60 ? m.note.slice(0, 58) + "…" : m.note) : escapeHtml(new Date(m.created_at).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }))}</span>
+          </button>`).join("")}
+        </div>
+        <button type="button" class="big-btn btn-ghost alb-map" id="alb-map">${icon("map")}<span>Ver ${escapeHtml(g.city)} en el mapa</span></button>
+        <div class="alb-nav">
+          ${prev ? `<button type="button" class="alb-turn" data-go="${escapeHtml(prev.id)}" data-dir="-1">${icon("chevronLeft")}<span>${escapeHtml(prev.city)}</span></button>` : "<span></span>"}
+          ${next ? `<button type="button" class="alb-turn next" data-go="${escapeHtml(next.id)}" data-dir="1"><span>${escapeHtml(next.city)}</span>${icon("chevronRight")}</button>` : "<span></span>"}
+        </div>
+      </div>
+    `;
+    state.albDir = 0;
+    bodyEl.querySelector("#alb-back").addEventListener("click", () => {
+      page = null;
+      render();
+    });
+    bodyEl.querySelector("#alb-map").addEventListener("click", () => fitMemories(g.items));
+    const go = (id, dir) => {
+      page = id;
+      state.albDir = dir;
+      render();
+      sheet.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    bodyEl.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go, Number(b.dataset.dir))));
+    bindPhotos(bodyEl);
+    const pageEl = bodyEl.querySelector(".alb-page");
+    let sx = 0, sy = 0, tracking = false;
+    pageEl.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      tracking = true;
+    }, { passive: true });
+    pageEl.addEventListener("touchend", (e) => {
+      if (!tracking) return;
+      tracking = false;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx;
+      const dy = t.clientY - sy;
+      if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      if (dx < 0 && next) go(next.id, 1);
+      else if (dx > 0 && prev) go(prev.id, -1);
+    }, { passive: true });
+  }
+
+  function render() {
+    if (seg) {
+      seg.dataset.active = view;
+      seg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+    }
+    if (!items.length) {
+      bodyEl.innerHTML = `<div class="sub">Aún no hay fotos. Dejen un recuerdo con foto y aparecerá aquí.</div>`;
+      return;
+    }
+    if (view === "album") {
+      resolveAll();
+      if (page) renderPage();
+      else renderIndex();
+    } else {
+      renderPhotos();
+    }
+  }
+
+  let resolving = false;
+  let tried = false;
+  function resolveAll() {
+    if (resolving || tried) return;
+    const todo = [];
+    const seen = new Set();
+    items.forEach((m) => {
+      const key = cityKeyOf(m);
+      if (Object.prototype.hasOwnProperty.call(cityCache, key) || seen.has(key)) return;
+      seen.add(key);
+      todo.push(m);
+    });
+    if (!todo.length) return;
+    resolving = true;
+    tried = true;
+    let timer = null;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = null;
+      if (alive && view === "album" && !page) renderIndex();
+    };
+    Promise.all(todo.map((m) => resolveCity(m).then(() => {
+      if (!timer) timer = setTimeout(refresh, 250);
+    }))).then(() => {
+      resolving = false;
+      refresh();
+    });
+  }
+
+  render();
 }
 
 const ROULETTE_CATS = ["food", "cafe", "sweet", "fun", "bar", "park", "culture", "mall"];
@@ -6357,7 +6645,7 @@ function openHub() {
   `);
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
   backdrop.querySelectorAll(".hub-tile").forEach((el, i) => { el.style.animationDelay = 0.08 + i * 0.05 + "s"; });
-  backdrop.querySelector("#hub-gallery").addEventListener("click", openGallery);
+  backdrop.querySelector("#hub-gallery").addEventListener("click", () => openGallery());
   backdrop.querySelector("#hub-level").addEventListener("click", openLevel);
   backdrop.querySelector("#hub-instants").addEventListener("click", () => {
     if (unseenInstants().length) {

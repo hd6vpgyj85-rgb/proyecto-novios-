@@ -226,6 +226,7 @@ const ICONS = {
   lock: '<rect width="16" height="11" x="4" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   map: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
   arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  cloudOff: '<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
   rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
   book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
   chevronLeft: '<path d="m15 18-6-6 6-6"/>',
@@ -798,6 +799,9 @@ const NAME = ["coalesce", ["get", "name:es"], ["get", "name:latin"], ["get", "na
 const EMPTY = { type: "FeatureCollection", features: [] };
 const OUTING_CUTOFF_MS = 5 * 3600 * 1000;
 const outing = { active: null, idx: 0, markers: [], anim: null, play: null };
+const OFFLINE_DB = "np-offline";
+const SNAPSHOT_KEY = "np_snapshot_";
+const offline = { dbP: null, flushing: false, snapTimer: null };
 
 function mapStyle() {
   const fadeIn = (from, to, max = 1) => ["interpolate", ["linear"], ["zoom"], from, 0, to, max];
@@ -1345,18 +1349,30 @@ function createMarker(lat, lng, cls, iconName, onClick) {
 async function loadAll() {
   if (state.claimP) await state.claimP;
   if (state.leaving) return;
-  const [{ data: memories }, { data: missions }, { data: dates }, { data: wishes }, { data: couple }] = await Promise.all([
+  let [{ data: memories, error: memErr }, { data: missions }, { data: dates }, { data: wishes }, { data: couple }] = await Promise.all([
     supabase.from("memories").select("*").eq("couple_id", state.coupleId),
     supabase.from("missions").select("*").eq("couple_id", state.coupleId),
     supabase.from("dates").select("*").eq("couple_id", state.coupleId),
     supabase.from("wishes").select("*").eq("couple_id", state.coupleId),
     supabase.from("couples").select("*").eq("id", state.coupleId).maybeSingle()
   ]);
+  let snap = null;
+  if (memErr && isNetworkError(memErr)) {
+    state.offlineBoot = true;
+    snap = readSnapshot();
+    if (snap) ({ memories, missions, dates, wishes, couple } = snap);
+  }
   state.couple = couple || null;
   applyExploreMode();
   const extrasP = loadExtras();
   loadQuota();
   await loadStreak();
+  if (snap && Array.isArray(snap.days)) {
+    state.streakDays = new Map(snap.days.map(([d, list]) => [d, new Set(list)]));
+    state.streak = computeStreak();
+    state.lastTodayDone = state.streak.todayDone;
+    refreshStreakUi();
+  }
   (memories || []).forEach(addMemoryMarker);
   (missions || []).forEach((m) => addMissionMarker(m));
   (dates || []).forEach((d) => addDateMarker(d));
@@ -1366,6 +1382,8 @@ async function loadAll() {
   refreshVisited();
   checkAchievements();
   loadLocations();
+  saveSnapshot();
+  restorePending();
   const params = new URLSearchParams(location.search);
   const deepMission = params.get("mission");
   const deepDate = params.get("date");
@@ -2204,6 +2222,7 @@ async function resync() {
     loadExtras().then(() => { refreshDaysSheet(); refreshCapsSheet(); });
     loadQuota();
     checkAchievements();
+    saveSnapshot();
   } catch (e) {
   } finally {
     sync.busy = false;
@@ -2248,6 +2267,7 @@ function onResume() {
   reconnectRealtime();
   resync();
   checkVersion();
+  flushQueue();
 }
 
 document.addEventListener("visibilitychange", onResume);
@@ -2366,28 +2386,35 @@ function openMemoryForm(latlng) {
     const btn = e.currentTarget;
     btn.disabled = true;
     btn.innerHTML = spinner();
+    let item = null;
+    const keepOffline = async () => {
+      await queueMemory(item);
+      closeSheet();
+      toast("Sin señal: tu recuerdo quedó guardado y se sube solo cuando vuelva la conexión", "cloudOff", 4800);
+      const pt = screenPoint(item.lat, item.lng);
+      heartBurst(pt.x, pt.y - 20, 12);
+      vibrate(40);
+    };
     try {
-      let photoUrl = null;
-      if (photoFile) {
-        const path = `${state.coupleId}/${uid()}.jpg`;
-        const blob = await compressImage(photoFile);
-        photoUrl = await putFile(path, blob, "image/jpeg");
-      }
-      const voiceUrl = voiceBlob ? await uploadVoice(voiceBlob) : null;
-      const placeName = await placeNameFor(latlng);
-      const { data: saved, error } = await supabase.from("memories").insert({
-        couple_id: state.coupleId,
-        author_device: state.deviceId,
+      item = {
+        id: newMemoryId(),
+        couple: state.coupleId,
+        author: state.deviceId,
         lat: latlng.lat,
         lng: latlng.lng,
-        place_name: placeName,
+        place_name: latlng.name || null,
         note: note || null,
         song: song || null,
-        photo_url: photoUrl,
-        voice_url: voiceUrl,
-        cat: latlng.catKey || null
-      }).select().single();
-      if (error) throw error;
+        cat: latlng.catKey || null,
+        photo: photoFile ? await compressImage(photoFile) : null,
+        voice: voiceBlob || null,
+        created_at: new Date().toISOString()
+      };
+      if (isOffline()) {
+        await keepOffline();
+        return;
+      }
+      const saved = await uploadMemory(item);
       addMemoryMarker(saved);
       closeSheet();
       toast("Recuerdo guardado en el mapa", "heart");
@@ -2395,6 +2422,12 @@ function openMemoryForm(latlng) {
       heartBurst(pt.x, pt.y - 20, 18);
       vibrate(40);
     } catch (err) {
+      if (item && isNetworkError(err)) {
+        try {
+          await keepOffline();
+          return;
+        } catch (e2) {}
+      }
       toast(saveErrorText(err, "No se pudo guardar. Intenta de nuevo."), "alert", 5000);
       btn.disabled = false;
       btn.innerHTML = `${icon("heart")}<span>Guardar recuerdo</span>`;
@@ -5293,6 +5326,7 @@ function scheduleRefresh() {
     refreshVisited();
     checkAchievements();
     checkLevel();
+    saveSnapshot();
   }, 250);
 }
 
@@ -8347,6 +8381,287 @@ function openOutings() {
   backdrop.querySelectorAll(".out-row").forEach((b) => b.addEventListener("click", () => showOuting(list[Number(b.dataset.i)])));
 }
 
+function offlineDb() {
+  if (!window.indexedDB) return Promise.reject(new Error("indexedDB"));
+  if (!offline.dbP) {
+    offline.dbP = new Promise((resolve, reject) => {
+      const req = indexedDB.open(OFFLINE_DB, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("queue", { keyPath: "id" });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    offline.dbP.catch(() => { offline.dbP = null; });
+  }
+  return offline.dbP;
+}
+
+function offlineTx(mode, fn) {
+  return offlineDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("queue", mode);
+    const req = fn(tx.objectStore("queue"));
+    tx.oncomplete = () => resolve(req ? req.result : undefined);
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+
+async function queueList() {
+  try {
+    const all = (await offlineTx("readonly", (st) => st.getAll())) || [];
+    return all.filter((it) => it.couple === state.coupleId).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+  } catch (e) {
+    return [];
+  }
+}
+
+function isOffline() {
+  return navigator.onLine === false;
+}
+
+function isNetworkError(err) {
+  if (!err) return false;
+  if (err.code === "quota") return false;
+  const msg = String(err.message || err.error || err.details || err || "").toLowerCase();
+  return isOffline() || msg.includes("failed to fetch") || msg.includes("network") || msg.includes("load failed") || msg.includes("fetch") || String(err.status || err.statusCode || "") === "0";
+}
+
+function newMemoryId() {
+  if (window.crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+function alreadyExists(err) {
+  const msg = String((err && (err.message || err.error)) || "").toLowerCase();
+  return msg.includes("already exists") || msg.includes("duplicate") || String((err && (err.statusCode || err.status)) || "") === "409";
+}
+
+async function uploadMemory(item) {
+  let photoUrl = item.photo_url || null;
+  let voiceUrl = item.voice_url || null;
+  if (item.photo && !photoUrl) {
+    const path = `${item.couple}/${item.id}.jpg`;
+    try {
+      photoUrl = await putFile(path, item.photo, "image/jpeg");
+    } catch (e) {
+      if (!alreadyExists(e)) throw e;
+      photoUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+    }
+  }
+  if (item.voice && !voiceUrl) {
+    const type = (item.voice.type || "audio/webm").split(";")[0];
+    const path = `${item.couple}/voice-${item.id}.${audioExt(type)}`;
+    try {
+      voiceUrl = await putFile(path, item.voice, type);
+    } catch (e) {
+      if (!alreadyExists(e)) throw e;
+      voiceUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+    }
+  }
+  const placeName = item.place_name || (await placeNameFor({ lat: item.lat, lng: item.lng }).catch(() => null));
+  const row = {
+    id: item.id,
+    couple_id: item.couple,
+    author_device: item.author,
+    lat: item.lat,
+    lng: item.lng,
+    place_name: placeName || null,
+    note: item.note || null,
+    song: item.song || null,
+    photo_url: photoUrl,
+    voice_url: voiceUrl,
+    cat: item.cat || null
+  };
+  if (item.queued) row.created_at = item.created_at;
+  const { data, error } = await supabase.from("memories").insert(row).select().single();
+  if (error) {
+    if (String(error.code) === "23505") {
+      const { data: existing } = await supabase.from("memories").select("*").eq("id", item.id).maybeSingle();
+      if (existing) return existing;
+    }
+    throw error;
+  }
+  return data;
+}
+
+async function queueMemory(item) {
+  const rec = { ...item, queued: true };
+  await offlineTx("readwrite", (st) => st.put(rec));
+  addPendingMarker(rec);
+  await refreshNetPill();
+  return rec;
+}
+
+function addPendingMarker(item) {
+  const key = "q_" + item.id;
+  if (state.markers[key]) state.markers[key].remove();
+  state.markers[key] = createMarker(item.lat, item.lng, "mk-pending", "clock", () => openPendingDetail(item));
+}
+
+function removePendingMarker(id) {
+  const key = "q_" + id;
+  if (state.markers[key]) {
+    state.markers[key].remove();
+    delete state.markers[key];
+  }
+}
+
+function openPendingDetail(item) {
+  const url = item.photo ? URL.createObjectURL(item.photo) : null;
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <h2>${icon("clock")} Recuerdo por subir</h2>
+    <div class="meta-line">${item.place_name ? escapeHtml(item.place_name) + " · " : ""}${formatDate(item.created_at)}</div>
+    <div class="pending-note">${icon("cloudOff")}<span>${item.error ? escapeHtml(item.error) : "Lo guardaste sin señal. Se sube solo en cuanto vuelva la conexión y entonces tu pareja también lo verá."}</span></div>
+    ${url ? `<img class="detail-photo pending-photo" src="${url}" alt="">` : ""}
+    ${item.note ? `<p class="love-note">“${escapeHtml(item.note)}”</p>` : ""}
+    ${item.voice ? `<div class="pending-chip">${icon("mic")}Nota de voz guardada</div>` : ""}
+    ${item.song ? `<div class="pending-chip">${icon("music")}${escapeHtml(item.song)}</div>` : ""}
+    <button class="big-btn btn-pink" id="btn-pending-retry">${icon("rotate")}<span>Intentar subir ahora</span></button>
+    <button class="big-btn btn-ghost" id="btn-pending-drop">${icon("trash")}<span>Descartar</span></button>
+  `);
+  const done = () => { if (url) URL.revokeObjectURL(url); };
+  backdrop.querySelector("#close-detail").addEventListener("click", () => { done(); closeSheet(); });
+  backdrop.querySelector("#btn-pending-retry").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    if (isOffline()) {
+      toast("Todavía no hay señal. Se subirá solo cuando vuelva", "cloudOff", 3600);
+      return;
+    }
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    await flushQueue(true);
+    done();
+    closeSheet();
+  });
+  backdrop.querySelector("#btn-pending-drop").addEventListener("click", async () => {
+    await offlineTx("readwrite", (st) => st.delete(item.id)).catch(() => {});
+    removePendingMarker(item.id);
+    refreshNetPill();
+    done();
+    closeSheet();
+    toast("Recuerdo descartado", "trash");
+  });
+}
+
+async function flushQueue(manual = false) {
+  if (offline.flushing || isOffline() || !state.coupleId) return;
+  const items = await queueList();
+  if (!items.length) {
+    refreshNetPill();
+    return;
+  }
+  offline.flushing = true;
+  refreshNetPill();
+  let sent = 0;
+  let failed = null;
+  try {
+    if (supabase.auth && !(await ensureSession())) throw new Error("network");
+    for (const item of items) {
+      try {
+        const saved = await uploadMemory(item);
+        await offlineTx("readwrite", (st) => st.delete(item.id)).catch(() => {});
+        removePendingMarker(item.id);
+        addMemoryMarker(saved);
+        sent += 1;
+      } catch (err) {
+        if (isNetworkError(err)) break;
+        failed = saveErrorText(err, "No se pudo subir este recuerdo");
+        await offlineTx("readwrite", (st) => st.put({ ...item, error: failed })).catch(() => {});
+      }
+    }
+  } catch (e) {}
+  offline.flushing = false;
+  await refreshNetPill();
+  if (sent) {
+    toast(sent === 1 ? "Se subió el recuerdo que guardaste sin conexión" : `Se subieron ${sent} recuerdos que guardaste sin conexión`, "heart", 4200);
+    vibrate(40);
+    saveSnapshot();
+  }
+  if (failed && (manual || !sent)) toast(failed, "alert", 5000);
+}
+
+async function restorePending() {
+  const items = await queueList();
+  items.forEach(addPendingMarker);
+  refreshNetPill();
+  if (items.length && !isOffline()) setTimeout(() => flushQueue(), 1500);
+}
+
+async function refreshNetPill() {
+  const n = (await queueList()).length;
+  let pill = document.getElementById("net-pill");
+  const off = isOffline();
+  if (!off && !n) {
+    if (pill) {
+      pill.classList.add("closing");
+      setTimeout(() => pill.remove(), 260);
+    }
+    return;
+  }
+  const label = off
+    ? (n ? `Sin conexión · ${n} por subir` : "Sin conexión · lo que guardes se sube después")
+    : offline.flushing ? `Subiendo ${n === 1 ? "1 recuerdo" : `${n} recuerdos`}…` : `${n === 1 ? "1 recuerdo" : `${n} recuerdos`} por subir`;
+  if (!pill) {
+    pill = document.createElement("button");
+    pill.className = "net-pill";
+    pill.id = "net-pill";
+    pill.addEventListener("click", () => {
+      if (isOffline()) toast("Sin señal. Puedes seguir guardando recuerdos y se suben solos al volver", "cloudOff", 4200);
+      else flushQueue(true);
+    });
+    document.getElementById("screen-app").appendChild(pill);
+  }
+  pill.classList.remove("closing");
+  pill.classList.toggle("off", off);
+  pill.classList.toggle("busy", !off && offline.flushing);
+  pill.innerHTML = `${!off && offline.flushing ? spinner() : icon(off ? "cloudOff" : "clock")}<span>${escapeHtml(label)}</span>`;
+}
+
+function saveSnapshot() {
+  if (!state.coupleId || !state.loaded || state.offlineBoot) return;
+  clearTimeout(offline.snapTimer);
+  offline.snapTimer = setTimeout(() => {
+    try {
+      const snap = {
+        at: new Date().toISOString(),
+        couple: state.couple,
+        memories: Object.values(state.memoriesById),
+        missions: Object.values(state.missionsById),
+        dates: Object.values(state.datesById),
+        wishes: Object.values(state.wishesById),
+        days: [...(state.streakDays || new Map()).entries()].slice(0, 400).map(([day, set]) => [day, [...set]])
+      };
+      localStorage.setItem(SNAPSHOT_KEY + state.coupleId, JSON.stringify(snap));
+    } catch (e) {}
+  }, 800);
+}
+
+function readSnapshot() {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_KEY + state.coupleId);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+window.addEventListener("online", () => {
+  refreshNetPill();
+  if (state.offlineBoot && state.loaded) {
+    state.offlineBoot = false;
+    sync.last = 0;
+    resync();
+  }
+  setTimeout(() => flushQueue(), 1200);
+});
+window.addEventListener("offline", () => refreshNetPill());
+setInterval(() => {
+  if (!isOffline() && state.coupleId && !offline.flushing && document.querySelector(".mk-pending")) flushQueue();
+}, 30000);
+
 function openHub() {
   const photos = memoriesWithPhotos().length;
   const unlocked = unlockedIds();
@@ -8516,6 +8831,15 @@ async function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   try {
     await navigator.serviceWorker.register("./sw.js");
+    const reg = await navigator.serviceWorker.ready;
+    const send = () => {
+      const urls = performance.getEntriesByType("resource").map((e) => e.name)
+        .filter((u) => /^https:\/\/(unpkg\.com|esm\.sh|fonts\.googleapis\.com|fonts\.gstatic\.com|tiles\.openfreemap\.org)\//.test(u) || (u.startsWith(location.origin) && !/\/(rest|auth|storage|functions)\/v1\//.test(u)));
+      urls.push(new URL("./index.html", location.href).href, new URL("./app.js", location.href).href);
+      if (reg.active) reg.active.postMessage({ type: "precache", urls: [...new Set(urls)] });
+    };
+    send();
+    setTimeout(send, 12000);
   } catch (e) {}
 }
 

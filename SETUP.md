@@ -175,7 +175,9 @@ En el panel ves por pareja: nombres, código, fecha de creación, última activi
 
 **Liberar espacio:** si hay archivos sin usar, en la tarjeta de almacenamiento aparece **Liberar espacio**. Borra los archivos que ya no usa ningún recuerdo ni mensaje y las carpetas de parejas que ya no existen. Lo subido en la última hora se conserva.
 
-Si ya tenías la función `admin` desplegada, vuelve a pegar `supabase/functions/admin/index.ts` y dale **Deploy** para que funcionen estos dos botones.
+**Límite de espacio por pareja:** para que una sola pareja no se acabe el GB gratis de Supabase, cada pareja tiene un tope de fotos y notas de voz (250 MB de inicio). En la lista de parejas, la tarjeta **Límite por pareja** te deja cambiarlo para todas (0 = sin límite). Dentro de una pareja, en su almacenamiento, **Cambiar** le pone un límite propio o la regresa al general. Las parejas que llegan al 90% o al 100% se marcan en la lista. En la app, cada pareja ve cuánto lleva en **Ajustes → Espacio**, recibe un aviso al pasar del 90% y, al llenarse, la app ya no deja subir fotos ni notas de voz hasta que borren algo (Supabase también lo bloquea, aunque alguien intente saltarse la app). Necesita correr de nuevo `schema.sql`.
+
+Si ya tenías la función `admin` desplegada, vuelve a pegar `supabase/functions/admin/index.ts` y dale **Deploy** para que funcionen estos botones.
 
 ## Servicios externos (todos gratis y sin llave)
 

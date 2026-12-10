@@ -197,6 +197,56 @@ $$;
 revoke all on function public.capsule_file_open(text) from public, anon;
 grant execute on function public.capsule_file_open(text) to authenticated;
 
+create table if not exists app_settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz default now()
+);
+alter table app_settings enable row level security;
+revoke all on app_settings from anon, authenticated;
+insert into app_settings (key, value) values ('default_storage_mb', '250') on conflict (key) do nothing;
+
+alter table couples add column if not exists storage_limit_mb integer check (storage_limit_mb is null or storage_limit_mb >= 0);
+
+create or replace function public.couple_storage_limit_bytes(cid uuid) returns bigint
+language sql stable security definer set search_path = public as $$
+  select case when mb is null or mb <= 0 then null else mb::bigint * 1048576 end
+  from (
+    select coalesce(
+      (select storage_limit_mb from couples where id = cid),
+      (select (value #>> '{}')::int from app_settings where key = 'default_storage_mb'),
+      0
+    ) as mb
+  ) s
+$$;
+
+create or replace function public.couple_storage_used(cid uuid) returns bigint
+language sql stable security definer set search_path = public, storage as $$
+  select coalesce(sum(coalesce((metadata->>'size')::bigint, 0)), 0)::bigint
+  from storage.objects
+  where bucket_id = 'memories' and name like cid::text || '/%'
+$$;
+
+create or replace function public.couple_storage_ok(p_name text) returns boolean
+language plpgsql stable security definer set search_path = public, storage as $$
+declare
+  cid uuid;
+  lim bigint;
+begin
+  begin
+    cid := split_part(p_name, '/', 1)::uuid;
+  exception when others then
+    return false;
+  end;
+  lim := public.couple_storage_limit_bytes(cid);
+  return lim is null or public.couple_storage_used(cid) < lim;
+end $$;
+
+revoke all on function public.couple_storage_limit_bytes(uuid) from public, anon, authenticated;
+revoke all on function public.couple_storage_used(uuid) from public, anon, authenticated;
+revoke all on function public.couple_storage_ok(text) from public, anon;
+grant execute on function public.couple_storage_ok(text) to authenticated;
+
 alter table devices add column if not exists user_id uuid references auth.users(id) on delete set null;
 create index if not exists devices_user_id_idx on devices(user_id);
 create index if not exists devices_couple_id_idx on devices(couple_id);
@@ -325,6 +375,16 @@ grant execute on function public.create_couple(text) to authenticated;
 grant execute on function public.join_couple(text, text) to authenticated;
 grant execute on function public.claim_device(uuid) to authenticated;
 grant execute on function public.unlink_couple() to authenticated;
+
+create or replace function public.my_storage() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('used', public.couple_storage_used(c), 'limit', public.couple_storage_limit_bytes(c))
+  from public.my_couple_ids() as c
+  limit 1
+$$;
+
+revoke all on function public.my_storage() from public, anon;
+grant execute on function public.my_storage() to authenticated;
 
 revoke update on couples from anon, authenticated;
 grant update (explore_mode) on couples to authenticated;
@@ -469,6 +529,7 @@ create policy "couple read memories bucket" on storage.objects for select to aut
   using (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c)
     and (regexp_replace(name, '^.*/', '') not like 'cap-%' or public.capsule_file_open(name)));
 create policy "couple upload memories bucket" on storage.objects for insert to authenticated
-  with check (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c));
+  with check (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c)
+    and public.couple_storage_ok(name));
 create policy "couple delete memories bucket" on storage.objects for delete to authenticated
   using (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c));

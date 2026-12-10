@@ -170,6 +170,43 @@ function deviceView(d: any, locs: Map<string, any>) {
   };
 }
 
+async function storageDefault(): Promise<number | null> {
+  const { data, error } = await db().from("app_settings").select("value").eq("key", "default_storage_mb").maybeSingle();
+  if (error) return null;
+  const n = Number(data ? data.value : 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function limitView(c: any, def: number | null) {
+  const own = c.storage_limit_mb === undefined || c.storage_limit_mb === null ? null : Number(c.storage_limit_mb);
+  const mb = own !== null ? own : def || 0;
+  return { own_mb: own, mb, bytes: mb > 0 ? mb * 1048576 : null };
+}
+
+function parseMb(v: unknown, allowNull: boolean) {
+  if (v === null && allowNull) return { ok: true, value: null };
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 102400) return { ok: false, value: null };
+  return { ok: true, value: n };
+}
+
+async function setLimit(id: string, mb: unknown) {
+  const p = parseMb(mb, true);
+  if (!p.ok) return { status: 400, body: { error: "bad_limit" } };
+  const { data, error } = await db().from("couples").update({ storage_limit_mb: p.value }).eq("id", id).select("id").maybeSingle();
+  if (error) return { status: 409, body: { error: "needs_schema" } };
+  if (!data) return { status: 404, body: { error: "not_found" } };
+  return { status: 200, body: { ok: true, storage_limit_mb: p.value } };
+}
+
+async function setDefaultLimit(mb: unknown) {
+  const p = parseMb(mb, false);
+  if (!p.ok) return { status: 400, body: { error: "bad_limit" } };
+  const { error } = await db().from("app_settings").upsert({ key: "default_storage_mb", value: p.value, updated_at: new Date().toISOString() });
+  if (error) return { status: 409, body: { error: "needs_schema" } };
+  return { status: 200, body: { ok: true, default_mb: p.value } };
+}
+
 async function summary() {
   const [couples, devices, memories, missions, dates, snaps, wishes, streak, locations, rootItems, capRows] = await Promise.all([
     selectAll("couples", "*"),
@@ -184,6 +221,7 @@ async function summary() {
     listFolder(""),
     capsuleRefs()
   ]);
+  const def = await storageDefault();
   const refs = refSet([...memories, ...snaps, ...capRows]);
   const folders = rootItems.filter((it) => !it.id).map((it) => it.name);
   const filesByFolder = new Map<string, FileRow[]>();
@@ -223,13 +261,15 @@ async function summary() {
         streakDays: new Set(streak.filter((s: any) => s.couple_id === c.id).map((s: any) => s.day)).size
       },
       last_activity: lastActivity,
-      storage: storageStats(files, refs)
+      storage: storageStats(files, refs),
+      limit: limitView(c, def)
     };
   });
   const orphanFolders = folders.filter((f) => !coupleIds.has(f));
   const orphanFiles = orphanFolders.flatMap((f) => filesByFolder.get(f) || []);
   return {
     generated_at: new Date().toISOString(),
+    default_storage_mb: def,
     couples: list,
     devices: devices.length,
     orphans: { folders: orphanFolders.length, files: orphanFiles.length, bytes: orphanFiles.reduce((a, f) => a + f.size, 0) }
@@ -250,6 +290,7 @@ async function coupleDetail(id: string) {
     listFiles(id),
     capsuleRefs(id)
   ]);
+  const def = await storageDefault();
   const names = new Map(devices.map((d: any) => [d.id, d.name || (d.role === "a" ? "Quien creó el mapa" : "Pareja")]));
   const owners = new Map<string, any>();
   const pathOf = (url: string) => {
@@ -294,6 +335,8 @@ async function coupleDetail(id: string) {
       wishesDone: wishes.filter((w: any) => w.done_at).length
     },
     storage: storageStats(files, refs),
+    limit: limitView(couple, def),
+    default_storage_mb: def,
     files: files.map((f) => ({
       name: f.name,
       size: f.size,
@@ -428,6 +471,14 @@ Deno.serve(async (req) => {
       return json(r.body, r.status);
     }
     if (body.action === "clean_unused") return json(await cleanUnused());
+    if (body.action === "set_limit" && typeof body.id === "string") {
+      const r = await setLimit(body.id, body.mb);
+      return json(r.body, r.status);
+    }
+    if (body.action === "set_default_limit") {
+      const r = await setDefaultLimit(body.mb);
+      return json(r.body, r.status);
+    }
     if (body.action === "check") return json({ ok: true });
     return json({ error: "bad_request" }, 400);
   } catch (e) {

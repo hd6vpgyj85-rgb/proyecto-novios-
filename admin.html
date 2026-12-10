@@ -235,6 +235,26 @@
   .danger p { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 8px 0 14px; }
   .note .grow { flex: 1; min-width: 0; }
   .note .btn { margin-top: 10px; }
+  .chip.full { color: #ff8b8f; background: rgba(229, 72, 77, 0.14); }
+  .chip.warn { color: #f2b544; background: rgba(210, 142, 5, 0.14); }
+  .chip .i { width: 13px; height: 13px; }
+  .lim-card { display: flex; align-items: center; gap: 14px; }
+  .lim-card .grow { flex: 1; min-width: 0; }
+  .lim-card h2 { display: flex; align-items: center; gap: 8px; }
+  .lim-card p { font-size: 14px; color: var(--muted); line-height: 1.5; margin-top: 6px; }
+  .lim-card p b { color: var(--text); }
+  .lim-row { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .lim-row .grow { flex: 1; min-width: 0; }
+  .lim-row .lt { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; flex-wrap: wrap; }
+  .lim-row .tag { font-size: 11px; font-weight: 600; color: var(--faint); padding: 2px 8px; border-radius: 100px; background: var(--panel-2); }
+  .lim-row .ls { font-size: 12px; color: #ff8b8f; margin-top: 8px; }
+  .lim-row.warn .meter i { background: #f2b544; }
+  .lim-row.full .meter i { background: #ff8b8f; }
+  .modal .mi.lim { background: var(--panel-2); color: var(--text); }
+  .modal .field input.num { text-transform: none; letter-spacing: 0.02em; font-size: 18px; }
+  .lim-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .lim-quick .chip { border: 1px solid var(--line); cursor: pointer; }
+  .lim-quick .chip:hover { color: var(--text); }
   .modal-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(8, 5, 12, 0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: fade .2s ease both; }
   .modal { width: 100%; max-width: 420px; padding: 22px; border-radius: 22px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); animation: rise .35s var(--spring) both; }
   .modal .mi { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: rgba(229, 72, 77, 0.14); color: #ff8b8f; margin-bottom: 14px; }

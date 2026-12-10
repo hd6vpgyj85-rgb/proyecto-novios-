@@ -7365,6 +7365,350 @@ function confirmBreakCapsule(c) {
   });
 }
 
+const WRAP_MS = 6500;
+const MONTHS_LONG = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+function wrappedDefaultYear() {
+  const now = new Date();
+  return now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
+}
+
+function wrappedYears() {
+  const now = new Date().getFullYear();
+  const created = state.couple && state.couple.created_at ? new Date(state.couple.created_at).getFullYear() : now;
+  const out = [];
+  for (let y = now; y >= Math.min(created, now); y--) out.push(y);
+  return out.slice(0, 6);
+}
+
+function inYear(iso, y) {
+  return !!iso && new Date(iso).getFullYear() === y;
+}
+
+function placeKey(m) {
+  const n = String(m.place_name || "").trim().toLowerCase();
+  return n ? `n:${n}` : `c:${Number(m.lat).toFixed(3)},${Number(m.lng).toFixed(3)}`;
+}
+
+async function wrappedStats(y) {
+  const mems = Object.values(state.memoriesById).filter((m) => inYear(m.created_at, y)).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const photos = mems.filter((m) => m.photo_url && safeUrl(m.photo_url));
+  const months = new Array(12).fill(0);
+  mems.forEach((m) => { months[new Date(m.created_at).getMonth()] += 1; });
+  const maxMonth = Math.max(...months);
+  const topMonthIdx = maxMonth > 1 && months.filter((n) => n === maxMonth).length === 1 ? months.indexOf(maxMonth) : -1;
+  const places = new Map();
+  mems.forEach((m) => {
+    const k = placeKey(m);
+    if (!places.has(k)) places.set(k, { name: m.place_name || null, count: 0, m });
+    places.get(k).count += 1;
+  });
+  const fav = [...places.values()].sort((a, b) => b.count - a.count)[0] || null;
+  const cities = new Map();
+  mems.forEach((m) => {
+    const e = cityCache[cityKeyOf(m)];
+    if (!e) return;
+    const id = `${e.c}|${e.r}|${e.k}`.toLowerCase();
+    if (!cities.has(id)) cities.set(id, { name: e.c, count: 0 });
+    cities.get(id).count += 1;
+  });
+  const missions = Object.values(state.missionsById).filter((m) => m.status === "completed" && inYear(m.completed_at || m.created_at, y));
+  const mineDone = missions.filter((m) => m.assigned_to === state.deviceId).length;
+  const dates = Object.values(state.datesById).filter((d) => d.status === "accepted" && inYear(d.starts_at, y));
+  const wishes = Object.values(state.wishesById).filter((w) => w.done_at && inYear(w.done_at, y));
+  const fullDays = [...state.streakDays.keys()].filter((d) => d.startsWith(`${y}-`) && state.streakDays.get(d).size >= 2).sort();
+  let best = 0;
+  let run = 0;
+  let prev = null;
+  fullDays.forEach((d) => {
+    run = prev && shiftDay(prev, 1) === d ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = d;
+  });
+  let messages = null;
+  try {
+    const { count, error } = await supabase.from("snaps").select("id", { count: "exact", head: true }).eq("couple_id", state.coupleId).gte("created_at", new Date(y, 0, 1).toISOString()).lt("created_at", new Date(y + 1, 0, 1).toISOString());
+    if (!error && typeof count === "number") messages = count;
+  } catch (e) {}
+  const capsOpened = Object.values(extras.caps || {}).filter((c) => c.opened_at && inYear(c.open_at, y)).length;
+  return {
+    y, mems, photos, months, topMonthIdx, fav, cities: [...cities.values()].sort((a, b) => b.count - a.count),
+    missions: missions.length, mineDone, dates: dates.length, wishes: wishes.length, streakBest: best, streakDays: fullDays.length, messages, capsOpened,
+    first: photos[0] || mems[0] || null
+  };
+}
+
+function wrappedSlides(st) {
+  const p = partnerLabel();
+  const slides = [];
+  slides.push({ cls: "w-intro", kicker: "Nuestro Mapa", big: String(st.y), unit: "Su año juntos", sub: st.mems.length ? "Toca para ver lo que vivieron" : "Todavía no hay recuerdos de este año, pero esto apenas empieza" });
+  if (st.mems.length) {
+    slides.push({ cls: "w-a", kicker: "Este año guardaron", big: st.mems.length, unit: st.mems.length === 1 ? "recuerdo" : "recuerdos", sub: [st.photos.length ? `${st.photos.length} con foto` : "", st.topMonthIdx >= 0 ? `${MONTHS_LONG[st.topMonthIdx]} fue su mes más intenso` : ""].filter(Boolean).join(" · ") });
+  }
+  if (st.first && st.first.photo_url && safeUrl(st.first.photo_url)) {
+    slides.push({ cls: "w-photo", photo: st.first.photo_url, kicker: "Su primer recuerdo del año", big: new Date(st.first.created_at).toLocaleDateString("es-MX", { day: "numeric", month: "long" }), unit: st.first.place_name || "", sub: st.first.note ? `“${st.first.note.slice(0, 90)}”` : "", noShare: true });
+  }
+  if (st.cities.length) {
+    slides.push({ cls: "w-b", kicker: "Dejaron recuerdos en", big: st.cities.length, unit: st.cities.length === 1 ? "ciudad" : "ciudades", sub: st.cities.slice(0, 4).map((c) => c.name).join(" · ") });
+  }
+  if (st.fav && st.fav.count >= 2) {
+    slides.push({ cls: "w-c", kicker: "El lugar al que más volvieron", big: `${st.fav.count} veces`, unit: st.fav.name || "Su lugar favorito", sub: "Ya es oficialmente suyo" });
+  }
+  if (st.missions) {
+    const who = st.mineDone * 2 > st.missions ? "Tú cumpliste la mayoría" : st.mineDone * 2 < st.missions ? `${p} cumplió la mayoría` : "Empate perfecto entre los dos";
+    slides.push({ cls: "w-d", kicker: "Misiones cumplidas", big: st.missions, unit: st.missions === 1 ? "misión" : "misiones", sub: who });
+  }
+  if (st.streakBest) {
+    slides.push({ cls: "w-e", kicker: "Su racha más larga", big: st.streakBest, unit: st.streakBest === 1 ? "día seguido" : "días seguidos", sub: `${st.streakDays} ${st.streakDays === 1 ? "día" : "días"} con chispa de los dos este año` });
+  }
+  if (st.dates || st.wishes) {
+    slides.push({ cls: "w-f", kicker: "Salieron juntos", big: st.dates, unit: st.dates === 1 ? "cita" : "citas", sub: st.wishes ? `y cumplieron ${st.wishes} ${st.wishes === 1 ? "lugar" : "lugares"} de su wishlist` : "" });
+  }
+  if (st.messages) {
+    slides.push({ cls: "w-g", kicker: "Se mandaron", big: st.messages.toLocaleString("es-MX"), unit: st.messages === 1 ? "mensaje" : "mensajes", sub: "entre chispas, fotos y notas de voz" });
+  }
+  const stats = [
+    [st.mems.length, "recuerdos"], [st.cities.length, st.cities.length === 1 ? "ciudad" : "ciudades"], [st.missions, "misiones"],
+    [st.streakBest, "días de racha"], [st.dates, "citas"], [st.messages || 0, "mensajes"]
+  ].filter(([n], k) => k === 0 || Number(n) > 0);
+  slides.push({ cls: "w-end", kicker: `Su ${st.y} en Nuestro Mapa`, summary: stats, sub: `${myName() || "Tú"} & ${p}` });
+  return slides;
+}
+
+function wrappedSlideHtml(s, i) {
+  const inner = s.summary
+    ? `<div class="w-k">${escapeHtml(s.kicker)}</div>
+       <div class="w-grid">${s.summary.map(([n, l]) => `<div><b>${escapeHtml(String(Number(n) ? Number(n).toLocaleString("es-MX") : n))}</b><span>${escapeHtml(l)}</span></div>`).join("")}</div>
+       <div class="w-sign">${escapeHtml(s.sub)}</div>`
+    : `${s.photo ? `<div class="w-ph"><img data-media="${escapeHtml(s.photo)}" alt=""></div>` : ""}
+       <div class="w-k">${escapeHtml(s.kicker)}</div>
+       <div class="w-big">${escapeHtml(String(s.big))}</div>
+       ${s.unit ? `<div class="w-unit">${escapeHtml(s.unit)}</div>` : ""}
+       ${s.sub ? `<div class="w-sub">${escapeHtml(s.sub)}</div>` : ""}`;
+  return `<section class="w-slide ${s.cls}" data-i="${i}"><div class="w-body">${inner}</div></section>`;
+}
+
+async function openWrapped(year = wrappedDefaultYear()) {
+  const el = document.createElement("div");
+  el.className = "wrapped";
+  el.innerHTML = `<div class="w-loading"><span class="alb-spin"></span><span id="w-load-t">Preparando su ${year}…</span><button type="button" class="w-skip" id="w-skip">Saltar</button></div><button class="ic-round w-close" type="button" aria-label="Cerrar">${icon("x")}</button>`;
+  document.body.appendChild(el);
+  let closed = false;
+  let skip = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    el.classList.add("closing");
+    setTimeout(() => el.remove(), 300);
+  };
+  el.querySelector(".w-close").addEventListener("click", (e) => { e.stopPropagation(); close(); });
+  el.querySelector("#w-skip").addEventListener("click", (e) => { e.stopPropagation(); skip = true; });
+  const todo = [];
+  const seen = new Set();
+  Object.values(state.memoriesById).filter((m) => inYear(m.created_at, year)).forEach((m) => {
+    const k = cityKeyOf(m);
+    if (Object.prototype.hasOwnProperty.call(cityCache, k) || seen.has(k)) return;
+    seen.add(k);
+    todo.push(m);
+  });
+  if (todo.length) {
+    el.querySelector("#w-skip").classList.add("show");
+    let done = 0;
+    for (const m of todo) {
+      if (closed || skip) break;
+      await resolveCity(m);
+      done += 1;
+      const t = el.querySelector("#w-load-t");
+      if (t) t.textContent = `Ubicando sus lugares… ${done} de ${todo.length}`;
+    }
+  }
+  if (closed) return;
+  const st = await wrappedStats(year);
+  if (closed) return;
+  const slides = wrappedSlides(st);
+  const years = wrappedYears();
+  el.innerHTML = `
+    <div class="sv-bars">${slides.map(() => "<span><i></i></span>").join("")}</div>
+    <button class="ic-round w-close" type="button" aria-label="Cerrar">${icon("x")}</button>
+    ${slides.map(wrappedSlideHtml).join("")}
+    <div class="w-foot">
+      ${years.length > 1 ? `<div class="w-years">${years.map((y) => `<button type="button" data-y="${y}" class="${y === year ? "on" : ""}">${y}</button>`).join("")}</div>` : ""}
+      <button type="button" class="w-share" id="w-share">${icon("send")}<span>Compartir</span></button>
+    </div>
+  `;
+  el.querySelector(".w-close").addEventListener("click", (e) => { e.stopPropagation(); close(); });
+  const secs = [...el.querySelectorAll(".w-slide")];
+  const bars = [...el.querySelectorAll(".sv-bars span")];
+  const shareBtn = el.querySelector("#w-share");
+  let i = -1;
+  let timer = null;
+  const go = (n) => {
+    if (closed) return;
+    if (n >= secs.length) {
+      clearTimeout(timer);
+      return;
+    }
+    i = Math.max(0, n);
+    secs.forEach((s, j) => s.classList.toggle("on", j === i));
+    bars.forEach((b, j) => {
+      b.classList.toggle("done", j < i);
+      b.classList.toggle("on", j === i);
+      const bar = b.querySelector("i");
+      if (j === i) {
+        bar.style.animation = "none";
+        void bar.offsetWidth;
+        bar.style.animation = "";
+        bar.style.animationDuration = `${WRAP_MS}ms`;
+      }
+    });
+    shareBtn.style.visibility = slides[i].noShare ? "hidden" : "";
+    el.querySelector(".w-years") && el.querySelector(".w-years").classList.toggle("show", i === 0);
+    clearTimeout(timer);
+    if (i < secs.length - 1) timer = setTimeout(() => go(i + 1), WRAP_MS);
+    vibrate(12);
+  };
+  el.addEventListener("click", (e) => {
+    if (e.target.closest(".w-foot, .w-close")) return;
+    if (e.clientX < innerWidth * 0.3) go(i - 1);
+    else go(i + 1);
+  });
+  el.querySelectorAll("[data-y]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const y = Number(b.dataset.y);
+    if (y === year) return;
+    closed = true;
+    clearTimeout(timer);
+    el.remove();
+    openWrapped(y);
+  }));
+  shareBtn.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    clearTimeout(timer);
+    shareBtn.disabled = true;
+    try {
+      await shareWrappedCard(slides[i], st.y);
+    } finally {
+      shareBtn.disabled = false;
+    }
+  });
+  go(0);
+}
+
+function wrapText(ctx, text, maxW) {
+  const words = String(text).split(/\s+/);
+  const lines = [];
+  let line = "";
+  words.forEach((w) => {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > maxW && line) {
+      lines.push(line);
+      line = w;
+    } else {
+      line = test;
+    }
+  });
+  if (line) lines.push(line);
+  return lines;
+}
+
+async function wrappedCardBlob(s, y) {
+  try {
+    await Promise.all([document.fonts.load("120px 'Bebas Neue'"), document.fonts.load("600 40px 'Outfit'"), document.fonts.load("48px 'Caveat'")]);
+  } catch (e) {}
+  const W = 1080;
+  const H = 1350;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext("2d");
+  const g = ctx.createLinearGradient(0, 0, W * 0.4, H);
+  g.addColorStop(0, "#3B146B");
+  g.addColorStop(0.45, "#7B208F");
+  g.addColorStop(0.75, "#C9349B");
+  g.addColorStop(1, "#F36A78");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W * 0.8, H * 0.15, 0, W * 0.8, H * 0.15, 620);
+  glow.addColorStop(0, "rgba(255,180,88,0.55)");
+  glow.addColorStop(1, "rgba(255,180,88,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(255,244,236,0.82)";
+  ctx.font = "700 34px 'Outfit', sans-serif";
+  ctx.fillText(String(s.kicker || "").toUpperCase(), W / 2, 250);
+  if (s.summary) {
+    const cells = s.summary;
+    const colW = W / 2;
+    cells.forEach(([n, l], k) => {
+      const cx = colW * (k % 2) + colW / 2;
+      const cy = 420 + Math.floor(k / 2) * 230;
+      ctx.fillStyle = "#FFB458";
+      ctx.font = "150px 'Bebas Neue', sans-serif";
+      ctx.fillText(Number(n).toLocaleString("es-MX"), cx, cy + 90);
+      ctx.fillStyle = "#fff4ec";
+      ctx.font = "600 36px 'Outfit', sans-serif";
+      ctx.fillText(l, cx, cy + 140);
+    });
+    ctx.font = "56px 'Caveat', cursive";
+    ctx.fillStyle = "#ffe3d2";
+    ctx.fillText(s.sub || "", W / 2, 1150);
+  } else {
+    ctx.fillStyle = "#fff4ec";
+    let size = 300;
+    ctx.font = `${size}px 'Bebas Neue', sans-serif`;
+    while (ctx.measureText(String(s.big)).width > W - 140 && size > 120) {
+      size -= 10;
+      ctx.font = `${size}px 'Bebas Neue', sans-serif`;
+    }
+    const bg = ctx.createLinearGradient(200, 0, W - 200, 0);
+    bg.addColorStop(0, "#FFB458");
+    bg.addColorStop(1, "#ffe3d2");
+    ctx.fillStyle = bg;
+    ctx.fillText(String(s.big), W / 2, 640);
+    if (s.unit) {
+      ctx.fillStyle = "#fff4ec";
+      ctx.font = "84px 'Bebas Neue', sans-serif";
+      wrapText(ctx, String(s.unit).toUpperCase(), W - 160).slice(0, 2).forEach((ln, k) => ctx.fillText(ln, W / 2, 760 + k * 90));
+    }
+    if (s.sub) {
+      ctx.fillStyle = "rgba(255,244,236,0.9)";
+      ctx.font = "500 40px 'Outfit', sans-serif";
+      wrapText(ctx, s.sub, W - 200).slice(0, 3).forEach((ln, k) => ctx.fillText(ln, W / 2, 960 + k * 56));
+    }
+  }
+  ctx.fillStyle = "rgba(255,244,236,0.7)";
+  ctx.font = "700 30px 'Outfit', sans-serif";
+  ctx.fillText(`NUESTRO MAPA · ${y}`, W / 2, H - 90);
+  return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/png"));
+}
+
+async function shareWrappedCard(s, y) {
+  const blob = await wrappedCardBlob(s, y);
+  if (!blob) {
+    toast("No se pudo crear la imagen", "alert");
+    return;
+  }
+  const file = new File([blob], `nuestro-mapa-${y}.png`, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: `Nuestro ${y}` });
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast("Imagen guardada en tus descargas", "download");
+}
+
 function openHub() {
   const photos = memoriesWithPhotos().length;
   const unlocked = unlockedIds();
@@ -7405,6 +7749,7 @@ function openHub() {
       ${tile("hub-wish", "star", "wish", "Wishlist", pendingWishes ? `${pendingWishes} por visitar` : "Lugares soñados")}
       ${tile("hub-days", "calendarHeart", "date", "Fechas importantes", escapeHtml(daysMeta.meta), daysMeta.dot)}
       ${tile("hub-caps", "lock", "dim", "Cápsulas del tiempo", escapeHtml(capsMeta.meta), capsMeta.dot)}
+      ${tile("hub-wrapped", "sparkles", "alt", `Su ${wrappedDefaultYear()} juntos`, "Su año en tarjetas para compartir", 0, true)}
       ${tile("hub-roulette", "dice", "date", "Ruleta de cita", "Que decida la suerte", 0, true)}
       ${otd.length ? tile("hub-otd", "history", "done", "Un día como hoy", otd[0].a.label, 0, true) : ""}
       ${tile("hub-settings", "sliders", "dim", "Ajustes", "Mapa, recordatorios y más", 0, true)}
@@ -7426,6 +7771,10 @@ function openHub() {
   backdrop.querySelector("#hub-wish").addEventListener("click", openWishList);
   backdrop.querySelector("#hub-days").addEventListener("click", () => openSpecialDays());
   backdrop.querySelector("#hub-caps").addEventListener("click", () => openCapsules());
+  backdrop.querySelector("#hub-wrapped").addEventListener("click", () => {
+    closeSheet();
+    openWrapped();
+  });
   backdrop.querySelector("#hub-roulette").addEventListener("click", openRoulette);
   backdrop.querySelector("#hub-settings").addEventListener("click", openSettings);
   const otdBtn = backdrop.querySelector("#hub-otd");

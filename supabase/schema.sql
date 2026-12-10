@@ -162,6 +162,41 @@ create unique index if not exists special_days_together_idx on special_days(coup
 create index if not exists special_days_couple_idx on special_days(couple_id);
 alter table special_days enable row level security;
 
+create table if not exists capsules (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid references couples(id) on delete cascade,
+  created_by uuid references devices(id) on delete set null,
+  title text not null check (char_length(title) between 1 and 80),
+  open_at timestamptz not null,
+  has_photo boolean default false,
+  opened_at timestamptz,
+  announced boolean default false,
+  notified boolean default false,
+  created_at timestamptz default now()
+);
+create index if not exists capsules_couple_idx on capsules(couple_id);
+alter table capsules enable row level security;
+
+create table if not exists capsule_contents (
+  capsule_id uuid primary key references capsules(id) on delete cascade,
+  body text check (body is null or char_length(body) <= 4000),
+  photo_url text,
+  created_at timestamptz default now()
+);
+alter table capsule_contents enable row level security;
+
+create or replace function public.capsule_file_open(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from capsules c
+    where c.id::text = substring(regexp_replace(p_name, '^.*/', '') from 5 for 36)
+      and c.couple_id::text = split_part(p_name, '/', 1)
+      and c.open_at <= now()
+  )
+$$;
+revoke all on function public.capsule_file_open(text) from public, anon;
+grant execute on function public.capsule_file_open(text) to authenticated;
+
 alter table devices add column if not exists user_id uuid references auth.users(id) on delete set null;
 create index if not exists devices_user_id_idx on devices(user_id);
 create index if not exists devices_couple_id_idx on devices(couple_id);
@@ -295,6 +330,9 @@ revoke update on couples from anon, authenticated;
 grant update (explore_mode) on couples to authenticated;
 revoke update on devices from anon, authenticated;
 grant update (name, tz, morning_at, night_at, push_subscription) on devices to authenticated;
+revoke update on capsules from anon, authenticated;
+grant update (opened_at) on capsules to authenticated;
+revoke update, delete on capsule_contents from anon, authenticated;
 revoke update on special_days from anon, authenticated;
 grant update (kind, title, person, day) on special_days to authenticated;
 
@@ -304,7 +342,7 @@ begin
   for pol in
     select policyname, tablename from pg_policies
     where schemaname = 'public'
-      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts','special_days')
+      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts','special_days','capsules','capsule_contents')
   loop
     execute format('drop policy if exists %I on public.%I', pol.policyname, pol.tablename);
   end loop;
@@ -374,6 +412,20 @@ create policy "special days update" on special_days for update to authenticated
 create policy "special days delete" on special_days for delete to authenticated
   using (couple_id in (select public.my_couple_ids()));
 
+create policy "capsules read" on capsules for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "capsules insert" on capsules for insert to authenticated
+  with check (couple_id in (select public.my_couple_ids()) and created_by in (select public.my_device_ids()) and open_at > now() and opened_at is null and announced = false and notified = false);
+create policy "capsules update" on capsules for update to authenticated
+  using (couple_id in (select public.my_couple_ids()) and open_at <= now()) with check (couple_id in (select public.my_couple_ids()));
+create policy "capsules delete" on capsules for delete to authenticated
+  using (couple_id in (select public.my_couple_ids()) and created_by in (select public.my_device_ids()));
+
+create policy "capsule contents read" on capsule_contents for select to authenticated
+  using (exists (select 1 from capsules c where c.id = capsule_id and c.couple_id in (select public.my_couple_ids()) and c.open_at <= now()));
+create policy "capsule contents insert" on capsule_contents for insert to authenticated
+  with check (exists (select 1 from capsules c where c.id = capsule_id and c.couple_id in (select public.my_couple_ids()) and c.created_by in (select public.my_device_ids()) and c.open_at > now()));
+
 create policy "streak read" on streak_days for select to authenticated
   using (couple_id in (select public.my_couple_ids()));
 create policy "streak insert" on streak_days for insert to authenticated
@@ -396,7 +448,7 @@ create policy "presence own" on presence for all to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations','special_days'] loop
+  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations','special_days','capsules'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
@@ -414,7 +466,8 @@ drop policy if exists "couple upload memories bucket" on storage.objects;
 drop policy if exists "couple delete memories bucket" on storage.objects;
 
 create policy "couple read memories bucket" on storage.objects for select to authenticated
-  using (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c));
+  using (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c)
+    and (regexp_replace(name, '^.*/', '') not like 'cap-%' or public.capsule_file_open(name)));
 create policy "couple upload memories bucket" on storage.objects for insert to authenticated
   with check (bucket_id = 'memories' and (storage.foldername(name))[1] in (select c::text from public.my_couple_ids() as c));
 create policy "couple delete memories bucket" on storage.objects for delete to authenticated

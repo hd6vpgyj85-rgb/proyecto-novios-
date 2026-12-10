@@ -143,6 +143,7 @@ Qué manda:
 23. **Permisos de una sola vez:** para que el celular no pida ubicación, cámara y micrófono cada vez, en iPhone ve a **Ajustes → Apps → Safari → Configuración de sitios web** y pon **Ubicación**, **Cámara** y **Micrófono** en **Permitir**. También puedes hacerlo solo para la app: en Safari toca **aA → Configuración del sitio web**. En Android (Chrome) se recuerdan solos al aceptarlos.
 24. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos, notas de voz, misiones, citas, wishlist, instantáneas y ubicaciones de esa pareja.
 25. **Fechas importantes** (en Nosotros): pongan la fecha en que empezaron y verán cuántos días llevan juntos (con años, meses y días). Agreguen cumpleaños (el suyo, el de su pareja o el de alguien más) y cualquier otra fecha. A los dos les llega aviso una semana antes, un día antes y el mismo día; cada mes, el día que cumplen meses, les llega "Feliz mesiversario".
+26. **Cápsulas del tiempo** (en Nosotros): escriban una carta, agreguen una foto si quieren y elijan el día en que se abre (en 1 mes, 6 meses, 1 año, su próximo aniversario, 14 de febrero o cualquier fecha). Hasta ese día nadie puede leerla ni ver la foto, ni quien la escribió: la base de datos no la entrega antes de tiempo. A la pareja le llega aviso cuando se sella una, y a los dos cuando ya se puede abrir. Quien la selló puede romperla antes de tiempo.
 
 ### Nota importante para iPhone
 

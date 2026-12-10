@@ -73,6 +73,7 @@ async function listFiles(folder: string): Promise<FileRow[]> {
 
 function kindOf(name: string) {
   if (name.startsWith("voice-")) return "voice";
+  if (name.startsWith("cap-")) return "memory";
   if (name.startsWith("snap-")) return "snap";
   return "memory";
 }
@@ -86,6 +87,23 @@ async function selectAll(table: string, columns: string, coupleId?: string) {
     if (error) {
       if (rows.length === 0) return [];
       break;
+    }
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return rows;
+}
+
+async function capsuleRefs(coupleId?: string) {
+  const rows: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    let q = db().from("capsule_contents").select("capsule_id, photo_url, capsules!inner(couple_id, title, created_by, open_at, created_at)").not("photo_url", "is", null).range(from, from + 999);
+    if (coupleId) q = q.eq("capsules.couple_id", coupleId);
+    const { data, error } = await q;
+    if (error) {
+      const code = String((error as any).code || "");
+      if (code === "42P01" || code === "PGRST205" || code === "PGRST200" || /does not exist|could not find/i.test(String(error.message || ""))) return [];
+      throw error;
     }
     rows.push(...(data || []));
     if (!data || data.length < 1000) break;
@@ -153,7 +171,7 @@ function deviceView(d: any, locs: Map<string, any>) {
 }
 
 async function summary() {
-  const [couples, devices, memories, missions, dates, snaps, wishes, streak, locations, rootItems] = await Promise.all([
+  const [couples, devices, memories, missions, dates, snaps, wishes, streak, locations, rootItems, capRows] = await Promise.all([
     selectAll("couples", "*"),
     selectAll("devices", "id, couple_id, role, name, created_at, tz, push_subscription, morning_at, night_at"),
     selectAll("memories", "id, couple_id, created_at, photo_url, voice_url"),
@@ -163,9 +181,10 @@ async function summary() {
     selectAll("wishes", "couple_id, created_at"),
     selectAll("streak_days", "couple_id, day, created_at"),
     selectAll("locations", "device_id, couple_id, sharing, updated_at"),
-    listFolder("")
+    listFolder(""),
+    capsuleRefs()
   ]);
-  const refs = refSet([...memories, ...snaps]);
+  const refs = refSet([...memories, ...snaps, ...capRows]);
   const folders = rootItems.filter((it) => !it.id).map((it) => it.name);
   const filesByFolder = new Map<string, FileRow[]>();
   for (let i = 0; i < folders.length; i += 8) {
@@ -220,7 +239,7 @@ async function summary() {
 async function coupleDetail(id: string) {
   const { data: couple } = await db().from("couples").select("*").eq("id", id).maybeSingle();
   if (!couple) return null;
-  const [devices, memories, snaps, missions, dates, wishes, locations, files] = await Promise.all([
+  const [devices, memories, snaps, missions, dates, wishes, locations, files, capRows] = await Promise.all([
     selectAll("devices", "id, couple_id, role, name, created_at, tz, push_subscription, morning_at, night_at", id),
     selectAll("memories", "id, couple_id, author_device, place_name, note, cat, created_at, photo_url, voice_url", id),
     selectAll("snaps", "id, couple_id, sender, kind, day, created_at, viewed_at, photo_url, voice_url", id),
@@ -228,7 +247,8 @@ async function coupleDetail(id: string) {
     selectAll("dates", "id, couple_id, title, place_name, starts_at, status, created_at", id),
     selectAll("wishes", "id, couple_id, place_name, done_at, created_at", id),
     selectAll("locations", "device_id, couple_id, sharing, updated_at", id),
-    listFiles(id)
+    listFiles(id),
+    capsuleRefs(id)
   ]);
   const names = new Map(devices.map((d: any) => [d.id, d.name || (d.role === "a" ? "Quien creó el mapa" : "Pareja")]));
   const owners = new Map<string, any>();
@@ -247,6 +267,11 @@ async function coupleDetail(id: string) {
       const p = s[k] && pathOf(s[k]);
       if (p) owners.set(p, { type: "snap", label: s.kind === "voice" ? "Nota de voz del chat" : "Instantánea", detail: s.viewed_at ? "Vista" : "Sin abrir", by: names.get(s.sender) || null, at: s.created_at });
     });
+  });
+  capRows.forEach((r: any) => {
+    const p = r.photo_url && pathOf(r.photo_url);
+    const cap = r.capsules || {};
+    if (p) owners.set(p, { type: "capsule", label: cap.title || "Cápsula del tiempo", detail: cap.open_at && new Date(cap.open_at).getTime() > Date.now() ? "Sellada" : "Abierta", by: names.get(cap.created_by) || null, at: cap.created_at || null });
   });
   const signed = new Map<string, string>();
   for (let i = 0; i < files.length; i += 100) {
@@ -349,14 +374,15 @@ async function selectStrict(table: string, columns: string) {
 }
 
 async function cleanUnused() {
-  const [couples, memories, snaps, rootItems] = await Promise.all([
+  const [couples, memories, snaps, rootItems, capRows] = await Promise.all([
     selectStrict("couples", "id"),
     selectStrict("memories", "photo_url, voice_url"),
     selectStrict("snaps", "photo_url, voice_url"),
-    listFolder("")
+    listFolder(""),
+    capsuleRefs()
   ]);
   const ids = new Set(couples.map((c: any) => c.id));
-  const refs = refSet([...memories, ...snaps]);
+  const refs = refSet([...memories, ...snaps, ...capRows]);
   const cutoff = Date.now() - UNUSED_GRACE_MS;
   const folders = rootItems.filter((it) => !it.id).map((it) => it.name);
   const doomed: FileRow[] = [];

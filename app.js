@@ -4289,116 +4289,213 @@ function gGlint(id, clip, h = 220) {
   return `<g clip-path="url(#${id})"><rect class="sk-glint" x="-60" y="-10" width="26" height="${h}" fill="#fff" opacity=".55" transform="skewX(-22)"/></g>`;
 }
 
-function gRose(id, cx, cy, r, c) {
-  return `<g class="sk-bloom" style="transform-origin:${cx}px ${cy + r}px">
-    <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id})"/>
-    <path d="M${cx - r * 0.92} ${cy + r * 0.05} C${cx - r * 0.8} ${cy + r * 0.85} ${cx + r * 0.55} ${cy + r * 1.05} ${cx + r * 0.95} ${cy + r * 0.15} C${cx + r * 0.45} ${cy + r * 0.65} ${cx - r * 0.35} ${cy + r * 0.62} ${cx - r * 0.92} ${cy + r * 0.05}Z" fill="${c[2]}" opacity=".55"/>
-    <path d="M${cx - r * 0.7} ${cy - r * 0.2} C${cx - r * 0.55} ${cy + r * 0.45} ${cx + r * 0.4} ${cy + r * 0.55} ${cx + r * 0.72} ${cy - r * 0.08} C${cx + r * 0.25} ${cy + r * 0.25} ${cx - r * 0.3} ${cy + r * 0.2} ${cx - r * 0.7} ${cy - r * 0.2}Z" fill="${c[0]}" opacity=".7"/>
-    <path d="M${cx - r * 0.42} ${cy - r * 0.18} C${cx - r * 0.42} ${cy - r * 0.62} ${cx + r * 0.42} ${cy - r * 0.62} ${cx + r * 0.42} ${cy - r * 0.18} C${cx + r * 0.42} ${cy + r * 0.2} ${cx - r * 0.42} ${cy + r * 0.2} ${cx - r * 0.42} ${cy - r * 0.18}Z" fill="${c[2]}" opacity=".55"/>
-    <path d="M${cx - r * 0.22} ${cy - r * 0.25} C${cx - r * 0.1} ${cy - r * 0.5} ${cx + r * 0.3} ${cy - r * 0.42} ${cx + r * 0.22} ${cy - r * 0.12} C${cx + r * 0.12} ${cy + r * 0.08} ${cx - r * 0.18} ${cy + r * 0.02} ${cx - r * 0.05} ${cy - r * 0.2}" fill="none" stroke="${c[3]}" stroke-width="${Math.max(1.4, r * 0.08)}" stroke-linecap="round" opacity=".55"/>
-    <ellipse cx="${cx - r * 0.45}" cy="${cy - r * 0.5}" rx="${r * 0.22}" ry="${r * 0.12}" transform="rotate(-35 ${cx - r * 0.45} ${cy - r * 0.5})" fill="#fff" opacity=".55"/>
+function gBlurs(id) {
+  return [1, 2, 4, 8].map((b) => `<filter id="${id}b${b}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${b === 1 ? 1.2 : b}"/></filter>`).join("");
+}
+
+function gFur(id, freq = 0.32, scale = 4.5, seed = 4) {
+  return `<filter id="${id}fur" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="1" seed="${seed}" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="${scale}" xChannelSelector="R" yChannelSelector="G" result="d"/>
+    <feTurbulence type="fractalNoise" baseFrequency="${freq * 1.7}" numOctaves="2" seed="${seed + 5}" result="m"/>
+    <feColorMatrix in="m" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.8 0.42" result="a"/>
+    <feComposite in="a" in2="d" operator="in" result="t"/>
+    <feMerge><feMergeNode in="d"/><feMergeNode in="t"/></feMerge>
+  </filter>`;
+}
+
+function gShadow(id, cx, cy, rx, ry, op = 0.5) {
+  return `<ellipse class="sk-shadow" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#000" opacity="${op}" filter="url(#${id}b4)"/>`;
+}
+
+const HEART_D = "M100 170 C58 143 22 114 22 75 C22 46 44 28 69 28 C84 28 95 37 100 49 C105 37 116 28 131 28 C156 28 178 46 178 75 C178 114 142 143 100 170Z";
+
+function gSatin(path, base, light, dark, w, id) {
+  return `<path d="${path}" fill="none" stroke="${dark}" stroke-width="${w + 4}" stroke-linecap="butt"/>
+    <path d="${path}" fill="none" stroke="${base}" stroke-width="${w}" stroke-linecap="butt"/>
+    <path d="${path}" fill="none" stroke="${light}" stroke-width="${w * 0.28}" opacity=".85" transform="translate(0 ${-w * 0.2})" filter="url(#${id}b1)"/>
+    <path d="${path}" fill="none" stroke="${dark}" stroke-width="${w * 0.22}" opacity=".55" transform="translate(0 ${w * 0.3})" filter="url(#${id}b1)"/>`;
+}
+
+function gBow(id, x, y, s, g, dark, light) {
+  const t = (px, py) => `${(x + px * s).toFixed(1)} ${(y + py * s).toFixed(1)}`;
+  return `<g class="sk-bow">
+    <path d="M${t(0, 4)} C${t(-6, 14)} ${t(-14, 34)} ${t(-18, 44)} L${t(-11, 40)} L${t(-8, 49)} C${t(-4, 36)} ${t(0, 18)} ${t(3, 6)}Z" fill="${g}"/>
+    <path d="M${t(0, 4)} C${t(7, 14)} ${t(15, 32)} ${t(20, 42)} L${t(12, 39)} L${t(10, 48)} C${t(6, 34)} ${t(2, 18)} ${t(-3, 6)}Z" fill="${g}"/>
+    <path d="M${t(0, 4)} C${t(-6, 14)} ${t(-14, 34)} ${t(-18, 44)}" fill="none" stroke="${dark}" stroke-width="${1.4 * s}" opacity=".5"/>
+    <path d="M${t(0, 0)} C${t(-6, -26)} ${t(-42, -34)} ${t(-44, -10)} C${t(-45, 8)} ${t(-20, 10)} ${t(0, 0)}Z" fill="${g}"/>
+    <path d="M${t(0, 0)} C${t(6, -26)} ${t(42, -34)} ${t(44, -10)} C${t(45, 8)} ${t(20, 10)} ${t(0, 0)}Z" fill="${g}"/>
+    <path d="M${t(-4, -2)} C${t(-10, -16)} ${t(-30, -20)} ${t(-34, -8)} C${t(-26, -2)} ${t(-14, 0)} ${t(-4, -2)}Z" fill="${dark}" opacity=".6" filter="url(#${id}b2)"/>
+    <path d="M${t(4, -2)} C${t(10, -16)} ${t(30, -20)} ${t(34, -8)} C${t(26, -2)} ${t(14, 0)} ${t(4, -2)}Z" fill="${dark}" opacity=".6" filter="url(#${id}b2)"/>
+    <path d="M${t(-40, -4)} C${t(-36, 6)} ${t(-18, 6)} ${t(-6, 2)}" fill="none" stroke="${dark}" stroke-width="${3 * s}" opacity=".45" filter="url(#${id}b1)"/>
+    <path d="M${t(40, -4)} C${t(36, 6)} ${t(18, 6)} ${t(6, 2)}" fill="none" stroke="${dark}" stroke-width="${3 * s}" opacity=".45" filter="url(#${id}b1)"/>
+    <path d="M${t(-5, -12)} C${t(-12, -26)} ${t(-34, -28)} ${t(-40, -14)}" fill="none" stroke="${light}" stroke-width="${2.8 * s}" stroke-linecap="round" opacity=".9" filter="url(#${id}b1)"/>
+    <path d="M${t(5, -12)} C${t(12, -26)} ${t(34, -28)} ${t(40, -14)}" fill="none" stroke="${light}" stroke-width="${2.2 * s}" stroke-linecap="round" opacity=".6" filter="url(#${id}b1)"/>
+    <ellipse cx="${x}" cy="${y}" rx="${8 * s}" ry="${7 * s}" fill="${g}"/>
+    <ellipse cx="${x + 2 * s}" cy="${y + 2 * s}" rx="${7 * s}" ry="${6 * s}" fill="${dark}" opacity=".35" filter="url(#${id}b1)"/>
+    <ellipse cx="${x - 2.5 * s}" cy="${y - 2.5 * s}" rx="${3 * s}" ry="${1.8 * s}" fill="${light}" opacity=".9"/>
   </g>`;
+}
+
+function gRoseHead(id, cx, cy, r, pal, tilt = 0) {
+  const k = r / 50;
+  const g = `${id}${pal[4]}`;
+  const C = 50;
+  const Y = 44;
+  const sq = 0.6;
+  const pt = (rad, ang, lift) => `${(C + rad * Math.cos(ang) * 0.9).toFixed(1)} ${(Y - lift + rad * Math.sin(ang) * sq).toFixed(1)}`;
+  const petals = [];
+  const N = 10;
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1);
+    const R = 46 * Math.pow(1 - t, 0.75) + 6;
+    const lift = t * 12;
+    const mid = (i * 137.5 * Math.PI) / 180 + 1.2;
+    const span = ((210 - t * 60) * Math.PI) / 180;
+    const a0 = mid - span / 2;
+    const out = [];
+    const inn = [];
+    for (let j = 0; j <= 16; j++) {
+      const u = j / 16;
+      const ang = a0 + span * u;
+      const bulge = 1 + 0.16 * Math.sin(Math.PI * u) - 0.06 * Math.exp(-Math.pow((u - 0.5) / 0.07, 2));
+      out.push(pt(R * bulge, ang, lift));
+      inn.push(pt(R * (0.3 + 0.25 * Math.sin(Math.PI * u)), a0 + span * (0.1 + 0.8 * u), lift + 3));
+    }
+    const d = `M${out.join(" L")} L${inn.reverse().join(" L")}Z`;
+    petals.push(`<path d="${d}" fill="${pal[3]}" opacity=".55" transform="translate(1.5 3)" filter="url(#${id}b2)"/><path d="${d}" fill="url(#${g}r)"/><path d="M${out.join(" L")}" fill="none" stroke="${pal[0]}" stroke-width="${(1.6 - t * 0.6).toFixed(2)}" stroke-linecap="round"/>`);
+  }
+  return `<g transform="translate(${cx - 50 * k} ${cy - 50 * k}) scale(${k}) rotate(${tilt} 50 50)">
+    <radialGradient id="${g}r" gradientUnits="userSpaceOnUse" cx="${C}" cy="${Y}" r="52" gradientTransform="translate(0 ${Y}) scale(1 ${sq}) translate(0 ${-Y})">
+      <stop offset="0" stop-color="${pal[2]}"/><stop offset=".3" stop-color="${pal[1]}"/><stop offset=".8" stop-color="${pal[1]}"/><stop offset="1" stop-color="${pal[0]}"/>
+    </radialGradient>
+    <path d="M8 46 C8 76 28 96 50 96 C72 96 92 76 92 46 C92 64 72 74 50 74 C28 74 8 64 8 46Z" fill="url(#${g})"/>
+    <path d="M8 58 C16 80 34 90 50 92" fill="none" stroke="${pal[0]}" stroke-width="2" opacity=".5"/>
+    <path d="M92 56 C84 78 66 90 50 92" fill="none" stroke="${pal[3]}" stroke-width="7" opacity=".5" filter="url(#${id}b2)"/>
+    ${petals.join("")}
+    <ellipse cx="${C}" cy="${Y - 14}" rx="5" ry="3" fill="${pal[3]}" opacity=".7" filter="url(#${id}b1)"/>
+    <ellipse cx="30" cy="30" rx="10" ry="4" transform="rotate(-20 30 30)" fill="#fff" opacity=".25" filter="url(#${id}b2)"/>
+  </g>`;
+}
+
+function gRoseGrads(id, key, light, mid, dark, back) {
+  return `${gLin(id + key, 0, 0, 0, 1, [[0, light], [0.45, mid], [1, dark]])}${gLin(id + key + "b", 0, 0, 0, 1, [[0, mid], [1, back]])}`;
 }
 
 const STICKER_ART = {
   corazon: (id) => `
     <defs>
-      ${gRad(id + "h", "34%", "28%", "78%", [[0, "#FFA6E6"], [0.42, "#F23CA6"], [0.85, "#B5127A"], [1, "#8E0A5E"]])}
-      ${gRad(id + "d", "72%", "86%", "62%", [[0, "#5E0640", 0.55], [1, "#5E0640", 0]])}
-      ${gLin(id + "r", 0, 0, 0, 1, [[0, "#FFF4B8"], [0.45, "#FAC84A"], [1, "#C98414"]])}
-      ${gLin(id + "k", 0, 0, 1, 0, [[0, "#9C5A08"], [1, "#D28A16"]])}
-      <clipPath id="${id}rc"><path d="M22 112 C62 130 138 122 182 86 L180 68 C136 104 64 112 24 94 Z"/></clipPath>
+      ${gBlurs(id)}
+      ${gRad(id + "h", "30%", "24%", "88%", [[0, "#FF8E9C"], [0.32, "#F2263F"], [0.72, "#BA0B26"], [1, "#6A0010"]])}
+      ${gLin(id + "g", 0, 0, 0, 1, [[0, "#FFE48C"], [0.5, "#EDAA22"], [1, "#B57406"]])}
+      <clipPath id="${id}c"><path d="${HEART_D}"/></clipPath>
     </defs>
+    ${gShadow(id, 100, 184, 54, 8, 0.55)}
     <g class="sk-beat">
-      <path d="M34 108 C18 104 10 94 14 84 C24 90 32 92 42 94 Z" fill="url(#${id}k)"/>
-      <path d="M168 82 C184 76 192 64 188 56 C178 64 170 68 160 70 Z" fill="url(#${id}k)"/>
-      <path d="M100 170 C58 142 26 114 26 76 C26 48 48 30 71 30 C85 30 95 38 100 50 C105 38 115 30 129 30 C152 30 174 48 174 76 C174 114 142 142 100 170Z" fill="url(#${id}h)"/>
-      <path d="M100 170 C58 142 26 114 26 76 C26 48 48 30 71 30 C85 30 95 38 100 50 C105 38 115 30 129 30 C152 30 174 48 174 76 C174 114 142 142 100 170Z" fill="url(#${id}d)"/>
-      <ellipse cx="64" cy="60" rx="22" ry="12" transform="rotate(-38 64 60)" fill="#fff" opacity=".6"/>
-      <ellipse cx="138" cy="48" rx="9" ry="5" transform="rotate(20 138 48)" fill="#fff" opacity=".4"/>
-      <path d="M22 112 C62 130 138 122 182 86 L180 68 C136 104 64 112 24 94 Z" fill="url(#${id}r)"/>
-      <path d="M26 99 C64 116 134 108 178 74" fill="none" stroke="#FFFBE0" stroke-width="3" stroke-linecap="round" opacity=".85"/>
-      <path d="M24 110 C64 126 136 118 181 84" fill="none" stroke="#A8650C" stroke-width="2" opacity=".55"/>
-      ${gGlint(id + "rc")}
+      <path d="${HEART_D}" fill="url(#${id}h)"/>
+      <g clip-path="url(#${id}c)">
+        ${gSatin("M14 84 Q100 124 186 84", "#E9A820", "#FFF1B8", "#8E5A04", 20, id)}
+        <path d="${HEART_D}" fill="none" stroke="#3A0008" stroke-width="26" opacity=".5" transform="translate(9 10)" filter="url(#${id}b8)"/>
+        <path d="M28 98 C40 130 70 152 100 168" fill="none" stroke="#FF8FA0" stroke-width="7" opacity=".55" filter="url(#${id}b2)"/>
+        <ellipse cx="64" cy="58" rx="32" ry="17" transform="rotate(-35 64 58)" fill="#fff" opacity=".3" filter="url(#${id}b8)"/>
+        <path d="M120 112 C112 120 100 124 96 132 C110 130 122 124 130 114Z" fill="#000" opacity=".3" filter="url(#${id}b4)"/>
+        ${gGlint(id + "c")}
+      </g>
+      <ellipse cx="58" cy="54" rx="14" ry="6.5" transform="rotate(-40 58 54)" fill="#fff" opacity=".9" filter="url(#${id}b1)"/>
+      <circle cx="80" cy="42" r="3.2" fill="#fff" opacity=".85"/>
+      <ellipse cx="150" cy="56" rx="7" ry="3.5" transform="rotate(30 150 56)" fill="#fff" opacity=".45" filter="url(#${id}b1)"/>
+      ${gBow(id, 100, 104, 1, `url(#${id}g)`, "#8E5A04", "#FFF4C4")}
     </g>
-    ${gSpark(160, 132, 0.8, "#FFE7A8", "sk-twinkle d2")}${gSpark(36, 36, 0.7, "#FFFFFF")}`,
+    ${gSpark(162, 132, 0.8, "#FFE7A8", "sk-twinkle d2")}${gSpark(36, 36, 0.7, "#FFFFFF")}`,
 
   rosa: (id) => `
     <defs>
-      ${gRad(id + "p", "38%", "30%", "80%", [[0, "#FF7A7A"], [0.5, "#E8192E"], [1, "#8C0716"]])}
-      ${gLin(id + "l", 0, 0, 1, 0, [[0, "#F0414F"], [1, "#B30E1F"]])}
-      ${gLin(id + "r", 0, 0, 1, 0, [[0, "#B10C1C"], [1, "#7A0612"]])}
-      ${gLin(id + "g", 0, 0, 1, 1, [[0, "#7DEA74"], [0.5, "#33B84A"], [1, "#137A2A"]])}
-      ${gLin(id + "s", 0, 0, 1, 0, [[0, "#2C9A3C"], [0.5, "#58D062"], [1, "#1D7A2E"]])}
+      ${gBlurs(id)}
+      ${gRoseGrads(id, "cup", "#F43A52", "#C8102C", "#6E0412", "#7A0616")}
+      ${gLin(id + "st", 0, 0, 1, 0, [[0, "#1E6A2A"], [0.45, "#5BBF5E"], [1, "#165A22"]])}
+      ${gLin(id + "lf", 0, 0, 1, 1, [[0, "#8BE07E"], [0.45, "#3AA24A"], [1, "#145E24"]])}
     </defs>
+    ${gShadow(id, 104, 188, 30, 5, 0.5)}
     <g class="sk-sway">
-      <path d="M100 124 C101 146 97 164 90 190" fill="none" stroke="url(#${id}s)" stroke-width="9" stroke-linecap="round"/>
-      <g class="sk-leaf-r"><path d="M97 152 C114 132 144 130 156 140 C140 158 116 162 97 152Z" fill="url(#${id}g)"/><path d="M100 151 C118 146 136 142 150 141" fill="none" stroke="#1A7A2C" stroke-width="2" opacity=".6"/></g>
+      <path d="M101 118 C104 142 99 166 92 190" fill="none" stroke="url(#${id}st)" stroke-width="8" stroke-linecap="round"/>
+      <path d="M100 146 L94 141 L101 140Z M98 168 L104 163 L97 161Z" fill="#2E8A3A"/>
+      <g class="sk-leaf-r">
+        <path d="M100 150 C112 130 142 124 160 134 C150 156 122 164 100 150Z" fill="url(#${id}lf)"/>
+        <path d="M100 150 C122 144 142 138 158 135" fill="none" stroke="#165A22" stroke-width="1.8" opacity=".7"/>
+        <path d="M118 144 L124 136 M132 141 L138 132 M144 138 L150 131" stroke="#165A22" stroke-width="1.2" opacity=".5"/>
+        <path d="M104 148 C118 134 138 130 152 134" fill="none" stroke="#C8FFB8" stroke-width="2" opacity=".55" filter="url(#${id}b1)"/>
+      </g>
+      <path d="M98 172 C84 158 58 156 44 166 C56 182 82 184 98 172Z" fill="url(#${id}lf)"/>
+      <path d="M98 172 C80 168 62 166 48 167" fill="none" stroke="#165A22" stroke-width="1.8" opacity=".7"/>
       <g class="sk-bud">
-        <path d="M60 70 C56 40 80 18 100 22 C120 18 144 40 140 70 C140 104 122 128 100 130 C78 128 60 104 60 70Z" fill="url(#${id}p)"/>
-        <path d="M76 40 C86 30 114 30 124 40 C116 50 106 54 100 54 C94 54 84 50 76 40Z" fill="#6A0410" opacity=".75"/>
-        <path d="M86 42 C92 36 108 36 114 42 C108 48 92 48 86 42Z" fill="#C3102A"/>
-        <path d="M138 72 C136 108 118 128 100 130 C112 112 118 88 110 56 C122 58 133 64 138 72Z" fill="url(#${id}r)"/>
-        <path d="M62 74 C66 108 86 128 104 128 C90 112 84 90 92 58 C80 60 68 66 62 74Z" fill="url(#${id}l)"/>
-        <path d="M92 58 C86 84 90 108 104 128" fill="none" stroke="#FF8A8A" stroke-width="2.4" opacity=".55"/>
-        <ellipse cx="76" cy="76" rx="6" ry="17" transform="rotate(14 76 76)" fill="#fff" opacity=".4"/>
-        <ellipse cx="94" cy="32" rx="9" ry="3.6" fill="#fff" opacity=".35"/>
-        <path d="M100 128 C84 132 68 124 58 110 C74 114 86 116 96 118Z" fill="url(#${id}g)"/>
-        <path d="M100 128 C116 132 132 124 142 110 C126 114 114 116 104 118Z" fill="url(#${id}g)"/>
-        <path d="M100 132 C92 124 92 112 100 104 C108 112 108 124 100 132Z" fill="url(#${id}g)"/>
-        <circle class="sk-dew" cx="124" cy="92" r="4.5" fill="#fff" opacity=".85"/>
+        <path d="M100 112 C88 118 72 116 64 106 C78 108 90 108 98 104Z M100 112 C112 118 128 116 136 106 C122 108 110 108 102 104Z" fill="#2E8F3C"/>
+        ${gRoseHead(id, 100, 66, 50, ["#FF6A7C", "#D81A33", "#8E0718", "#4A020C", "cup"])}
+        <circle class="sk-dew" cx="126" cy="94" r="3.6" fill="#fff" opacity=".9"/>
+        <circle cx="74" cy="88" r="2.2" fill="#fff" opacity=".7"/>
       </g>
     </g>
-    ${gSpark(150, 52, 0.75, "#FFFFFF")}${gSpark(46, 132, 0.6, "#FFD6D6", "sk-twinkle d2")}`,
+    ${gSpark(156, 40, 0.75, "#FFFFFF")}${gSpark(44, 124, 0.6, "#FFD6D6", "sk-twinkle d2")}`,
 
   carta: (id) => `
     <defs>
-      ${gLin(id + "b", 0, 0, 0, 1, [[0, "#FFFFFF"], [1, "#F6D7E3"]])}
-      ${gLin(id + "f", 0, 0, 0, 1, [[0, "#FFE3EE"], [1, "#F3B6CC"]])}
-      ${gLin(id + "i", 0, 0, 0, 1, [[0, "#F08CB0"], [1, "#D9608C"]])}
-      ${gRad(id + "s", "35%", "30%", "75%", [[0, "#FF7A86"], [0.55, "#E2142E"], [1, "#940A1C"]])}
-      ${gLin(id + "p", 0, 0, 0, 1, [[0, "#FFFDF6"], [1, "#F4E8D6"]])}
+      ${gBlurs(id)}
+      ${gLin(id + "e", 0, 0, 1, 1, [[0, "#FFFDF8"], [0.6, "#F6EBDD"], [1, "#E2CDB6"]])}
+      ${gLin(id + "f", 0, 0, 0, 1, [[0, "#FFFFFF"], [1, "#EFE0CE"]])}
+      ${gLin(id + "in", 0, 0, 0, 1, [[0, "#C98C9A"], [1, "#E9C4CC"]])}
+      ${gRad(id + "w", "36%", "30%", "75%", [[0, "#F0485A"], [0.55, "#B30F24"], [1, "#6A0512"]])}
+      ${gLin(id + "p", 0, 0, 0, 1, [[0, "#FFFFFF"], [1, "#F3EADF"]])}
     </defs>
+    ${gShadow(id, 104, 170, 70, 8, 0.55)}
     <g class="sk-float">
-      <path d="M34 78 L100 40 L166 78 Z" fill="url(#${id}i)" class="sk-back-flap"/>
-      <g class="sk-letter">
-        <rect x="52" y="52" width="96" height="70" rx="6" fill="url(#${id}p)"/>
-        <rect x="64" y="66" width="52" height="5" rx="2.5" fill="#E9C9D6"/>
-        <rect x="64" y="78" width="70" height="5" rx="2.5" fill="#E9C9D6"/>
-        <rect x="64" y="90" width="44" height="5" rx="2.5" fill="#E9C9D6"/>
-      </g>
-      <rect x="34" y="76" width="132" height="84" rx="10" fill="url(#${id}b)"/>
-      <path d="M34 156 L92 112 Q100 106 108 112 L166 156 Z" fill="#F7DCE7"/>
-      <path class="sk-flap" d="M34 80 L94 122 Q100 126 106 122 L166 80 Q166 76 160 76 L40 76 Q34 76 34 80Z" fill="url(#${id}f)"/>
-      <path d="M40 84 L96 122" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/>
-      <g class="sk-seal">
-        <circle cx="100" cy="120" r="17" fill="url(#${id}s)"/>
-        <path d="M100 130 C90 124 88 118 90 114 C92 110 98 110 100 115 C102 110 108 110 110 114 C112 118 110 124 100 130Z" fill="#FFB3BE" opacity=".9"/>
-        <ellipse cx="93" cy="111" rx="5" ry="3" transform="rotate(-30 93 111)" fill="#fff" opacity=".55"/>
+      <g transform="rotate(-6 100 110)">
+        <path class="sk-back-flap" d="M30 80 L100 38 L170 80 Z" fill="url(#${id}in)"/>
+        <g class="sk-letter">
+          <rect x="48" y="52" width="104" height="72" rx="3" fill="url(#${id}p)"/>
+          <path d="M60 68 H124 M60 80 H136 M60 92 H112" stroke="#C9A6AE" stroke-width="3" stroke-linecap="round"/>
+          <path d="M132 60 C128 56 124 58 126 62 C127 65 132 68 132 68 C132 68 137 65 138 62 C140 58 136 56 132 60Z" fill="#E23B57"/>
+        </g>
+        <rect x="30" y="78" width="140" height="86" rx="5" fill="url(#${id}e)"/>
+        <path d="M30 162 L92 118 Q100 112 108 118 L170 162" fill="none" stroke="#D9C2A8" stroke-width="2"/>
+        <path d="M32 160 L94 120 Q100 116 106 120 L168 160 Z" fill="#000" opacity=".05"/>
+        <path d="M34 92 L94 132 Q100 136 106 132 L166 92" fill="none" stroke="#000" stroke-width="7" opacity=".16" filter="url(#${id}b4)"/>
+        <path class="sk-flap" d="M30 82 L94 126 Q100 130 106 126 L170 82 Q170 78 165 78 L35 78 Q30 78 30 82Z" fill="url(#${id}f)"/>
+        <path d="M36 84 L96 124" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>
+        <g class="sk-seal">
+          <circle cx="100" cy="128" r="19" fill="#000" opacity=".35" filter="url(#${id}b2)" transform="translate(2 3)"/>
+          <path d="M100 108 C106 108 108 111 112 112 C117 114 118 118 119 122 C121 127 119 131 117 135 C115 140 110 142 105 145 C101 147 96 146 92 144 C86 142 83 138 81 133 C79 128 80 123 82 119 C84 113 89 110 94 109 C96 108 98 108 100 108Z" fill="url(#${id}w)"/>
+          <circle cx="100" cy="127" r="12" fill="none" stroke="#6A0512" stroke-width="2" opacity=".55"/>
+          <path d="M100 135 C92 130 90 125 92 121 C94 117 99 118 100 122 C101 118 106 117 108 121 C110 125 108 130 100 135Z" fill="#7E0716"/>
+          <path d="M100 136 C92 131 90 126 92 122" fill="none" stroke="#F06A7A" stroke-width="1.4" opacity=".8" transform="translate(0.8 0.8)"/>
+          <ellipse cx="92" cy="115" rx="5" ry="2.6" transform="rotate(-30 92 115)" fill="#fff" opacity=".55" filter="url(#${id}b1)"/>
+        </g>
       </g>
     </g>
     <g class="sk-rise">
-      <path d="M100 52 C94 48 92 44 94 41 C96 38 99 39 100 42 C101 39 104 38 106 41 C108 44 106 48 100 52Z" fill="#FF5C8A"/>
+      <path d="M100 50 C93 45 91 40 93 37 C95 34 99 35 100 38 C101 35 105 34 107 37 C109 40 107 45 100 50Z" fill="#FF5C7A"/>
     </g>
-    ${gSpark(160, 50, 0.75, "#FFFFFF")}${gSpark(40, 58, 0.6, "#FFD1E0", "sk-twinkle d2")}`,
+    ${gSpark(162, 52, 0.75, "#FFFFFF")}${gSpark(38, 58, 0.6, "#FFD1E0", "sk-twinkle d2")}`,
 
   regalo: (id) => `
     <defs>
-      ${gLin(id + "bf", 0, 0, 0, 1, [[0, "#FFC948"], [1, "#F08A12"]])}
-      ${gLin(id + "bs", 0, 0, 0, 1, [[0, "#E98C12"], [1, "#B35606"]])}
-      ${gLin(id + "lt", 0, 0, 1, 1, [[0, "#FFE98C"], [1, "#FFC33C"]])}
-      ${gLin(id + "lf", 0, 0, 0, 1, [[0, "#FFBD3A"], [1, "#EC8A10"]])}
-      ${gLin(id + "ls", 0, 0, 0, 1, [[0, "#DA7E0C"], [1, "#AA5208"]])}
-      ${gLin(id + "r", 0, 0, 0, 1, [[0, "#FF6464"], [1, "#D01826"]])}
-      ${gLin(id + "rd", 0, 0, 0, 1, [[0, "#D52632"], [1, "#8E0E16"]])}
-      ${gRad(id + "bw", "40%", "35%", "70%", [[0, "#FF7C7C"], [0.6, "#E3202E"], [1, "#A40F1A"]])}
+      ${gBlurs(id)}
+      ${gLin(id + "bf", 0, 0, 0, 1, [[0, "#F03246"], [1, "#A80E20"]])}
+      ${gLin(id + "bs", 0, 0, 0, 1, [[0, "#B4142A"], [1, "#6E0614"]])}
+      ${gLin(id + "lt", 0, 0, 1, 1, [[0, "#FF7A86"], [1, "#E5243A"]])}
+      ${gLin(id + "lf", 0, 0, 0, 1, [[0, "#E8283E"], [1, "#B2132A"]])}
+      ${gLin(id + "ls", 0, 0, 0, 1, [[0, "#A8122A"], [1, "#78081A"]])}
+      ${gLin(id + "r", 0, 0, 1, 0, [[0, "#C9870A"], [0.45, "#FFE08A"], [1, "#D99A16"]])}
+      ${gLin(id + "rd", 0, 0, 1, 0, [[0, "#9C6406"], [0.5, "#D9A32A"], [1, "#8E5804"]])}
+      ${gRad(id + "bw", "38%", "30%", "75%", [[0, "#FFF2B8"], [0.45, "#F2B731"], [1, "#9C6406"]])}
     </defs>
+    ${gShadow(id, 104, 180, 64, 9, 0.55)}
     <g class="sk-hop">
       <path d="M46 112 L108 124 L108 180 L50 168 Z" fill="url(#${id}bf)"/>
       <path d="M108 124 L158 108 L154 164 L108 180 Z" fill="url(#${id}bs)"/>
       <path d="M72 117 L84 119.4 L84 175 L73 172.8 Z" fill="url(#${id}r)"/>
       <path d="M128 117.6 L138 114.4 L136 169.6 L128 173 Z" fill="url(#${id}rd)"/>
-      <path d="M54 124 L54 160" stroke="#FFE7A6" stroke-width="4" stroke-linecap="round" opacity=".6"/>
+      <path d="M46 112 L108 124 L158 108 L158 118 L108 134 L46 122Z" fill="#000" opacity=".35" filter="url(#${id}b4)"/>
+      <path d="M108 124 L108 180" stroke="#FF8A96" stroke-width="1.5" opacity=".5"/>
+      <path d="M54 126 L56 160" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".18" filter="url(#${id}b2)"/>
       <g class="sk-lid">
         <path d="M38 92 L106 106 L106 124 L40 110 Z" fill="url(#${id}lf)"/>
         <path d="M106 106 L166 88 L166 104 L106 124 Z" fill="url(#${id}ls)"/>
@@ -4407,289 +4504,376 @@ const STICKER_ART = {
         <path d="M128 99.4 L140 95.8 L140 112.7 L128 116.7 Z" fill="url(#${id}rd)"/>
         <path d="M70 98.6 L82 101 L142.7 83.8 L131 81.6 Z" fill="url(#${id}r)"/>
         <path d="M128 99.4 L140 95.8 L73.2 82.9 L60.7 86.1 Z" fill="url(#${id}r)"/>
-        <path d="M44 94 L100 105.5" stroke="#FFF3C4" stroke-width="3" stroke-linecap="round" opacity=".8"/>
-        <g class="sk-bow">
-          <path d="M102 90 C84 62 54 54 58 74 C61 88 86 92 102 90Z" fill="url(#${id}bw)"/>
-          <path d="M102 90 C118 60 152 52 148 72 C145 88 120 92 102 90Z" fill="url(#${id}bw)"/>
-          <path d="M100 88 C88 74 72 68 68 74 C72 80 86 86 100 88Z" fill="#8E0E16" opacity=".45"/>
-          <path d="M104 88 C116 72 134 66 138 72 C134 80 118 86 104 88Z" fill="#8E0E16" opacity=".45"/>
-          <ellipse cx="102" cy="89" rx="12" ry="9" fill="url(#${id}bw)"/>
-          <ellipse cx="98" cy="86" rx="4.5" ry="2.6" fill="#fff" opacity=".6"/>
-          <ellipse cx="66" cy="66" rx="5" ry="2.6" transform="rotate(-25 66 66)" fill="#fff" opacity=".55"/>
-        </g>
+        <path d="M40 92.5 L105 106" stroke="#FFB0B8" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+        <path d="M106 106 L106 124" stroke="#5A0410" stroke-width="1.2" opacity=".5"/>
+        <ellipse cx="102" cy="96" rx="26" ry="10" fill="#000" opacity=".3" filter="url(#${id}b4)"/>
+        ${gBow(id, 102, 88, 1.05, `url(#${id}bw)`, "#8E5804", "#FFF6CC")}
       </g>
     </g>
-    ${gSpark(164, 56, 0.8, "#FFF2B8")}${gSpark(34, 140, 0.6, "#FFFFFF", "sk-twinkle d2")}`,
+    ${gSpark(166, 56, 0.8, "#FFF2B8")}${gSpark(32, 140, 0.6, "#FFFFFF", "sk-twinkle d2")}`,
 
   pastel: (id) => {
-    const berries = [];
-    for (let i = 0; i <= 8; i++) {
-      const a = Math.PI * (0.05 + (0.9 * i) / 8);
-      berries.push([100 + 50 * Math.cos(a), 100 + 15 * Math.sin(a), 7.2]);
+    const rosettes = [];
+    for (let i = 0; i <= 10; i++) {
+      const a = Math.PI * (0.02 + (0.96 * i) / 10);
+      rosettes.push([100 + 52 * Math.cos(a), 102 + 16 * Math.sin(a)]);
     }
     const back = [];
-    for (let i = 1; i <= 5; i++) {
-      const a = Math.PI + Math.PI * (i / 6);
-      back.push([100 + 48 * Math.cos(a), 100 + 14 * Math.sin(a), 5.4]);
+    for (let i = 1; i <= 6; i++) {
+      const a = Math.PI + Math.PI * (i / 7);
+      back.push([100 + 50 * Math.cos(a), 102 + 15 * Math.sin(a)]);
     }
-    const drops = [];
-    for (let i = 0; i <= 6; i++) {
-      const a = Math.PI * (0.1 + (0.8 * i) / 6);
-      drops.push([100 + 54 * Math.cos(a), 146 + 12 * Math.sin(a)]);
-    }
-    const b = ([x, y, r]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="url(#${id}b)"/><circle cx="${(x - r * 0.35).toFixed(1)}" cy="${(y - r * 0.4).toFixed(1)}" r="${(r * 0.3).toFixed(1)}" fill="#fff" opacity=".75"/>`;
+    const ros = ([x, y], s = 1) => `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${s})">
+      <circle r="7.5" fill="url(#${id}cr)"/><path d="M-4 -1 C-2 -5 3 -5 4 -1 C3 3 -2 3 -2 0 C-2 -2 1 -2 1 0" fill="none" stroke="#D8C6CE" stroke-width="1.3"/>
+    </g>`;
+    const berry = (x, y, r, rot) => `<g transform="translate(${x} ${y}) rotate(${rot})">
+      <path d="M0 ${r * 1.15} C${-r * 1.1} ${r * 0.4} ${-r * 1.05} ${-r * 0.7} 0 ${-r * 0.75} C${r * 1.05} ${-r * 0.7} ${r * 1.1} ${r * 0.4} 0 ${r * 1.15}Z" fill="url(#${id}sb)"/>
+      ${[[-0.4, -0.2], [0.35, -0.25], [0, 0.15], [-0.3, 0.45], [0.3, 0.45], [0, 0.75], [-0.6, 0.15], [0.6, 0.12]].map(([a, b]) => `<ellipse cx="${(a * r).toFixed(1)}" cy="${(b * r).toFixed(1)}" rx=".9" ry="1.3" fill="#FFE28A"/>`).join("")}
+      <path d="M0 ${-r * 0.7} L${-r * 0.8} ${-r * 1.05} L${-r * 0.3} ${-r * 0.75} L0 ${-r * 1.25} L${r * 0.3} ${-r * 0.75} L${r * 0.8} ${-r * 1.05}Z" fill="#3FA046"/>
+      <ellipse cx="${-r * 0.35}" cy="${-r * 0.2}" rx="${r * 0.22}" ry="${r * 0.4}" fill="#fff" opacity=".55"/>
+    </g>`;
     const candle = (x, y, d) => `
-      <rect x="${x - 5}" y="${y}" width="10" height="30" rx="4" fill="url(#${id}c)"/>
-      <path d="M${x - 5} ${y + 8} L${x + 5} ${y + 4} M${x - 5} ${y + 18} L${x + 5} ${y + 14}" stroke="#FF8FB1" stroke-width="2.4" opacity=".75"/>
-      <line x1="${x}" y1="${y}" x2="${x}" y2="${y - 5}" stroke="#4A3528" stroke-width="2" stroke-linecap="round"/>
-      <circle class="sk-glow" cx="${x}" cy="${y - 13}" r="15" fill="url(#${id}g)" style="animation-delay:${d}s"/>
-      <path class="sk-flame" style="animation-delay:${d}s" d="M${x} ${y - 26} C${x + 7} ${y - 16} ${x + 7} ${y - 6} ${x} ${y - 4} C${x - 7} ${y - 6} ${x - 7} ${y - 16} ${x} ${y - 26}Z" fill="url(#${id}fl)"/>`;
+      <rect x="${x - 4.5}" y="${y}" width="9" height="30" rx="2" fill="url(#${id}c)"/>
+      <path d="M${x - 4.5} ${y + 6} L${x + 4.5} ${y + 2} M${x - 4.5} ${y + 14} L${x + 4.5} ${y + 10} M${x - 4.5} ${y + 22} L${x + 4.5} ${y + 18}" stroke="#F0609A" stroke-width="2.6"/>
+      <line x1="${x}" y1="${y}" x2="${x}" y2="${y - 5}" stroke="#3A2A20" stroke-width="1.6" stroke-linecap="round"/>
+      <circle class="sk-glow" cx="${x}" cy="${y - 13}" r="16" fill="url(#${id}g)" style="animation-delay:${d}s"/>
+      <path class="sk-flame" style="animation-delay:${d}s" d="M${x} ${y - 27} C${x + 7} ${y - 16} ${x + 6.5} ${y - 6} ${x} ${y - 4} C${x - 6.5} ${y - 6} ${x - 7} ${y - 16} ${x} ${y - 27}Z" fill="url(#${id}fl)"/>`;
     return `
     <defs>
-      ${gLin(id + "s", 0, 0, 1, 0, [[0, "#DCD3E2"], [0.3, "#FFFFFF"], [0.75, "#F2EDF4"], [1, "#C9BCD2"]])}
-      ${gRad(id + "t", "45%", "35%", "70%", [[0, "#FFFFFF"], [1, "#EFE8F2"]])}
-      ${gRad(id + "b", "38%", "35%", "70%", [[0, "#FF6F7E"], [0.6, "#E01A36"], [1, "#9C0A20"]])}
-      ${gLin(id + "c", 0, 0, 1, 0, [[0, "#F3EEF6"], [0.5, "#FFFFFF"], [1, "#D9D0E0"]])}
-      ${gRad(id + "fl", "50%", "70%", "60%", [[0, "#FFFFFF"], [0.35, "#FFF07A"], [0.75, "#FFB21E"], [1, "#FF7A00"]])}
-      ${gRad(id + "g", "50%", "50%", "50%", [[0, "#FFE58A", 0.7], [1, "#FFE58A", 0]])}
-      ${gLin(id + "p", 0, 0, 0, 1, [[0, "#F2EDF6"], [1, "#B9AEC4"]])}
+      ${gBlurs(id)}
+      ${gLin(id + "s", 0, 0, 1, 0, [[0, "#B98E73"], [0.25, "#F4DCC8"], [0.55, "#FFF3E8"], [1, "#9E7058"]])}
+      ${gLin(id + "fr", 0, 0, 1, 0, [[0, "#D9C6CE"], [0.3, "#FFFFFF"], [0.7, "#FAF3F6"], [1, "#C7B2BC"]])}
+      ${gRad(id + "t", "42%", "35%", "70%", [[0, "#FFFFFF"], [1, "#EFE2E8"]])}
+      ${gRad(id + "cr", "38%", "32%", "70%", [[0, "#FFFFFF"], [1, "#E6D7DD"]])}
+      ${gRad(id + "sb", "34%", "30%", "75%", [[0, "#FF6A70"], [0.6, "#D8132C"], [1, "#86071A"]])}
+      ${gLin(id + "c", 0, 0, 1, 0, [[0, "#E8DEEA"], [0.5, "#FFFFFF"], [1, "#CFC2D6"]])}
+      ${gRad(id + "fl", "50%", "72%", "62%", [[0, "#FFFFFF"], [0.32, "#FFF27A"], [0.72, "#FFB21E"], [1, "#FF7000"]])}
+      ${gRad(id + "g", "50%", "50%", "50%", [[0, "#FFE58A", 0.75], [1, "#FFE58A", 0]])}
+      ${gLin(id + "pl", 0, 0, 0, 1, [[0, "#FFFFFF"], [0.5, "#E9E4EE"], [1, "#B9B0C4"]])}
+      <clipPath id="${id}sc"><path d="M46 102 L46 146 C46 166 154 166 154 146 L154 102Z"/></clipPath>
     </defs>
+    ${gShadow(id, 100, 176, 76, 9, 0.55)}
     <g class="sk-cake">
-      <ellipse cx="100" cy="160" rx="70" ry="18" fill="url(#${id}p)"/>
-      <path d="M44 100 L44 148 C44 168 156 168 156 148 L156 100 Z" fill="url(#${id}s)"/>
-      ${drops.map(([x, y]) => `<path d="M${(x - 6).toFixed(1)} ${(y - 10).toFixed(1)} C${(x - 6).toFixed(1)} ${(y - 2).toFixed(1)} ${(x + 6).toFixed(1)} ${(y - 2).toFixed(1)} ${(x + 6).toFixed(1)} ${(y - 10).toFixed(1)} C${(x + 3).toFixed(1)} ${(y - 4).toFixed(1)} ${(x - 3).toFixed(1)} ${(y - 4).toFixed(1)} ${(x - 6).toFixed(1)} ${(y - 10).toFixed(1)}Z" fill="#E8203A" opacity=".85"/>`).join("")}
-      <ellipse cx="100" cy="100" rx="56" ry="17" fill="url(#${id}t)"/>
-      ${back.map(b).join("")}
-      ${candle(100, 66, 0.3)}${candle(78, 74, 0)}${candle(122, 74, 0.6)}
-      ${berries.map(b).join("")}
-      <path d="M52 112 L52 146" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>
+      <ellipse cx="100" cy="160" rx="72" ry="17" fill="url(#${id}pl)"/>
+      <ellipse cx="100" cy="157" rx="62" ry="12" fill="#D8D1E0"/>
+      <path d="M46 102 L46 146 C46 166 154 166 154 146 L154 102 Z" fill="url(#${id}s)"/>
+      <g clip-path="url(#${id}sc)">
+        <rect x="46" y="124" width="108" height="9" fill="#E4405A" opacity=".85"/>
+        <rect x="46" y="126" width="108" height="3" fill="#FF8A9A" opacity=".7"/>
+        <path d="M46 112 C60 122 70 110 82 122 C94 132 104 112 118 124 C130 134 140 114 154 120 L154 102 L46 102Z" fill="url(#${id}fr)"/>
+        <path d="M130 104 L154 104 L154 166 L136 166Z" fill="#000" opacity=".18" filter="url(#${id}b4)"/>
+      </g>
+      <ellipse cx="100" cy="102" rx="54" ry="16" fill="url(#${id}t)"/>
+      ${back.map((p) => ros(p, 0.85)).join("")}
+      ${berry(88, 92, 9, -14)}${berry(112, 90, 8.5, 12)}${berry(100, 99, 9.5, 2)}
+      ${candle(100, 62, 0.3)}${candle(80, 70, 0)}${candle(121, 70, 0.6)}
+      ${rosettes.map((p) => ros(p)).join("")}
+      <path d="M52 132 L53 148" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".5" filter="url(#${id}b1)"/>
     </g>
-    ${gSpark(166, 60, 0.7, "#FFF2B8")}${gSpark(32, 70, 0.6, "#FFFFFF", "sk-twinkle d2")}`;
+    ${gSpark(168, 58, 0.7, "#FFF2B8")}${gSpark(30, 70, 0.6, "#FFFFFF", "sk-twinkle d2")}`;
   },
 
   ramo: (id) => {
-    const pink = ["#FFB3D1", "#E83C84", "#9E1250", "#B71A5E"];
-    const yel = ["#FFF1A0", "#F7B92E", "#B8700C", "#C77C0E"];
-    const mag = ["#FF9EC0", "#D9246A", "#8A0E3F", "#A0144A"];
+    const red = ["#FF7088", "#D81A33", "#8E0718", "#4A020C", "rr"];
+    const pink = ["#FFD0E0", "#F07AA4", "#B8306A", "#7A0C3C", "rp"];
+    const wht = ["#FFFFFF", "#F2E2EA", "#D4BCC8", "#A88898", "rw"];
+    const gyp = [[58, 52], [64, 44], [52, 60], [146, 50], [140, 42], [152, 60], [100, 28], [92, 32], [110, 34], [76, 36], [126, 34]];
     return `
     <defs>
-      ${gRad(id + "a", "38%", "32%", "75%", [[0, "#FFC2DA"], [0.5, "#EE4D8F"], [1, "#9E1250"]])}
-      ${gRad(id + "y", "38%", "32%", "75%", [[0, "#FFF4B0"], [0.5, "#F9BE34"], [1, "#B8700C"]])}
-      ${gRad(id + "m", "38%", "32%", "75%", [[0, "#FFB0CC"], [0.5, "#DE2C72"], [1, "#8A0E3F"]])}
-      ${gLin(id + "g", 0, 0, 1, 1, [[0, "#86EC7C"], [0.5, "#36B24A"], [1, "#147628"]])}
-      ${gLin(id + "st", 0, 0, 1, 0, [[0, "#2D8F3C"], [0.5, "#5CCB62"], [1, "#1F7A30"]])}
-      ${gLin(id + "w", 0, 0, 0, 1, [[0, "#FFE3F0"], [1, "#F4A9C8"]])}
+      ${gBlurs(id)}
+      ${gRoseGrads(id, "rr", "#F43A52", "#C8102C", "#6E0412", "#7A0616")}
+      ${gRoseGrads(id, "rp", "#FFA6C4", "#EC5A8E", "#9A1450", "#A8185A")}
+      ${gRoseGrads(id, "rw", "#FFFFFF", "#F6EAF0", "#C4A6B4", "#D9C2CC")}
+      ${gLin(id + "pa", 0, 0, 1, 0, [[0, "#C98AA0"], [0.3, "#F6CFDC"], [0.62, "#FFE6EE"], [1, "#B97890"]])}
+      ${gLin(id + "pb", 0, 0, 1, 0, [[0, "#E7B7C6"], [1, "#B36F88"]])}
+      ${gLin(id + "lf", 0, 0, 1, 1, [[0, "#8BE07E"], [0.45, "#3AA24A"], [1, "#145E24"]])}
+      ${gLin(id + "rb", 0, 0, 0, 1, [[0, "#FF7AA8"], [1, "#C0185A"]])}
     </defs>
+    ${gShadow(id, 104, 190, 30, 5, 0.5)}
     <g class="sk-sway">
-      <path d="M104 118 L96 188 M104 118 L108 190 M104 118 L118 186 M104 118 L88 184" stroke="url(#${id}st)" stroke-width="6" stroke-linecap="round"/>
-      <path d="M58 92 C40 80 28 92 30 104 C44 104 54 100 58 92Z" fill="url(#${id}g)"/>
-      <path d="M150 84 C168 70 180 80 178 94 C164 96 154 92 150 84Z" fill="url(#${id}g)"/>
-      <path d="M70 116 C50 116 42 132 48 142 C62 136 70 128 70 116Z" fill="url(#${id}g)"/>
-      <path d="M136 112 C156 110 166 124 160 136 C146 132 138 124 136 112Z" fill="url(#${id}g)"/>
-      <path d="M100 40 C92 24 100 14 110 14 C112 28 108 36 100 40Z" fill="url(#${id}g)"/>
-      <g class="sk-h1">${gRose(id + "y", 76, 62, 22, yel)}</g>
-      <g class="sk-h2">${gRose(id + "a", 124, 56, 22, pink)}</g>
-      <g class="sk-h3">${gRose(id + "m", 60, 98, 18, mag)}</g>
-      <g class="sk-h1">${gRose(id + "y", 140, 92, 20, yel)}</g>
-      <g class="sk-h2">${gRose(id + "a", 100, 88, 25, pink)}</g>
-      <path d="M86 128 C94 120 114 120 122 128 L118 142 C110 136 98 136 90 142 Z" fill="url(#${id}w)"/>
-      <path d="M104 134 C92 126 82 128 82 136 C88 142 98 138 104 134Z M104 134 C116 126 126 128 126 136 C120 142 110 138 104 134Z" fill="#F06BA0"/>
-      <circle cx="104" cy="134" r="5" fill="#E04888"/>
+      <path d="M64 92 L100 186 L136 92 Z" fill="url(#${id}pb)"/>
+      <path d="M40 70 C40 70 62 64 70 92 L100 186 Z" fill="url(#${id}pa)"/>
+      <path d="M160 70 C160 70 138 64 130 92 L100 186 Z" fill="url(#${id}pa)"/>
+      <path d="M58 60 C46 46 30 50 26 60 C38 66 50 66 58 60Z M142 58 C154 44 170 48 174 58 C162 64 150 64 142 58Z M70 40 C64 24 70 14 80 14 C82 26 78 34 70 40Z M132 38 C138 22 132 12 122 12 C120 24 124 32 132 38Z" fill="url(#${id}lf)"/>
+      ${gyp.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${2.6 + (i % 3) * 0.6}" fill="#FFFFFF"/><circle cx="${x + 3}" cy="${y + 2}" r="1.8" fill="#F2E8EE"/>`).join("")}
+      <g class="sk-h1">${gRoseHead(id, 74, 64, 21, pink, -14)}</g>
+      <g class="sk-h2">${gRoseHead(id, 126, 62, 21, wht, 14)}</g>
+      <g class="sk-h3">${gRoseHead(id, 100, 46, 20, red)}</g>
+      <g class="sk-h1">${gRoseHead(id, 100, 80, 26, red)}</g>
+      <path d="M44 72 C60 86 74 92 100 96 C126 92 140 86 156 72 C150 92 128 104 100 106 C72 104 50 92 44 72Z" fill="#000" opacity=".28" filter="url(#${id}b4)"/>
+      <path d="M40 70 C52 78 60 84 70 92 L74 100 C60 92 48 82 40 70Z" fill="#FFF0F5" opacity=".8"/>
+      <path d="M84 142 C92 136 108 136 116 142 L114 152 C106 148 94 148 86 152 Z" fill="url(#${id}rb)"/>
+      ${gBow(id, 100, 144, 0.62, `url(#${id}rb)`, "#8A0E40", "#FFD0E2")}
     </g>
-    ${gSpark(170, 40, 0.75, "#FFFFFF")}${gSpark(30, 60, 0.6, "#FFE3A6", "sk-twinkle d2")}`;
+    ${gSpark(172, 36, 0.75, "#FFFFFF")}${gSpark(28, 92, 0.6, "#FFE3A6", "sk-twinkle d2")}`;
   },
 
   champana: (id) => `
     <defs>
-      ${gLin(id + "b", 0, 0, 1, 0, [[0, "#06301A"], [0.22, "#1F7A3E"], [0.38, "#4CC06E"], [0.55, "#18612F"], [1, "#04220F"]])}
-      ${gLin(id + "f", 0, 0, 1, 0, [[0, "#A86B10"], [0.35, "#FFE9A0"], [0.6, "#E0A92E"], [1, "#8A5508"]])}
-      ${gLin(id + "l", 0, 0, 0, 1, [[0, "#FFF7DE"], [1, "#EAD4A0"]])}
-      ${gLin(id + "c", 0, 0, 1, 0, [[0, "#B98A4E"], [0.5, "#F1D09A"], [1, "#A0743E"]])}
+      ${gBlurs(id)}
+      ${gLin(id + "b", 0, 0, 1, 0, [[0, "#021A0C"], [0.18, "#0D4A24"], [0.3, "#2C8A4C"], [0.36, "#0F5028"], [0.7, "#07331A"], [0.86, "#1C6A38"], [1, "#021A0C"]])}
+      ${gLin(id + "f", 0, 0, 1, 0, [[0, "#8A5508"], [0.3, "#F8DC86"], [0.45, "#FFF4C8"], [0.62, "#D6A02A"], [1, "#7A4A04"]])}
+      ${gLin(id + "l", 0, 0, 1, 0, [[0, "#E2D2A8"], [0.4, "#FFF9E8"], [1, "#D6C294"]])}
+      ${gLin(id + "c", 0, 0, 1, 0, [[0, "#A9783E"], [0.5, "#EDCB93"], [1, "#94672E"]])}
+      ${gRad(id + "fo", "40%", "35%", "70%", [[0, "#FFFFFF"], [1, "#E9F3EC"]])}
     </defs>
+    ${gShadow(id, 112, 182, 52, 8, 0.55)}
     <g class="sk-shake">
-      <g transform="rotate(-32 100 112)">
-        <path d="M78 186 L78 116 C78 100 88 92 92 80 L92 46 L108 46 L108 80 C112 92 122 100 122 116 L122 186 Q122 194 114 194 L86 194 Q78 194 78 186Z" fill="url(#${id}b)"/>
-        <path d="M89 42 L111 42 L112 86 C106 92 94 92 88 86 Z" fill="url(#${id}f)"/>
-        <path d="M88 70 L112 70" stroke="#8A5508" stroke-width="2" opacity=".5"/>
-        <rect x="81" y="128" width="38" height="40" rx="6" fill="url(#${id}l)"/>
-        <rect x="85" y="132" width="30" height="32" rx="4" fill="none" stroke="#D7A93A" stroke-width="2"/>
-        <circle cx="100" cy="148" r="7" fill="#C4202E"/>
-        <path d="M84 108 C82 130 82 160 84 182" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".35"/>
+      <g transform="rotate(-30 100 112)">
+        <path d="M76 190 L76 120 C76 102 86 94 91 80 L91 44 L109 44 L109 80 C114 94 124 102 124 120 L124 190 Q124 198 116 198 L84 198 Q76 198 76 190Z" fill="url(#${id}b)"/>
+        <path d="M82 124 C82 108 88 100 94 88" fill="none" stroke="#B8FFD0" stroke-width="2.5" opacity=".55" filter="url(#${id}b1)"/>
+        <path d="M81 120 L81 186" stroke="#9EF0BC" stroke-width="3.5" stroke-linecap="round" opacity=".55" filter="url(#${id}b1)"/>
+        <path d="M117 124 L117 186" stroke="#6BD08E" stroke-width="2" stroke-linecap="round" opacity=".35"/>
+        <path d="M88 40 L112 40 L113 90 C107 97 93 97 87 90 Z" fill="url(#${id}f)"/>
+        <path d="M88 60 L112 60 M88 74 L112 74" stroke="#8A5508" stroke-width="1.4" opacity=".55"/>
+        <path d="M90 46 L91 88 M96 44 L97 92 M104 44 L103 92" stroke="#FFF4C8" stroke-width=".8" opacity=".6"/>
+        <path d="M78 132 L122 132 L122 170 L78 170Z" fill="url(#${id}l)"/>
+        <path d="M78 132 L122 132 L122 136 L78 136Z M78 166 L122 166 L122 170 L78 170Z" fill="#C79A2A"/>
+        <text x="100" y="153" text-anchor="middle" font-family="Georgia, serif" font-size="9" font-style="italic" fill="#7A1A24">Amour</text>
+        <circle cx="100" cy="161" r="2.4" fill="#C79A2A"/>
+        <path d="M78 132 L78 170" stroke="#000" stroke-width="5" opacity=".18" filter="url(#${id}b2)"/>
         <g class="sk-cork">
-          <rect x="91" y="22" width="18" height="22" rx="5" fill="url(#${id}c)"/>
-          <ellipse cx="100" cy="23" rx="9" ry="3.5" fill="#F7DFB4"/>
+          <path d="M90 24 C90 18 110 18 110 24 L109 44 L91 44Z" fill="url(#${id}c)"/>
+          <ellipse cx="100" cy="22" rx="10" ry="3.6" fill="#F7DFB4"/>
+          <path d="M93 30 L107 30 M93 36 L107 36" stroke="#8A6030" stroke-width="1" opacity=".5"/>
         </g>
         <g class="sk-foam" style="transform-origin:100px 40px">
-          <circle cx="100" cy="30" r="10" fill="#FFFFFF"/>
-          <circle cx="88" cy="22" r="7" fill="#F4FFF6"/>
-          <circle cx="112" cy="20" r="8" fill="#FFFFFF"/>
-          <circle cx="100" cy="10" r="6" fill="#EFFFF2"/>
-          <circle cx="92" cy="4" r="3.5" fill="#FFFFFF"/>
-          <circle cx="114" cy="2" r="3" fill="#FFFFFF"/>
-          <circle cx="80" cy="8" r="2.6" fill="#FFFFFF"/>
+          <circle cx="100" cy="30" r="11" fill="url(#${id}fo)"/>
+          <circle cx="87" cy="21" r="8" fill="url(#${id}fo)"/>
+          <circle cx="113" cy="19" r="9" fill="url(#${id}fo)"/>
+          <circle cx="100" cy="8" r="7" fill="url(#${id}fo)"/>
+          <circle cx="91" cy="0" r="4" fill="#FFFFFF"/>
+          <circle cx="116" cy="-2" r="3.4" fill="#FFFFFF"/>
+          <circle cx="78" cy="6" r="3" fill="#FFFFFF"/>
+          <circle cx="122" cy="8" r="2.4" fill="#FFFFFF"/>
         </g>
       </g>
     </g>
-    ${gSpark(160, 150, 0.7, "#FFF2B8")}${gSpark(40, 40, 0.6, "#FFFFFF", "sk-twinkle d2")}${gSpark(150, 40, 0.55, "#FFFFFF", "sk-twinkle d3")}`,
+    ${gSpark(162, 150, 0.7, "#FFF2B8")}${gSpark(40, 40, 0.6, "#FFFFFF", "sk-twinkle d2")}${gSpark(152, 38, 0.55, "#FFFFFF", "sk-twinkle d3")}`,
 
   anillo: (id) => `
     <defs>
-      ${gLin(id + "m", 0, 0, 1, 1, [[0, "#FFFFFF"], [0.25, "#C9D2DE"], [0.5, "#8996A8"], [0.72, "#E9EEF4"], [1, "#6C798B"]])}
-      ${gLin(id + "k", 0, 0, 0, 1, [[0, "#5C6878"], [1, "#B8C2CF"]])}
-      ${gLin(id + "s", 0, 0, 0, 1, [[0, "#EEF2F7"], [1, "#8C98A8"]])}
-      <clipPath id="${id}bc"><path fill-rule="evenodd" d="M42 128 A58 40 0 1 0 158 128 A58 40 0 1 0 42 128Z M56 132 A44 28 0 1 1 144 132 A44 28 0 1 1 56 132Z"/></clipPath>
+      ${gBlurs(id)}
+      ${gLin(id + "go", 0, 0, 1, 1, [[0, "#FFF3C2"], [0.22, "#F5C84A"], [0.45, "#B07A12"], [0.62, "#FFE28A"], [0.82, "#C68C1A"], [1, "#7A4E06"]])}
+      ${gLin(id + "gi", 0, 0, 1, 0, [[0, "#6E4404"], [0.5, "#D9A532"], [1, "#6E4404"]])}
+      ${gLin(id + "pr", 0, 0, 1, 0, [[0, "#C68C1A"], [0.5, "#FFF0B0"], [1, "#A06A0C"]])}
+      <clipPath id="${id}bc"><path fill-rule="evenodd" d="M40 132 A60 34 0 1 0 160 132 A60 34 0 1 0 40 132Z M54 128 A46 22 0 1 1 146 128 A46 22 0 1 1 54 128Z"/></clipPath>
     </defs>
+    ${gShadow(id, 102, 172, 66, 9, 0.55)}
     <g class="sk-float">
-      <path fill-rule="evenodd" d="M42 128 A58 40 0 1 0 158 128 A58 40 0 1 0 42 128Z M56 132 A44 28 0 1 1 144 132 A44 28 0 1 1 56 132Z" fill="url(#${id}m)"/>
-      <path d="M58 126 A44 28 0 0 1 142 126" fill="none" stroke="url(#${id}k)" stroke-width="4" opacity=".7"/>
-      <path d="M46 136 C52 158 80 170 104 168" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/>
-      ${gGlint(id + "bc")}
-      <path d="M84 96 L116 96 L110 108 L90 108 Z" fill="url(#${id}s)"/>
-      <path d="M86 96 L80 82 M114 96 L120 82 M100 96 L100 84" stroke="#C9D2DE" stroke-width="4" stroke-linecap="round"/>
+      <path fill-rule="evenodd" d="M40 132 A60 34 0 1 0 160 132 A60 34 0 1 0 40 132Z M54 128 A46 22 0 1 1 146 128 A46 22 0 1 1 54 128Z" fill="url(#${id}go)"/>
+      <path d="M54 128 A46 22 0 0 1 146 128 A46 26 0 0 0 54 128Z" fill="url(#${id}gi)" opacity=".9"/>
+      <g clip-path="url(#${id}bc)">
+        <path d="M44 138 C54 160 84 168 108 166" fill="none" stroke="#FFF8D8" stroke-width="4" stroke-linecap="round" opacity=".9" filter="url(#${id}b1)"/>
+        <path d="M150 116 C154 124 156 132 152 140" fill="none" stroke="#5A3802" stroke-width="5" opacity=".5" filter="url(#${id}b2)"/>
+        ${gGlint(id + "bc")}
+      </g>
+      <path d="M82 108 L118 108 L112 116 L88 116Z" fill="url(#${id}pr)"/>
+      <path d="M84 108 L78 84 M116 108 L122 84 M94 110 L92 80 M106 110 L108 80" stroke="url(#${id}pr)" stroke-width="3.6" stroke-linecap="round"/>
       <g class="sk-gem">
-        <path d="M74 66 L86 52 L114 52 L126 66 L100 98 Z" fill="#2E9BE8"/>
-        <path d="M74 66 L126 66 L100 98 Z" fill="#1B6FC7"/>
-        <path d="M86 52 L114 52 L108 66 L92 66 Z" fill="#BFF3FF"/>
-        <path d="M74 66 L86 52 L92 66 Z" fill="#7FD6FF"/>
-        <path d="M126 66 L114 52 L108 66 Z" fill="#4FB2F2"/>
-        <path d="M74 66 L92 66 L100 98 Z" fill="#5CC4FA"/>
-        <path d="M126 66 L108 66 L100 98 Z" fill="#1A5FB0"/>
-        <path d="M92 66 L108 66 L100 98 Z" fill="#8FE0FF"/>
-        <path d="M88 55 L98 55" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".9"/>
+        <path d="M70 70 L84 56 L116 56 L130 70 L100 106 Z" fill="#A8E6FF"/>
+        <path d="M84 56 L116 56 L110 66 L90 66 Z" fill="#E9FBFF"/>
+        <path d="M70 70 L84 56 L90 66 Z" fill="#7CD2F7"/>
+        <path d="M130 70 L116 56 L110 66 Z" fill="#5FB8EA"/>
+        <path d="M70 70 L90 66 L100 70 Z" fill="#CFF4FF"/>
+        <path d="M130 70 L110 66 L100 70 Z" fill="#9BDDFA"/>
+        <path d="M90 66 L110 66 L100 70Z" fill="#FFFFFF"/>
+        <path d="M70 70 L86 70 L100 106 Z" fill="#6FC4F0"/>
+        <path d="M86 70 L100 70 L100 106 Z" fill="#B9EBFF"/>
+        <path d="M100 70 L114 70 L100 106 Z" fill="#4BA4DE"/>
+        <path d="M114 70 L130 70 L100 106 Z" fill="#2F7FC0"/>
+        <path d="M88 76 L94 90 L84 82Z" fill="#FFD6F2" opacity=".7"/>
+        <path d="M108 78 L104 92 L114 82Z" fill="#FFF3B0" opacity=".6"/>
+        <path d="M70 70 L84 56 L116 56 L130 70 L100 106 Z M70 70 L130 70" fill="none" stroke="#fff" stroke-width=".9" opacity=".7" stroke-linejoin="round"/>
+        <path d="M88 58 L100 58" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".95"/>
       </g>
     </g>
-    ${gSpark(132, 50, 0.9, "#FFFFFF")}${gSpark(64, 82, 0.55, "#DDF6FF", "sk-twinkle d2")}${gSpark(160, 150, 0.6, "#FFFFFF", "sk-twinkle d3")}`,
+    ${gSpark(130, 50, 1, "#FFFFFF")}${gSpark(66, 86, 0.55, "#DDF6FF", "sk-twinkle d2")}${gSpark(162, 150, 0.6, "#FFF2B8", "sk-twinkle d3")}`,
 
   diamante: (id) => {
-    const T = [[64, 50], [88, 50], [112, 50], [136, 50]];
-    const G = [[36, 82], [68, 82], [100, 82], [132, 82], [164, 82]];
-    const P = [100, 172];
-    const tri = (pts, fill, cls = "") => `<path${cls ? ` class="${cls}"` : ""} d="M${pts.map((p) => p.join(" ")).join(" L")} Z" fill="${fill}"/>`;
+    const cx = 100;
+    const ty = 54;
+    const gy = 84;
+    const tip = [100, 176];
+    const crown = [[36, gy], [52, 66], [72, ty], [100, 50], [128, ty], [148, 66], [164, gy]];
+    const table = [[76, ty + 2], [124, ty + 2]];
+    const f = (pts, fill, cls = "") => `<path${cls ? ` class="${cls}"` : ""} d="M${pts.map((p) => p.join(" ")).join(" L")} Z" fill="${fill}"/>`;
+    const girdle = [36, 52, 68, 84, 100, 116, 132, 148, 164];
+    const pav = ["#7FD3FF", "#3E9BE8", "#B4E8FF", "#2A74CF", "#9ADFFF", "#1E5FB8", "#5DB7F5", "#1A4E9E"];
     return `
     <defs>
-      <clipPath id="${id}dc"><path d="M64 50 L136 50 L164 82 L100 172 L36 82 Z"/></clipPath>
-      ${gLin(id + "p", 0, 0, 0, 1, [[0, "#3AA6F0"], [1, "#0F4FA8"]])}
+      ${gBlurs(id)}
+      <clipPath id="${id}dc"><path d="M36 ${gy} L52 66 L72 ${ty} L128 ${ty} L148 66 L164 ${gy} L100 176 Z"/></clipPath>
+      ${gRad(id + "cau", "50%", "50%", "50%", [[0, "#7FD3FF", 0.7], [0.5, "#B47AFF", 0.25], [1, "#B47AFF", 0]])}
     </defs>
+    <ellipse class="sk-shadow" cx="102" cy="184" rx="46" ry="8" fill="url(#${id}cau)" filter="url(#${id}b4)"/>
+    ${gShadow(id, 102, 184, 30, 5, 0.4)}
     <g class="sk-float">
-      ${tri([T[0], G[0], G[1]], "#9FE4FF")}
-      ${tri([T[0], T[1], G[1]], "#D6F7FF", "sk-f1")}
-      ${tri([T[1], G[1], G[2]], "#7FD3FF")}
-      ${tri([T[1], T[2], G[2]], "#EAFBFF", "sk-f2")}
-      ${tri([T[2], G[2], G[3]], "#9CE0FF")}
-      ${tri([T[2], T[3], G[3]], "#C2F0FF", "sk-f1")}
-      ${tri([T[3], G[3], G[4]], "#6CC6FA")}
-      ${tri([G[0], G[1], P], "#58BDF7")}
-      ${tri([G[1], G[2], P], "#2F95E6", "sk-f2")}
-      ${tri([G[2], G[3], P], "#4AAEF2")}
-      ${tri([G[3], G[4], P], "#1863BE")}
-      <path d="M64 50 L136 50 L164 82 L100 172 L36 82 Z M36 82 L164 82 M68 82 L100 172 M132 82 L100 172 M100 82 L100 172 M64 50 L68 82 L88 50 L100 82 L112 50 L132 82 L136 50" fill="none" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" opacity=".45"/>
-      ${gGlint(id + "dc")}
+      ${f([[36, gy], [52, 66], [72, ty + 2], [76, gy]], "#9FE2FF")}
+      ${f([[72, ty + 2], [76, gy], [100, gy]], "#CDF3FF", "sk-f1")}
+      ${f([[72, ty + 2], [128, ty + 2], [100, gy]], "#EAFBFF")}
+      ${f([[128, ty + 2], [100, gy], [124, gy]], "#AEE6FF", "sk-f2")}
+      ${f([[128, ty + 2], [148, 66], [164, gy], [124, gy]], "#6CC4F6")}
+      ${f([[72, ty + 2], [100, 50], [128, ty + 2]], "#FFFFFF")}
+      ${f([[52, 66], [72, ty + 2], [72, ty]], "#E0F8FF")}
+      ${girdle.slice(0, -1).map((x, i) => f([[x, gy], [girdle[i + 1], gy], tip], pav[i % pav.length], i % 3 === 1 ? "sk-f1" : i % 3 === 2 ? "sk-f2" : "")).join("")}
+      <g clip-path="url(#${id}dc)">
+        <path d="M60 96 L100 176 L84 96Z" fill="#FFB8EC" opacity=".35"/>
+        <path d="M118 92 L100 176 L132 94Z" fill="#FFF3A0" opacity=".3"/>
+        <path d="M140 ${gy} L100 176 L164 ${gy}Z" fill="#0A2E6E" opacity=".45" filter="url(#${id}b4)"/>
+        <ellipse cx="78" cy="66" rx="20" ry="8" fill="#fff" opacity=".5" filter="url(#${id}b4)"/>
+        ${gGlint(id + "dc")}
+      </g>
+      <path d="M36 ${gy} L52 66 L72 ${ty + 2} L128 ${ty + 2} L148 66 L164 ${gy} L100 176 Z M36 ${gy} L164 ${gy} M72 ${ty + 2} L76 ${gy} L100 ${ty + 2} L124 ${gy} L128 ${ty + 2} ${girdle.map((x) => `M${x} ${gy} L100 176`).join(" ")}" fill="none" stroke="#fff" stroke-width=".9" stroke-linejoin="round" opacity=".55"/>
+      <path d="M36 ${gy} L164 ${gy}" stroke="#fff" stroke-width="2" opacity=".9"/>
     </g>
-    ${gSpark(70, 50, 0.9, "#FFFFFF")}${gSpark(150, 100, 0.65, "#DDF6FF", "sk-twinkle d2")}${gSpark(44, 120, 0.55, "#FFFFFF", "sk-twinkle d3")}`;
+    ${gSpark(76, 52, 1, "#FFFFFF")}${gSpark(150, 104, 0.65, "#DDF6FF", "sk-twinkle d2")}${gSpark(44, 124, 0.55, "#FFFFFF", "sk-twinkle d3")}`;
   },
 
   osito: (id) => `
     <defs>
-      ${gRad(id + "f", "38%", "30%", "78%", [[0, "#DDA670"], [0.55, "#B6763A"], [1, "#7A481C"]])}
-      ${gRad(id + "m", "45%", "35%", "70%", [[0, "#FFF1DA"], [1, "#E2B47E"]])}
-      ${gRad(id + "e", "50%", "45%", "60%", [[0, "#F2C9A0"], [1, "#C88A52"]])}
-      ${gRad(id + "n", "35%", "30%", "70%", [[0, "#6A4532"], [1, "#24130A"]])}
+      ${gBlurs(id)}
+      ${gFur(id, 0.28, 4, 4)}
+      ${gRad(id + "f", "36%", "28%", "80%", [[0, "#D9A26C"], [0.55, "#A86A34"], [1, "#5E3414"]])}
+      ${gRad(id + "m", "42%", "32%", "72%", [[0, "#FBE6C8"], [1, "#D3A272"]])}
+      ${gRad(id + "e", "50%", "40%", "65%", [[0, "#5E3414"], [1, "#9A6232"]])}
+      ${gRad(id + "ey", "35%", "30%", "70%", [[0, "#5A4436"], [0.5, "#1A0E08"], [1, "#000"]])}
+      ${gRad(id + "bt", "35%", "30%", "75%", [[0, "#FF6F7E"], [0.55, "#D41A36"], [1, "#7E0618"]])}
     </defs>
+    ${gShadow(id, 100, 186, 62, 8, 0.55)}
     <g class="sk-bob">
-      <ellipse cx="100" cy="138" rx="46" ry="40" fill="url(#${id}f)"/>
-      <ellipse cx="100" cy="144" rx="27" ry="24" fill="url(#${id}m)" opacity=".85"/>
-      <path d="M100 124 V162" stroke="#8A5528" stroke-width="2" stroke-dasharray="4 4" opacity=".6"/>
-      <ellipse cx="62" cy="170" rx="24" ry="16" transform="rotate(-12 62 170)" fill="url(#${id}f)"/>
-      <ellipse cx="138" cy="170" rx="24" ry="16" transform="rotate(12 138 170)" fill="url(#${id}f)"/>
-      <ellipse cx="56" cy="172" rx="13" ry="11" fill="url(#${id}m)"/>
-      <ellipse cx="144" cy="172" rx="13" ry="11" fill="url(#${id}m)"/>
-      <ellipse cx="56" cy="174" rx="6" ry="5" fill="#5A3418"/>
-      <ellipse cx="144" cy="174" rx="6" ry="5" fill="#5A3418"/>
-      <circle cx="48" cy="165" r="2.8" fill="#5A3418"/><circle cx="55" cy="162" r="2.8" fill="#5A3418"/><circle cx="63" cy="164" r="2.8" fill="#5A3418"/>
-      <circle cx="137" cy="164" r="2.8" fill="#5A3418"/><circle cx="145" cy="162" r="2.8" fill="#5A3418"/><circle cx="152" cy="165" r="2.8" fill="#5A3418"/>
-      <ellipse cx="58" cy="132" rx="13" ry="22" transform="rotate(32 58 132)" fill="url(#${id}f)"/>
-      <g class="sk-wave"><ellipse cx="144" cy="130" rx="13" ry="22" transform="rotate(-32 144 130)" fill="url(#${id}f)"/></g>
+      <g filter="url(#${id}fur)">
+        <ellipse cx="100" cy="140" rx="46" ry="40" fill="url(#${id}f)"/>
+        <ellipse cx="100" cy="146" rx="27" ry="24" fill="url(#${id}m)" opacity=".8"/>
+        <ellipse cx="60" cy="170" rx="25" ry="16" transform="rotate(-14 60 170)" fill="url(#${id}f)"/>
+        <ellipse cx="140" cy="170" rx="25" ry="16" transform="rotate(14 140 170)" fill="url(#${id}f)"/>
+        <ellipse cx="56" cy="134" rx="13" ry="23" transform="rotate(30 56 134)" fill="url(#${id}f)"/>
+        <g class="sk-wave"><ellipse cx="146" cy="132" rx="13" ry="23" transform="rotate(-30 146 132)" fill="url(#${id}f)"/></g>
+      </g>
+      <ellipse cx="54" cy="173" rx="13" ry="11" fill="url(#${id}m)"/>
+      <ellipse cx="146" cy="173" rx="13" ry="11" fill="url(#${id}m)"/>
+      <path d="M100 120 C88 132 86 156 100 172" fill="none" stroke="#5E3414" stroke-width="10" opacity=".35" filter="url(#${id}b4)"/>
+      <path d="M72 116 C64 130 62 150 72 168" fill="none" stroke="#3A1E08" stroke-width="10" opacity=".35" filter="url(#${id}b4)"/>
+      <path d="M100 124 V166" stroke="#6E4320" stroke-width="1.4" stroke-dasharray="3 3" opacity=".7"/>
       <g class="sk-head">
-        <circle cx="64" cy="46" r="18" fill="url(#${id}f)"/>
-        <circle cx="136" cy="46" r="18" fill="url(#${id}f)"/>
-        <circle cx="65" cy="47" r="10" fill="url(#${id}e)"/>
-        <circle cx="135" cy="47" r="10" fill="url(#${id}e)"/>
-        <circle cx="100" cy="80" r="43" fill="url(#${id}f)"/>
-        <path d="M100 38 V62" stroke="#8A5528" stroke-width="2" stroke-dasharray="4 4" opacity=".55"/>
-        <ellipse cx="80" cy="54" rx="16" ry="8" transform="rotate(-22 80 54)" fill="#fff" opacity=".2"/>
-        <ellipse cx="100" cy="97" rx="22" ry="17" fill="url(#${id}m)"/>
-        <path d="M91 88 Q100 81 109 88 Q107 96 100 97 Q93 96 91 88Z" fill="url(#${id}n)"/>
-        <ellipse cx="97" cy="87" rx="3.4" ry="1.8" fill="#fff" opacity=".7"/>
-        <path d="M91 101 Q100 115 109 101 Q100 105 91 101Z" fill="#6A1E1E"/>
-        <ellipse cx="100" cy="107" rx="5" ry="2.8" fill="#FF7A7A"/>
-        <g class="sk-blink">
-          <ellipse cx="83" cy="73" rx="5.2" ry="6.6" fill="#24130A"/>
-          <ellipse cx="117" cy="73" rx="5.2" ry="6.6" fill="#24130A"/>
-          <circle cx="85" cy="70" r="2" fill="#fff"/>
-          <circle cx="119" cy="70" r="2" fill="#fff"/>
+        <g filter="url(#${id}fur)">
+          <circle cx="62" cy="48" r="19" fill="url(#${id}f)"/>
+          <circle cx="138" cy="48" r="19" fill="url(#${id}f)"/>
+          <circle cx="100" cy="82" r="44" fill="url(#${id}f)"/>
         </g>
+        <circle cx="63" cy="49" r="10" fill="url(#${id}e)"/>
+        <circle cx="137" cy="49" r="10" fill="url(#${id}e)"/>
+        <path d="M60 104 C70 124 130 124 140 104" fill="none" stroke="#3A1E08" stroke-width="10" opacity=".35" filter="url(#${id}b4)"/>
+        <ellipse cx="100" cy="99" rx="23" ry="17" fill="url(#${id}m)" filter="url(#${id}fur)"/>
+        <path d="M90 90 Q100 83 110 90 Q108 99 100 100 Q92 99 90 90Z" fill="#2A1408"/>
+        <path d="M92 90 L95 96 M96 88 L98 97 M100 87 L100 98 M104 88 L102 97 M108 90 L105 96" stroke="#4A2A18" stroke-width="1" opacity=".8"/>
+        <ellipse cx="96" cy="89" rx="3.4" ry="1.6" fill="#fff" opacity=".5"/>
+        <path d="M100 100 V105 M100 105 Q94 111 89 108 M100 105 Q106 111 111 108" fill="none" stroke="#2A1408" stroke-width="2" stroke-linecap="round"/>
+        <g class="sk-blink">
+          <circle cx="82" cy="74" r="6.4" fill="url(#${id}ey)"/>
+          <circle cx="118" cy="74" r="6.4" fill="url(#${id}ey)"/>
+          <circle cx="84" cy="71.5" r="2" fill="#fff"/>
+          <circle cx="120" cy="71.5" r="2" fill="#fff"/>
+        </g>
+        <ellipse cx="80" cy="56" rx="16" ry="7" transform="rotate(-22 80 56)" fill="#FFE2BE" opacity=".25" filter="url(#${id}b4)"/>
+      </g>
+      <g>
+        <path d="M100 122 L80 112 C76 120 76 128 80 134 Z" fill="url(#${id}bt)"/>
+        <path d="M100 122 L120 112 C124 120 124 128 120 134 Z" fill="url(#${id}bt)"/>
+        <ellipse cx="100" cy="123" rx="6" ry="5.5" fill="url(#${id}bt)"/>
+        <path d="M82 116 C80 120 80 126 82 130" stroke="#FF9AA6" stroke-width="1.6" fill="none" opacity=".8"/>
       </g>
     </g>
-    ${gSpark(170, 64, 0.7, "#FFF2B8")}${gSpark(30, 96, 0.55, "#FFFFFF", "sk-twinkle d2")}`,
+    ${gSpark(172, 64, 0.7, "#FFF2B8")}${gSpark(28, 96, 0.55, "#FFFFFF", "sk-twinkle d2")}`,
 
   pato: (id) => `
     <defs>
-      ${gRad(id + "y", "38%", "30%", "80%", [[0, "#FFF6A6"], [0.45, "#FFD52E"], [1, "#E39400"]])}
-      ${gRad(id + "w", "40%", "30%", "80%", [[0, "#FFE680"], [1, "#E8A000"]])}
-      ${gLin(id + "b", 0, 0, 0, 1, [[0, "#FFB24A"], [1, "#E26400"]])}
-      ${gLin(id + "bb", 0, 0, 0, 1, [[0, "#E87A10"], [1, "#B84E00"]])}
+      ${gBlurs(id)}
+      ${gRad(id + "y", "34%", "26%", "82%", [[0, "#FFF7B0"], [0.38, "#FFD93A"], [0.8, "#E8A000"], [1, "#B06C00"]])}
+      ${gLin(id + "b", 0, 0, 0, 1, [[0, "#FFA640"], [1, "#E25A00"]])}
+      ${gLin(id + "bb", 0, 0, 0, 1, [[0, "#E06A0A"], [1, "#A64000"]])}
+      <clipPath id="${id}bc"><path d="M38 128 C34 102 56 94 80 100 C96 104 104 102 114 98 C142 90 170 102 168 132 C166 160 140 176 104 176 C66 176 40 160 38 128Z"/></clipPath>
+      <clipPath id="${id}hc"><circle cx="116" cy="72" r="37"/></clipPath>
     </defs>
+    ${gShadow(id, 104, 182, 64, 8, 0.55)}
     <g class="sk-bob">
-      <path d="M44 122 C32 108 32 92 40 86 C46 98 54 106 62 110Z" fill="url(#${id}y)"/>
-      <path d="M40 128 C36 104 58 96 80 102 C96 106 104 104 114 100 C140 92 168 104 166 132 C164 158 140 174 104 174 C68 174 42 158 40 128Z" fill="url(#${id}y)"/>
-      <g class="sk-wing"><path d="M68 126 C76 110 102 110 116 124 C106 142 84 146 68 136Z" fill="url(#${id}w)"/><path d="M78 124 C88 118 100 118 108 124" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".5" fill="none"/></g>
-      <ellipse cx="72" cy="112" rx="14" ry="6" transform="rotate(-18 72 112)" fill="#fff" opacity=".4"/>
+      <path d="M44 122 C30 108 30 88 38 82 C46 96 54 106 64 110Z" fill="url(#${id}y)"/>
+      <path d="M38 128 C34 102 56 94 80 100 C96 104 104 102 114 98 C142 90 170 102 168 132 C166 160 140 176 104 176 C66 176 40 160 38 128Z" fill="url(#${id}y)"/>
+      <g clip-path="url(#${id}bc)">
+        <path d="M38 150 C60 182 150 182 170 140" fill="none" stroke="#7A4400" stroke-width="22" opacity=".45" filter="url(#${id}b8)"/>
+        <ellipse cx="74" cy="112" rx="22" ry="8" transform="rotate(-14 74 112)" fill="#fff" opacity=".55" filter="url(#${id}b4)"/>
+      </g>
+      <g class="sk-wing">
+        <path d="M66 128 C74 110 104 110 120 124 C110 144 84 148 66 138Z" fill="url(#${id}y)"/>
+        <path d="M70 136 C86 142 106 140 118 126" fill="none" stroke="#B06C00" stroke-width="3" opacity=".45" filter="url(#${id}b1)"/>
+        <path d="M76 124 C88 116 102 116 112 122" fill="none" stroke="#FFFBE0" stroke-width="2.6" stroke-linecap="round" opacity=".75" filter="url(#${id}b1)"/>
+      </g>
+      <ellipse cx="116" cy="108" rx="28" ry="6" fill="#7A4400" opacity=".35" filter="url(#${id}b4)"/>
       <g class="sk-head">
-        <circle cx="114" cy="72" r="36" fill="url(#${id}y)"/>
-        <path d="M140 74 C156 70 170 76 168 84 C162 90 146 90 138 84Z" fill="url(#${id}b)"/>
-        <path d="M138 84 C146 90 160 92 166 86 C162 96 146 98 138 90Z" fill="url(#${id}bb)"/>
-        <ellipse cx="150" cy="75" rx="6" ry="2" fill="#fff" opacity=".55"/>
-        <g class="sk-blink"><ellipse cx="124" cy="64" rx="5.6" ry="7" fill="#1E1208"/><circle cx="126" cy="61" r="2.1" fill="#fff"/></g>
-        <ellipse cx="96" cy="50" rx="12" ry="7" transform="rotate(-25 96 50)" fill="#fff" opacity=".55"/>
-        <path d="M110 38 C108 28 116 22 122 26 C118 30 116 34 116 40Z" fill="url(#${id}y)"/>
+        <circle cx="116" cy="72" r="37" fill="url(#${id}y)"/>
+        <g clip-path="url(#${id}hc)">
+          <circle cx="126" cy="82" r="37" fill="none" stroke="#7A4400" stroke-width="16" opacity=".4" filter="url(#${id}b8)"/>
+        </g>
+        <path d="M142 76 C158 70 174 76 172 86 C164 92 148 92 140 86Z" fill="url(#${id}b)"/>
+        <path d="M140 86 C148 92 164 94 170 88 C166 98 148 100 140 92Z" fill="url(#${id}bb)"/>
+        <path d="M141 86 C152 89 162 89 171 86" stroke="#8A3000" stroke-width="1.4" fill="none" opacity=".7"/>
+        <ellipse cx="154" cy="76" rx="8" ry="2.4" fill="#fff" opacity=".7" filter="url(#${id}b1)"/>
+        <g class="sk-blink">
+          <ellipse cx="126" cy="63" rx="6" ry="7.4" fill="#120A04"/>
+          <circle cx="128" cy="60" r="2.3" fill="#fff"/>
+          <circle cx="124" cy="67" r="1" fill="#fff" opacity=".6"/>
+        </g>
+        <ellipse cx="98" cy="50" rx="14" ry="8" transform="rotate(-28 98 50)" fill="#fff" opacity=".7" filter="url(#${id}b2)"/>
+        <circle cx="92" cy="58" r="2.6" fill="#fff" opacity=".9"/>
+        <path d="M112 37 C110 26 118 20 124 24 C120 28 118 32 118 39Z" fill="url(#${id}y)"/>
       </g>
     </g>
-    ${gSpark(40, 52, 0.75, "#FFFFFF")}${gSpark(170, 140, 0.6, "#FFF2B8", "sk-twinkle d2")}`,
+    ${gSpark(40, 50, 0.75, "#FFFFFF")}${gSpark(172, 142, 0.6, "#FFF2B8", "sk-twinkle d2")}`,
 
   conejo: (id) => `
     <defs>
-      ${gRad(id + "f", "38%", "28%", "80%", [[0, "#FFFFFF"], [0.6, "#F4EAF2"], [1, "#CDB9CB"]])}
-      ${gLin(id + "e", 0, 0, 0, 1, [[0, "#FFC6DA"], [1, "#F08DB2"]])}
-      ${gRad(id + "h", "35%", "30%", "75%", [[0, "#FF9EC4"], [0.55, "#F2387E"], [1, "#B0125A"]])}
+      ${gBlurs(id)}
+      ${gFur(id, 0.3, 3.4, 9)}
+      ${gRad(id + "f", "36%", "26%", "82%", [[0, "#FFFFFF"], [0.6, "#F1E6EE"], [1, "#B9A4B6"]])}
+      ${gLin(id + "e", 0, 0, 0, 1, [[0, "#FFC9DA"], [1, "#E98AAE"]])}
+      ${gRad(id + "h", "34%", "28%", "78%", [[0, "#FF8FB6"], [0.55, "#E8286E"], [1, "#9A0C46"]])}
+      ${gRad(id + "ey", "35%", "30%", "70%", [[0, "#6A4A5E"], [0.5, "#1E0E18"], [1, "#000"]])}
     </defs>
+    ${gShadow(id, 100, 186, 56, 8, 0.55)}
     <g class="sk-bob">
-      <g class="sk-ear-l"><ellipse cx="80" cy="40" rx="13" ry="34" transform="rotate(-14 80 40)" fill="url(#${id}f)"/><ellipse cx="80" cy="42" rx="6.5" ry="24" transform="rotate(-14 80 42)" fill="url(#${id}e)"/></g>
-      <g class="sk-ear-r"><ellipse cx="122" cy="38" rx="13" ry="34" transform="rotate(16 122 38)" fill="url(#${id}f)"/><ellipse cx="122" cy="40" rx="6.5" ry="24" transform="rotate(16 122 40)" fill="url(#${id}e)"/></g>
-      <ellipse cx="100" cy="148" rx="42" ry="34" fill="url(#${id}f)"/>
-      <ellipse cx="66" cy="174" rx="20" ry="12" fill="url(#${id}f)"/>
-      <ellipse cx="134" cy="174" rx="20" ry="12" fill="url(#${id}f)"/>
-      <ellipse cx="62" cy="176" rx="8" ry="5.5" fill="#F7A8C6"/>
-      <ellipse cx="138" cy="176" rx="8" ry="5.5" fill="#F7A8C6"/>
-      <circle cx="100" cy="92" r="38" fill="url(#${id}f)"/>
-      <ellipse cx="82" cy="70" rx="14" ry="7" transform="rotate(-25 82 70)" fill="#fff" opacity=".8"/>
+      <g class="sk-ear-l"><g filter="url(#${id}fur)"><ellipse cx="80" cy="40" rx="14" ry="35" transform="rotate(-14 80 40)" fill="url(#${id}f)"/></g><ellipse cx="80" cy="43" rx="7" ry="25" transform="rotate(-14 80 43)" fill="url(#${id}e)"/></g>
+      <g class="sk-ear-r"><g filter="url(#${id}fur)"><ellipse cx="122" cy="38" rx="14" ry="35" transform="rotate(16 122 38)" fill="url(#${id}f)"/></g><ellipse cx="122" cy="41" rx="7" ry="25" transform="rotate(16 122 41)" fill="url(#${id}e)"/></g>
+      <g filter="url(#${id}fur)">
+        <ellipse cx="100" cy="148" rx="43" ry="35" fill="url(#${id}f)"/>
+        <ellipse cx="64" cy="174" rx="21" ry="12" fill="url(#${id}f)"/>
+        <ellipse cx="136" cy="174" rx="21" ry="12" fill="url(#${id}f)"/>
+        <circle cx="100" cy="92" r="39" fill="url(#${id}f)"/>
+      </g>
+      <ellipse cx="60" cy="176" rx="8" ry="5.5" fill="#F4A6C4"/>
+      <ellipse cx="140" cy="176" rx="8" ry="5.5" fill="#F4A6C4"/>
+      <path d="M62 108 C72 128 128 128 138 108" fill="none" stroke="#7A5C74" stroke-width="10" opacity=".3" filter="url(#${id}b4)"/>
       <g class="sk-blink">
-        <ellipse cx="85" cy="90" rx="5" ry="6.4" fill="#2A1626"/>
-        <ellipse cx="115" cy="90" rx="5" ry="6.4" fill="#2A1626"/>
-        <circle cx="87" cy="87" r="1.9" fill="#fff"/>
-        <circle cx="117" cy="87" r="1.9" fill="#fff"/>
+        <circle cx="85" cy="90" r="6" fill="url(#${id}ey)"/>
+        <circle cx="115" cy="90" r="6" fill="url(#${id}ey)"/>
+        <circle cx="87" cy="87.5" r="1.9" fill="#fff"/>
+        <circle cx="117" cy="87.5" r="1.9" fill="#fff"/>
       </g>
-      <ellipse cx="74" cy="104" rx="7" ry="4" fill="#FF8AB4" opacity=".45"/>
-      <ellipse cx="126" cy="104" rx="7" ry="4" fill="#FF8AB4" opacity=".45"/>
-      <path d="M96 101 L104 101 L100 106 Z" fill="#F06A9A" stroke="#F06A9A" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M100 106 Q96 112 92 109 M100 106 Q104 112 108 109" fill="none" stroke="#6A3A58" stroke-width="2.2" stroke-linecap="round"/>
+      <ellipse cx="74" cy="104" rx="7" ry="4" fill="#FF8AB4" opacity=".4" filter="url(#${id}b2)"/>
+      <ellipse cx="126" cy="104" rx="7" ry="4" fill="#FF8AB4" opacity=".4" filter="url(#${id}b2)"/>
+      <path d="M96 101 L104 101 L100 106 Z" fill="#E8638F" stroke="#E8638F" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M100 106 Q96 112 92 109 M100 106 Q104 112 108 109" fill="none" stroke="#6A3A58" stroke-width="1.8" stroke-linecap="round"/>
       <g class="sk-heart">
-        <path d="M100 164 C80 152 72 140 74 130 C76 120 90 118 100 128 C110 118 124 120 126 130 C128 140 120 152 100 164Z" fill="url(#${id}h)"/>
-        <ellipse cx="86" cy="130" rx="6" ry="3.4" transform="rotate(-30 86 130)" fill="#fff" opacity=".6"/>
+        <path d="M100 166 C79 153 71 141 73 130 C75 120 90 118 100 128 C110 118 125 120 127 130 C129 141 121 153 100 166Z" fill="url(#${id}h)"/>
+        <path d="M100 164 C88 156 80 148 78 140" fill="none" stroke="#5E0026" stroke-width="6" opacity=".35" filter="url(#${id}b2)" transform="translate(4 2)"/>
+        <ellipse cx="86" cy="130" rx="6" ry="3.4" transform="rotate(-30 86 130)" fill="#fff" opacity=".7" filter="url(#${id}b1)"/>
       </g>
-      <ellipse cx="72" cy="140" rx="11" ry="15" transform="rotate(-30 72 140)" fill="url(#${id}f)"/>
-      <ellipse cx="128" cy="140" rx="11" ry="15" transform="rotate(30 128 140)" fill="url(#${id}f)"/>
+      <g filter="url(#${id}fur)">
+        <ellipse cx="72" cy="140" rx="11" ry="15" transform="rotate(-30 72 140)" fill="url(#${id}f)"/>
+        <ellipse cx="128" cy="140" rx="11" ry="15" transform="rotate(30 128 140)" fill="url(#${id}f)"/>
+      </g>
+      <ellipse cx="84" cy="70" rx="15" ry="7" transform="rotate(-25 84 70)" fill="#fff" opacity=".6" filter="url(#${id}b2)"/>
     </g>
-    ${gSpark(164, 70, 0.7, "#FFFFFF")}${gSpark(34, 120, 0.55, "#FFD1E3", "sk-twinkle d2")}`
+    ${gSpark(166, 70, 0.7, "#FFFFFF")}${gSpark(34, 120, 0.55, "#FFD1E3", "sk-twinkle d2")}`
 };
 
 function stickerInfo(key) {
@@ -4876,35 +5060,43 @@ function pingGift(id) {
 
 function giftBoxSvg(kind = "send", cls = "") {
   const id = "gb" + (++stickerUid);
-  const c = kind === "nfc"
-    ? ["#D7C6FF", "#8D63F2", "#4F2BB8", "#9CF7DF", "#23A97F"]
-    : ["#FFB0CF", "#F0397E", "#9E0E48", "#FFE58A", "#D98E0C"];
+  const p = kind === "nfc"
+    ? { bf: ["#A584FF", "#5E33CC"], bs: ["#4F2BB8", "#2A1270"], lt: ["#DCCBFF", "#9A72F6"], lf: ["#9A74FA", "#5A30C8"], ls: ["#4A26AE", "#2C1070"], edge: "#E6DAFF", seam: "#1E0A55", r: ["#1E9C74", "#B8FFE9", "#2DB98A"], rd: ["#13755A", "#3FC79A", "#0F6A4E"], bw: ["#E8FFF7", "#5FE0B6", "#13755A"], dark: "#0F6A4E", light: "#F0FFF9" }
+    : { bf: ["#FF5C9A", "#B8145A"], bs: ["#A8104A", "#640428"], lt: ["#FF9CC0", "#F0397E"], lf: ["#F24A8A", "#B0145A"], ls: ["#9E0E48", "#66052E"], edge: "#FFC2D8", seam: "#4A0220", r: ["#C9870A", "#FFE08A", "#D99A16"], rd: ["#9C6406", "#D9A32A", "#8E5804"], bw: ["#FFF2B8", "#F2B731", "#9C6406"], dark: "#8E5804", light: "#FFF6CC" };
   return `<svg class="gbox ${cls}" viewBox="0 0 200 200" aria-hidden="true">
     <defs>
-      ${gLin(id + "b", 0, 0, 1, 0, [[0, c[2]], [0.3, c[1]], [0.62, c[0]], [1, c[1]]])}
-      ${gLin(id + "l", 0, 0, 0, 1, [[0, c[0]], [1, c[1]]])}
-      ${gLin(id + "r", 0, 0, 1, 0, [[0, c[4]], [0.45, c[3]], [1, c[4]]])}
-      ${gRad(id + "w", "38%", "32%", "75%", [[0, "#FFF8D6"], [0.5, c[3]], [1, c[4]]])}
+      ${gBlurs(id)}
+      ${gLin(id + "bf", 0, 0, 0, 1, [[0, p.bf[0]], [1, p.bf[1]]])}
+      ${gLin(id + "bs", 0, 0, 0, 1, [[0, p.bs[0]], [1, p.bs[1]]])}
+      ${gLin(id + "lt", 0, 0, 1, 1, [[0, p.lt[0]], [1, p.lt[1]]])}
+      ${gLin(id + "lf", 0, 0, 0, 1, [[0, p.lf[0]], [1, p.lf[1]]])}
+      ${gLin(id + "ls", 0, 0, 0, 1, [[0, p.ls[0]], [1, p.ls[1]]])}
+      ${gLin(id + "r", 0, 0, 1, 0, [[0, p.r[0]], [0.45, p.r[1]], [1, p.r[2]]])}
+      ${gLin(id + "rd", 0, 0, 1, 0, [[0, p.rd[0]], [0.5, p.rd[1]], [1, p.rd[2]]])}
+      ${gRad(id + "bw", "38%", "30%", "75%", [[0, p.bw[0]], [0.45, p.bw[1]], [1, p.bw[2]]])}
     </defs>
-    <ellipse class="gb-shadow" cx="100" cy="184" rx="62" ry="8" fill="#0A0418" opacity=".45"/>
+    <ellipse class="gb-shadow" cx="104" cy="180" rx="64" ry="9" fill="#000" opacity=".55" filter="url(#${id}b4)"/>
     <g class="gb-body">
-      <rect x="44" y="96" width="112" height="82" rx="10" fill="url(#${id}b)"/>
-      <rect x="44" y="98" width="112" height="12" fill="#000" opacity=".16"/>
-      <rect x="88" y="96" width="24" height="82" fill="url(#${id}r)"/>
-      <rect x="55" y="116" width="6" height="50" rx="3" fill="#fff" opacity=".38"/>
-      <circle cx="140" cy="160" r="3.5" fill="#fff" opacity=".45"/>
+      <path d="M46 112 L108 124 L108 180 L50 168 Z" fill="url(#${id}bf)"/>
+      <path d="M108 124 L158 108 L154 164 L108 180 Z" fill="url(#${id}bs)"/>
+      <path d="M72 117 L84 119.4 L84 175 L73 172.8 Z" fill="url(#${id}r)"/>
+      <path d="M128 117.6 L138 114.4 L136 169.6 L128 173 Z" fill="url(#${id}rd)"/>
+      <path d="M46 112 L108 124 L158 108 L158 118 L108 134 L46 122Z" fill="#000" opacity=".35" filter="url(#${id}b4)"/>
+      <path d="M108 124 L108 180" stroke="${p.edge}" stroke-width="1.5" opacity=".5"/>
+      <path d="M54 126 L56 160" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".2" filter="url(#${id}b2)"/>
     </g>
     <g class="gb-lid">
-      <rect x="36" y="74" width="128" height="28" rx="8" fill="url(#${id}l)"/>
-      <rect x="86" y="74" width="28" height="28" fill="url(#${id}r)"/>
-      <rect x="44" y="79" width="38" height="5" rx="2.5" fill="#fff" opacity=".5"/>
-      <path d="M100 76 C82 46 50 44 56 66 C60 80 86 80 100 76Z" fill="url(#${id}w)"/>
-      <path d="M100 76 C118 46 150 44 144 66 C140 80 114 80 100 76Z" fill="url(#${id}w)"/>
-      <path d="M98 74 C86 62 72 58 67 63 C71 70 84 74 98 74Z" fill="${c[4]}" opacity=".5"/>
-      <path d="M102 74 C114 62 128 58 133 63 C129 70 116 74 102 74Z" fill="${c[4]}" opacity=".5"/>
-      <ellipse cx="100" cy="75" rx="12" ry="9" fill="url(#${id}w)"/>
-      <ellipse cx="96" cy="72" rx="4.5" ry="2.6" fill="#fff" opacity=".75"/>
-      <ellipse cx="64" cy="58" rx="6" ry="3" transform="rotate(-30 64 58)" fill="#fff" opacity=".6"/>
+      <path d="M38 92 L106 106 L106 124 L40 110 Z" fill="url(#${id}lf)"/>
+      <path d="M106 106 L166 88 L166 104 L106 124 Z" fill="url(#${id}ls)"/>
+      <path d="M38 92 L106 106 L166 88 L100 76 Z" fill="url(#${id}lt)"/>
+      <path d="M70 98.6 L82 101 L82 118.9 L70 116.4 Z" fill="url(#${id}r)"/>
+      <path d="M128 99.4 L140 95.8 L140 112.7 L128 116.7 Z" fill="url(#${id}rd)"/>
+      <path d="M70 98.6 L82 101 L142.7 83.8 L131 81.6 Z" fill="url(#${id}r)"/>
+      <path d="M128 99.4 L140 95.8 L73.2 82.9 L60.7 86.1 Z" fill="url(#${id}r)"/>
+      <path d="M40 92.5 L105 106" stroke="${p.edge}" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+      <path d="M106 106 L106 124" stroke="${p.seam}" stroke-width="1.2" opacity=".5"/>
+      <ellipse cx="102" cy="96" rx="26" ry="10" fill="#000" opacity=".3" filter="url(#${id}b4)"/>
+      ${gBow(id, 102, 88, 1.05, `url(#${id}bw)`, p.dark, p.light)}
     </g>
   </svg>`;
 }

@@ -120,6 +120,22 @@ create table if not exists locations (
   updated_at timestamptz default now()
 );
 
+create table if not exists presence (
+  device_id uuid primary key references devices(id) on delete cascade,
+  active_at timestamptz
+);
+
+create or replace function presence_stamp() returns trigger language plpgsql as $$
+begin
+  if new.active_at is not null then
+    new.active_at := now();
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists presence_stamp on presence;
+create trigger presence_stamp before insert or update on presence for each row execute function presence_stamp();
+
 alter table couples enable row level security;
 alter table devices enable row level security;
 alter table memories enable row level security;
@@ -129,6 +145,7 @@ alter table snaps enable row level security;
 alter table streak_days enable row level security;
 alter table wishes enable row level security;
 alter table locations enable row level security;
+alter table presence enable row level security;
 
 drop policy if exists "public read couples" on couples;
 drop policy if exists "public insert couples" on couples;
@@ -142,6 +159,7 @@ drop policy if exists "public all snaps" on snaps;
 drop policy if exists "public all streak_days" on streak_days;
 drop policy if exists "public all wishes" on wishes;
 drop policy if exists "public all locations" on locations;
+drop policy if exists "public all presence" on presence;
 
 create policy "public read couples" on couples for select using (true);
 create policy "public insert couples" on couples for insert with check (true);
@@ -155,6 +173,7 @@ create policy "public all snaps" on snaps for all using (true) with check (true)
 create policy "public all streak_days" on streak_days for all using (true) with check (true);
 create policy "public all wishes" on wishes for all using (true) with check (true);
 create policy "public all locations" on locations for all using (true) with check (true);
+create policy "public all presence" on presence for all using (true) with check (true);
 
 do $$
 declare t text;

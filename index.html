@@ -3065,6 +3065,7 @@ function bootApp() {
   loadPartner().then(syncTimezone);
   subscribeRealtime();
   registerServiceWorker();
+  startPresence();
   checkStillLinked();
 }
 
@@ -8476,6 +8477,47 @@ function urlBase64ToUint8Array(base64String) {
   const outputArray = new Uint8Array(rawData.length);
   for (let i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i);
   return outputArray;
+}
+
+const PRESENCE_MS = 15000;
+const presence = { timer: null };
+
+function presenceUrl() {
+  return `${cfg.SUPABASE_URL}/rest/v1/presence?on_conflict=device_id`;
+}
+
+function presenceHeaders() {
+  return {
+    apikey: cfg.SUPABASE_ANON_KEY,
+    "Content-Type": "application/json",
+    Prefer: "resolution=merge-duplicates,return=minimal"
+  };
+}
+
+function setPresence(on) {
+  if (!state.deviceId || state.leaving) return;
+  try {
+    fetch(presenceUrl(), {
+      method: "POST",
+      headers: presenceHeaders(),
+      body: JSON.stringify({ device_id: state.deviceId, active_at: on ? new Date().toISOString() : null }),
+      keepalive: !on
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function startPresence() {
+  const beat = () => {
+    if (document.visibilityState === "visible") setPresence(true);
+  };
+  beat();
+  clearInterval(presence.timer);
+  presence.timer = setInterval(beat, PRESENCE_MS);
+  document.addEventListener("visibilitychange", () => {
+    setPresence(document.visibilityState === "visible");
+  });
+  window.addEventListener("pagehide", () => setPresence(false));
+  window.addEventListener("pageshow", beat);
 }
 
 async function registerServiceWorker() {

@@ -367,6 +367,15 @@
         </div>
         <div class="nfc-batches" id="nfc-batches"></div>
       </div>
+      <div class="card nfc-card" style="animation-delay:.28s">
+        <div class="nfc-head">
+          <div class="grow">
+            <h2>${icon("gift")}Regalar</h2>
+            <p>Manda un regalo animado a una pareja o a todas. Les llega como sorpresa para abrir y queda desbloqueado para usarlo en el chat y para marcar lugares en su mapa.</p>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-give-any">${icon("gift")}Regalar</button>
+        </div>
+      </div>
       <div class="toolbar">
         <h3>Parejas</h3>
         <div class="seg-ctl" role="tablist">
@@ -383,6 +392,7 @@
     if ($("btn-clean")) $("btn-clean").addEventListener("click", () => confirmClean(t));
     if ($("btn-default-limit")) $("btn-default-limit").addEventListener("click", editDefaultLimit);
     $("btn-codes-new").addEventListener("click", newCodes);
+    $("btn-give-any").addEventListener("click", () => giveGift(null));
     paintBatches();
     if (!S.codes && !S.codesErr) loadBatches();
     $("q").addEventListener("input", (e) => { S.q = e.target.value; paintRows(); });
@@ -473,6 +483,7 @@
         ${legendHtml(st)}
         ${D.default_storage_mb === null || D.default_storage_mb === undefined ? "" : limitCardHtml(st, D.limit, D.limit && D.limit.own_mb !== null, 0.24)}
       </div>
+      ${giftsCardHtml(D)}
       <div class="toolbar">
         <h3>Archivos</h3>
         <div class="seg-ctl">
@@ -492,6 +503,7 @@
     $("btn-back").addEventListener("click", backToList);
     $("btn-delete").addEventListener("click", confirmDelete);
     if ($("btn-limit")) $("btn-limit").addEventListener("click", editCoupleLimit);
+    $("btn-give").addEventListener("click", () => giveGift(D.couple.id));
     app.querySelectorAll("[data-fsort]").forEach((b) => b.addEventListener("click", () => {
       S.fsort = b.dataset.fsort;
       app.querySelectorAll("[data-fsort]").forEach((x) => x.classList.toggle("on", x === b));
@@ -672,6 +684,7 @@
     if (e && e.detail === "needs_schema") return "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase.";
     if (e && e.detail === "missing_table") return "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase.";
     if (e && e.detail === "bad_count") return "La cantidad debe ser de 1 a 500.";
+    if (e && e.detail === "bad_target") return "Elige a quién regalar.";
     if (e && e.detail === "bad_limit") return "Escribe un número entero de megas, de 0 a 102400.";
     if (e && e.code === 409) return "El código no coincide.";
     if (e && e.code === 404) return "Esa pareja ya no existe.";
@@ -766,6 +779,86 @@
       closeModal();
       toast(r.files ? `${pl(r.files, "archivo borrado", "archivos borrados")} · ${bytes(r.bytes)} liberados` : "No había archivos para borrar");
       refresh();
+    }));
+  }
+
+  const GIFT_FROM = { send: "De su pareja", nfc: "Peluche NFC", box: "Caja sorpresa", admin: "De ti" };
+
+  function giftsCardHtml(D) {
+    const rows = Array.isArray(D.gifts) ? D.gifts : [];
+    const names = new Map(D.devices.map((d) => [d.id, d.name || "Sin nombre"]));
+    const list = rows.slice(0, 8).map((g) => `
+      <div class="nfc-row">
+        <div class="grow">
+          <div class="nb">${esc(STICKER_NAME[g.sticker] || g.sticker || "Sorpresa")} <span class="tag">${esc(GIFT_FROM[g.source] || g.source)}</span></div>
+          <div class="ns">Para ${esc(names.get(g.to_device) || "alguien")} · ${esc(fmtDate(g.created_at))} · ${g.opened_at ? "Abierto" : "Sin abrir"}${g.note ? ` · “${esc(g.note)}”` : ""}</div>
+        </div>
+      </div>`).join("");
+    return `
+      <div class="card nfc-card" style="animation-delay:.22s">
+        <div class="nfc-head">
+          <div class="grow">
+            <h2>${icon("gift")}Regalos <span class="r">${rows.length}</span></h2>
+            <p>Regálales algo animado. Les llega como sorpresa y queda desbloqueado para el chat y el mapa.</p>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-give"${D.devices.length ? "" : " disabled"}>${icon("gift")}Regalar</button>
+        </div>
+        <div class="nfc-batches">${list || `<div class="nfc-empty">Todavía no tienen regalos.</div>`}</div>
+      </div>`;
+  }
+
+  function giveGift(coupleId) {
+    const couples = S.data ? S.data.couples.filter((c) => c.devices.length) : [];
+    const fixed = coupleId ? (S.data && S.data.couples.find((c) => c.id === coupleId)) || { id: coupleId, devices: S.detail ? S.detail.devices : [] } : null;
+    const w = openModal(`
+      <div class="mi lim">${icon("gift")}</div>
+      <h3>${fixed ? `Regalar a ${esc(coupleName(fixed))}` : "Regalar"}</h3>
+      <p>Les aparece una caja sorpresa para abrir. El regalo queda desbloqueado para mandarlo en el chat y marcar lugares en su mapa.</p>
+      <div class="field">
+        <label for="gv-sticker">Regalo</label>
+        <select id="gv-sticker" class="plain">${STICKERS.map(([k, n]) => `<option value="${k}"${k === "corazon" ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
+      </div>
+      ${fixed ? "" : `<div class="field">
+        <label for="gv-to">Para</label>
+        <select id="gv-to" class="plain">
+          <option value="all">Todas las parejas (${couples.length})</option>
+          ${sortedCouples().filter((c) => c.devices.length).map((c) => `<option value="${esc(c.id)}">${esc(coupleName(c))} · ${esc(c.code)}</option>`).join("")}
+        </select>
+      </div>`}
+      <div class="field">
+        <label for="gv-note">Nota (opcional)</label>
+        <input id="gv-note" class="plain" maxlength="80" placeholder="Ej. Feliz 14 de febrero" autocomplete="off">
+      </div>
+      <div class="err"></div>
+      <div class="acts">
+        <button class="btn btn-ghost" id="gv-cancel">Cancelar</button>
+        <button class="btn btn-primary" id="gv-go">Regalar</button>
+      </div>`);
+    const go = w.querySelector("#gv-go");
+    const to = w.querySelector("#gv-to");
+    const label = () => {
+      const all = to && to.value === "all";
+      go.dataset.label = `${icon("gift")}${all ? `Regalar a ${pl(couples.length, "pareja", "parejas")}` : "Regalar"}`;
+      go.innerHTML = go.dataset.label;
+      go.disabled = all && !couples.length;
+    };
+    label();
+    if (to) to.addEventListener("change", label);
+    w.querySelector("#gv-cancel").addEventListener("click", closeModal);
+    go.addEventListener("click", () => runModal(w, go, "Regalando…", async () => {
+      const target = fixed ? fixed.id : to.value;
+      const sticker = w.querySelector("#gv-sticker").value;
+      const note = w.querySelector("#gv-note").value.trim();
+      const r = await call("give_gift", { target, sticker, note });
+      closeModal();
+      const what = STICKER_NAME[r.sticker] || "Regalo";
+      toast(target === "all" ? `Regalo enviado a ${pl(r.couples, "pareja", "parejas")}: ${what}` : `Regalo enviado: ${what}`);
+      if (S.view === "detail" && S.detail && S.detail.couple.id === target) {
+        try {
+          S.detail = await call("couple", { id: target });
+          renderDetail();
+        } catch (_) {}
+      }
     }));
   }
 

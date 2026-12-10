@@ -399,19 +399,25 @@ async function giftPush(giftId) {
     .from("gifts")
     .update({ pushed_at: new Date().toISOString() })
     .eq("id", giftId)
-    .in("source", ["box", "send"])
+    .in("source", ["box", "send", "admin"])
     .is("pushed_at", null)
     .gt("created_at", since)
-    .select("id, from_device, to_device, note");
+    .select("id, from_device, to_device, note, source, lat");
   const g = (claimed || [])[0];
   if (!g) return;
+  if (g.source === "admin") {
+    const body = g.note ? `Nuestro Mapa les mandó un regalo: "${String(g.note).slice(0, 80)}"` : "Nuestro Mapa les mandó un regalo especial. Ábrelo para ver qué es.";
+    await sendTo(g.to_device, "Te llegó un regalo", body, "./?gifts=1", "np-gift");
+    return;
+  }
   let who = "Tu pareja";
   if (g.from_device) {
     const { data: d } = await supabase.from("devices").select("name").eq("id", g.from_device).maybeSingle();
     if (d && d.name) who = d.name;
   }
-  const body = g.note ? `${who} te envió un regalo: "${String(g.note).slice(0, 80)}"` : `${who} te envió un regalo. Ábrelo para ver qué es.`;
-  await sendTo(g.to_device, "Te llegó un regalo", body, "./?gifts=1", "np-gift");
+  const where = g.lat != null ? " Te lo dejó en un lugar del mapa." : "";
+  const body = g.note ? `${who} te envió un regalo: "${String(g.note).slice(0, 80)}"${where}` : `${who} te envió un regalo.${where || " Ábrelo para ver qué es."}`;
+  await sendTo(g.to_device, "Te llegó un regalo", body, g.lat != null ? `./?gift=${g.id}` : "./?gifts=1", "np-gift");
 }
 
 const DL_FRESH_MS = 6 * 3600 * 1000;

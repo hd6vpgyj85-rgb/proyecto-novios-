@@ -134,8 +134,26 @@ create table if not exists gifts (
 create index if not exists gifts_couple_idx on gifts(couple_id);
 create index if not exists gifts_from_idx on gifts(from_device) where source = 'box';
 alter table gifts drop constraint if exists gifts_source_check;
-alter table gifts add constraint gifts_source_check check (source in ('box','nfc','send'));
+alter table gifts add constraint gifts_source_check check (source in ('box','nfc','send','admin'));
 create index if not exists gifts_sent_idx on gifts(from_device, created_at) where source = 'send';
+alter table gifts add column if not exists lat double precision;
+alter table gifts add column if not exists lng double precision;
+alter table gifts add column if not exists place_name text;
+alter table gifts drop constraint if exists gifts_place_check;
+alter table gifts add constraint gifts_place_check check (
+  (lat is null and lng is null) or (lat between -90 and 90 and lng between -180 and 180)
+);
+alter table gifts drop constraint if exists gifts_place_name_check;
+alter table gifts add constraint gifts_place_name_check check (place_name is null or char_length(place_name) <= 120);
+alter table memories add column if not exists gift text;
+alter table wishes add column if not exists gift text;
+alter table dates add column if not exists gift text;
+alter table memories drop constraint if exists memories_gift_check;
+alter table memories add constraint memories_gift_check check (gift is null or gift ~ '^[a-z]{2,16}$');
+alter table wishes drop constraint if exists wishes_gift_check;
+alter table wishes add constraint wishes_gift_check check (gift is null or gift ~ '^[a-z]{2,16}$');
+alter table dates drop constraint if exists dates_gift_check;
+alter table dates add constraint dates_gift_check check (gift is null or gift ~ '^[a-z]{2,16}$');
 alter table gifts enable row level security;
 
 create table if not exists gift_codes (
@@ -552,7 +570,7 @@ language sql stable security definer set search_path = public as $$
     where c.key = p_key and c.streak <= public.couple_best_streak(p_couple)
   ) or exists (
     select 1 from gifts g
-    where g.couple_id = p_couple and g.sticker = p_key and g.source in ('nfc', 'box')
+    where g.couple_id = p_couple and g.sticker = p_key and g.source in ('nfc', 'box', 'admin')
   )
 $$;
 
@@ -567,7 +585,9 @@ begin
   return json_build_object('best', public.couple_best_streak(me.couple_id));
 end $$;
 
-create or replace function public.send_gift(p_sticker text, p_note text default null) returns json
+drop function if exists public.send_gift(text, text);
+
+create or replace function public.send_gift(p_sticker text, p_note text default null, p_lat double precision default null, p_lng double precision default null, p_place text default null) returns json
 language plpgsql volatile security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
@@ -581,6 +601,9 @@ begin
   if not exists (select 1 from public.gift_catalog() c where c.key = p_sticker) then
     return json_build_object('error', 'bad_gift');
   end if;
+  if (p_lat is null) <> (p_lng is null) or (p_lat is not null and (p_lat not between -90 and 90 or p_lng not between -180 and 180)) then
+    return json_build_object('error', 'bad_place');
+  end if;
   perform pg_advisory_xact_lock(hashtext('gift:' || uid::text));
   select id into partner from devices
   where couple_id = me.couple_id and user_id is distinct from uid
@@ -592,11 +615,32 @@ begin
   if (select count(*) from gifts where from_device = me.id and source = 'send' and created_at > now() - interval '1 day') >= 20 then
     return json_build_object('error', 'too_many');
   end if;
-  insert into gifts (couple_id, from_device, to_device, source, sticker, note)
-  values (me.couple_id, me.id, partner, 'send', p_sticker, nullif(left(trim(coalesce(p_note, '')), 80), ''))
+  insert into gifts (couple_id, from_device, to_device, source, sticker, note, lat, lng, place_name)
+  values (me.couple_id, me.id, partner, 'send', p_sticker, nullif(left(trim(coalesce(p_note, '')), 80), ''),
+    p_lat, p_lng, case when p_lat is null then null else nullif(left(trim(coalesce(p_place, '')), 120), '') end)
   returning id into g;
   return json_build_object('gift', g);
 end $$;
+
+create or replace function public.check_pin_gift() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.gift is not null and (tg_op = 'INSERT' or new.gift is distinct from old.gift)
+     and not public.gift_owned(new.couple_id, new.gift) then
+    raise exception 'gift_locked';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists memories_gift_owned on memories;
+create trigger memories_gift_owned before insert or update of gift on memories
+  for each row when (new.gift is not null) execute function public.check_pin_gift();
+drop trigger if exists wishes_gift_owned on wishes;
+create trigger wishes_gift_owned before insert or update of gift on wishes
+  for each row when (new.gift is not null) execute function public.check_pin_gift();
+drop trigger if exists dates_gift_owned on dates;
+create trigger dates_gift_owned before insert or update of gift on dates
+  for each row when (new.gift is not null) execute function public.check_pin_gift();
 
 create or replace function public.check_sticker_snap() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -671,12 +715,13 @@ revoke all on function public.random_sticker() from public, anon, authenticated;
 revoke all on function public.couple_best_streak(uuid) from public, anon, authenticated;
 revoke all on function public.gift_owned(uuid, text) from public, anon, authenticated;
 revoke all on function public.check_sticker_snap() from public, anon, authenticated;
+revoke all on function public.check_pin_gift() from public, anon, authenticated;
 revoke all on function public.gift_status() from public, anon;
-revoke all on function public.send_gift(text, text) from public, anon;
+revoke all on function public.send_gift(text, text, double precision, double precision, text) from public, anon;
 revoke all on function public.open_gift(uuid) from public, anon;
 revoke all on function public.redeem_code(text) from public, anon;
 grant execute on function public.gift_status() to authenticated;
-grant execute on function public.send_gift(text, text) to authenticated;
+grant execute on function public.send_gift(text, text, double precision, double precision, text) to authenticated;
 grant execute on function public.open_gift(uuid) to authenticated;
 grant execute on function public.redeem_code(text) to authenticated;
 

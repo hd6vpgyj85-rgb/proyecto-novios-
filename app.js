@@ -1355,6 +1355,7 @@ async function loadAll() {
   state.couple = couple || null;
   applyExploreMode();
   const extrasP = loadExtras();
+  loadQuota();
   await loadStreak();
   (memories || []).forEach(addMemoryMarker);
   (missions || []).forEach((m) => addMissionMarker(m));
@@ -2201,6 +2202,7 @@ async function resync() {
     loadPartner();
     loadLocations();
     loadExtras().then(() => { refreshDaysSheet(); refreshCapsSheet(); });
+    loadQuota();
     checkAchievements();
   } catch (e) {
   } finally {
@@ -2369,10 +2371,7 @@ function openMemoryForm(latlng) {
       if (photoFile) {
         const path = `${state.coupleId}/${uid()}.jpg`;
         const blob = await compressImage(photoFile);
-        const { error: upErr } = await supabase.storage.from("memories").upload(path, blob, { contentType: "image/jpeg" });
-        if (upErr) throw upErr;
-        const { data: pub } = supabase.storage.from("memories").getPublicUrl(path);
-        photoUrl = pub.publicUrl;
+        photoUrl = await putFile(path, blob, "image/jpeg");
       }
       const voiceUrl = voiceBlob ? await uploadVoice(voiceBlob) : null;
       const placeName = await placeNameFor(latlng);
@@ -3368,7 +3367,7 @@ function openSnapPreview(file, source = "camera") {
       openStreakSheet();
       toast("Instantánea enviada", "send");
     } catch (err) {
-      toast("No se pudo enviar. Intenta de nuevo.", "alert");
+      toast(saveErrorText(err, "No se pudo enviar. Intenta de nuevo."), "alert", 5000);
       btn.disabled = false;
       btn.innerHTML = `${icon("send")}<span>Enviar</span>`;
     }
@@ -3381,9 +3380,7 @@ async function sendSnap(kind, { blob, text, onSaved, replyTo }) {
   if (kind === "voice") voiceUrl = await uploadVoice(blob);
   if (kind === "photo") {
     const path = `${state.coupleId}/snap-${uid()}.jpg`;
-    const { error: upErr } = await supabase.storage.from("memories").upload(path, blob, { contentType: "image/jpeg" });
-    if (upErr) throw upErr;
-    photoUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+    photoUrl = await putFile(path, blob, "image/jpeg");
   }
   const day = localDay();
   const row = {
@@ -3523,6 +3520,7 @@ async function removeStoredPhoto(url) {
   if (idx < 0) return;
   try {
     await supabase.storage.from("memories").remove([decodeURIComponent(url.slice(idx + 10).split("?")[0])]);
+    scheduleQuota();
   } catch (e) {}
 }
 
@@ -3721,7 +3719,7 @@ function queueInstant(blob, caption, replyTo) {
       const saved = await sendSnap("photo", { blob, text: caption, replyTo });
       archivePut({ id: saved.id, couple: state.coupleId, blob, caption, created_at: saved.created_at }).catch(() => {});
     } catch (e) {
-      toast("No se pudo enviar tu instantánea", "alert");
+      toast(saveErrorText(e, "No se pudo enviar tu instantánea"), "alert", 5000);
     }
     URL.revokeObjectURL(url);
   }, 4000);
@@ -4634,6 +4632,7 @@ function openSettings() {
     <div class="settings-group">Recordatorios</div>
     ${reminderRow("morning_at", "sun", "Buenos días", "Para mandarle algo al despertar", "08:00")}
     ${reminderRow("night_at", "moon", "Buenas noches", "Y para no perder la racha", "22:30")}
+    ${spaceCardHtml() || '<div id="space-slot"></div>'}
     <div class="field" style="margin-top:18px;">
       <label>Tu nombre</label>
       <input id="settings-name" value="${escapeHtml(name)}" placeholder="Tu nombre">
@@ -4646,6 +4645,7 @@ function openSettings() {
   `);
 
   backdrop.querySelector("#btn-unlink").addEventListener("click", () => openUnlinkConfirm());
+  loadQuota();
 
   const locToggle = backdrop.querySelector("#toggle-loc");
   locToggle.addEventListener("click", async () => {
@@ -5852,7 +5852,103 @@ function createRecorder(box, maxSec = 60, opts = {}) {
   };
 }
 
+const quota = { used: 0, limit: null, known: false, timer: null };
+
+async function loadQuota() {
+  if (!state.coupleId) return;
+  const { data, error } = await rpc("my_storage", {});
+  if (error || !data || typeof data !== "object") {
+    quota.known = false;
+    return;
+  }
+  quota.used = Math.max(0, Number(data.used) || 0);
+  quota.limit = data.limit == null ? null : Number(data.limit) || null;
+  quota.known = true;
+  warnQuota();
+  refreshSpaceCard();
+}
+
+function scheduleQuota(ms = 1500) {
+  clearTimeout(quota.timer);
+  quota.timer = setTimeout(loadQuota, ms);
+}
+
+function storageFull() {
+  return quota.known && quota.limit != null && quota.used >= quota.limit;
+}
+
+function quotaError() {
+  return { code: "quota", message: "quota" };
+}
+
+function formatBytes(b) {
+  const mb = b / 1048576;
+  if (mb < 1) return `${Math.max(1, Math.round(b / 1024))} KB`;
+  if (mb >= 1024) return `${(mb / 1024).toFixed(mb >= 10240 ? 0 : 1)} GB`;
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
+function warnQuota() {
+  if (!quota.known || quota.limit == null) return;
+  const pct = quota.used / quota.limit;
+  const level = pct >= 1 ? "full" : pct >= 0.9 ? "90" : "";
+  if (!level) return;
+  const key = `np_quota_warn_${level}_${localDay()}`;
+  if (localStorage.getItem(key)) return;
+  localStorage.setItem(key, "1");
+  setTimeout(() => {
+    if (level === "full") toast("Se llenó el espacio de su mapa. Borren fotos o instantáneas viejas para seguir subiendo", "alert", 5200);
+    else toast(`Ya usaron el ${Math.floor(pct * 100)}% de su espacio para fotos`, "alert", 4200);
+  }, 2500);
+}
+
+async function putFile(path, blob, contentType) {
+  if (storageFull()) throw quotaError();
+  const { error } = await supabase.storage.from("memories").upload(path, blob, { contentType });
+  if (error) {
+    const msg = String(error.message || error.error || "").toLowerCase();
+    if (msg.includes("row-level security") || msg.includes("policy") || String(error.statusCode || "") === "403") {
+      await loadQuota();
+      if (storageFull()) throw quotaError();
+    }
+    throw error;
+  }
+  if (quota.known) quota.used += blob.size || 0;
+  scheduleQuota(4000);
+  return supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+}
+
+function spaceCardHtml() {
+  if (!quota.known) return "";
+  const lim = quota.limit;
+  const pct = lim ? Math.min(1, quota.used / lim) : 0;
+  const level = !lim ? "" : pct >= 1 ? " full" : pct >= 0.9 ? " warn" : "";
+  return `
+    <div class="settings-group">Espacio</div>
+    <div class="space-card${level}" id="space-card">
+      <div class="sc-top">
+        <span>${icon("image")}${lim ? `${formatBytes(quota.used)} de ${formatBytes(lim)}` : `${formatBytes(quota.used)} usados`}</span>
+        <strong>${lim ? `${Math.floor(pct * 100)}%` : "Sin límite"}</strong>
+      </div>
+      ${lim ? `<div class="sc-bar"><i style="width:${(pct * 100).toFixed(1)}%"></i></div>` : ""}
+      <div class="hint">${level === " full" ? "Ya no caben más fotos ni notas de voz. Borren recuerdos o instantáneas que ya no quieran para liberar espacio." : "Fotos y notas de voz de los dos. Si se llena, borren recuerdos o instantáneas viejas para liberar espacio."}</div>
+    </div>`;
+}
+
+function refreshSpaceCard() {
+  const card = document.getElementById("space-card");
+  if (card) {
+    const prev = card.previousElementSibling;
+    if (prev && prev.classList.contains("settings-group")) prev.remove();
+    card.outerHTML = spaceCardHtml();
+    return;
+  }
+  const slot = document.getElementById("space-slot");
+  if (slot && quota.known) slot.outerHTML = spaceCardHtml();
+}
+
 function saveErrorText(err, fallback) {
+  if (err && err.code === "quota") return "Se llenó el espacio de su mapa. Quiten la foto o borren recuerdos viejos para liberar espacio";
   const msg = String((err && (err.message || err.error || err.details)) || "").toLowerCase();
   const code = String((err && (err.code || err.statusCode)) || "");
   if (msg.includes("mime")) return "Supabase no acepta audio en el bucket memories. Quita la restricción de tipos de archivo";
@@ -5867,9 +5963,7 @@ function saveErrorText(err, fallback) {
 async function uploadVoice(blob) {
   const type = (blob.type || "audio/webm").split(";")[0];
   const path = `${state.coupleId}/voice-${uid()}.${audioExt(type)}`;
-  const { error } = await supabase.storage.from("memories").upload(path, blob, { contentType: type });
-  if (error) throw error;
-  return supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+  return putFile(path, blob, type);
 }
 
 const QUICK = {
@@ -7266,9 +7360,7 @@ function openCapsuleForm() {
       if (photoFile) {
         const path = `${state.coupleId}/cap-${cap.id}-${uid()}.jpg`;
         const blob = await compressImage(photoFile);
-        const { error: upErr } = await supabase.storage.from("memories").upload(path, blob, { contentType: "image/jpeg" });
-        if (upErr) throw upErr;
-        photoUrl = supabase.storage.from("memories").getPublicUrl(path).data.publicUrl;
+        photoUrl = await putFile(path, blob, "image/jpeg");
       }
       const { error: cErr } = await supabase.from("capsule_contents").insert({ capsule_id: cap.id, body: body || null, photo_url: photoUrl });
       if (cErr) throw cErr;

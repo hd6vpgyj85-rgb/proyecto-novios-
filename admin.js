@@ -29,6 +29,7 @@
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
     check: '<path d="M21.8 10A10 10 0 1 1 17 3.34"/><path d="m9 11 3 3L22 4"/>',
+    gauge: '<path d="M12 14 15.5 9.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
     folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'
   };
   const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
@@ -184,6 +185,109 @@
     return list.sort(by);
   }
 
+  function mbText(mb) {
+    return mb >= 1024 ? `${+(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB` : `${mb} MB`;
+  }
+
+  function limitState(c) {
+    const lim = c.limit && c.limit.bytes;
+    if (!lim) return "";
+    const pct = c.storage.bytes / lim;
+    return pct >= 1 ? "full" : pct >= 0.9 ? "warn" : "";
+  }
+
+  function limitModal(title, desc, current, onSave, extraBtn = null) {
+    const w = openModal(`
+      <div class="mi lim">${icon("gauge")}</div>
+      <h3>${esc(title)}</h3>
+      <p>${desc}</p>
+      <div class="field">
+        <label for="lim-mb">Megas por pareja (0 = sin límite)</label>
+        <input id="lim-mb" class="num" type="number" min="0" max="102400" step="1" inputmode="numeric" value="${esc(current)}">
+      </div>
+      <div class="lim-quick">${[100, 250, 500, 1024].map((n) => `<button class="chip" data-mb="${n}">${mbText(n)}</button>`).join("")}<button class="chip" data-mb="0">Sin límite</button></div>
+      <div class="err"></div>
+      <div class="acts">
+        ${extraBtn ? `<button class="btn btn-ghost" id="lim-extra">${esc(extraBtn.label)}</button>` : `<button class="btn btn-ghost" id="lim-cancel">Cancelar</button>`}
+        <button class="btn btn-primary" id="lim-go">Guardar</button>
+      </div>`);
+    const input = w.querySelector("#lim-mb");
+    const go = w.querySelector("#lim-go");
+    go.dataset.label = `${icon("check")}Guardar`;
+    go.innerHTML = go.dataset.label;
+    const valid = () => {
+      const n = Number(input.value);
+      return input.value.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 102400;
+    };
+    input.addEventListener("input", () => { go.disabled = !valid(); });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && valid()) go.click(); });
+    w.querySelectorAll("[data-mb]").forEach((b) => b.addEventListener("click", () => {
+      input.value = b.dataset.mb;
+      go.disabled = false;
+    }));
+    if (extraBtn) {
+      const ex = w.querySelector("#lim-extra");
+      ex.dataset.label = esc(extraBtn.label);
+      ex.addEventListener("click", () => runModal(w, ex, "Guardando…", () => onSave(null)));
+    } else {
+      w.querySelector("#lim-cancel").addEventListener("click", closeModal);
+    }
+    go.addEventListener("click", () => {
+      if (!valid()) return;
+      runModal(w, go, "Guardando…", () => onSave(Number(input.value)));
+    });
+    setTimeout(() => input.focus(), 60);
+  }
+
+  function editDefaultLimit() {
+    const d = S.data;
+    const n = d.couples.length;
+    limitModal(
+      "Límite por pareja",
+      `Cuánto puede subir cada pareja entre fotos y notas de voz. Al llegar al límite la app les avisa y ya no deja subir más hasta que borren algo. El plan gratis de Supabase tiene 1 GB en total${n ? ` y hoy hay ${pl(n, "pareja", "parejas")}` : ""}.`,
+      d.default_storage_mb || 0,
+      async (mb) => {
+        const r = await call("set_default_limit", { mb });
+        closeModal();
+        toast(r.default_mb ? `Límite por pareja: ${mbText(r.default_mb)}` : "Las parejas ya no tienen límite");
+        refresh();
+      }
+    );
+  }
+
+  function editCoupleLimit() {
+    const D = S.detail;
+    if (!D) return;
+    const def = D.default_storage_mb || 0;
+    limitModal(
+      `Límite de ${coupleName({ devices: D.devices })}`,
+      `Usa un límite distinto solo para esta pareja. Hoy ocupa ${esc(bytes(D.storage.bytes))}.`,
+      D.limit.own_mb !== null ? D.limit.own_mb : def,
+      async (mb) => {
+        await call("set_limit", { id: D.couple.id, mb });
+        closeModal();
+        toast(mb === null ? `Usa el límite general (${def ? mbText(def) : "sin límite"})` : mb ? `Límite de esta pareja: ${mbText(mb)}` : "Esta pareja ya no tiene límite");
+        refresh();
+      },
+      { label: `Usar el general${def ? ` (${mbText(def)})` : ""}` }
+    );
+  }
+
+  function limitCardHtml(st, lim, own, delay) {
+    if (lim === undefined) return "";
+    const pct = lim.bytes ? Math.min(100, (st.bytes / lim.bytes) * 100) : 0;
+    const level = lim.bytes ? (pct >= 100 ? " full" : pct >= 90 ? " warn" : "") : "";
+    return `
+      <div class="lim-row${level}" style="animation-delay:${delay}s">
+        <div class="grow">
+          <div class="lt">${icon("gauge")}${lim.bytes ? `Usa ${pct.toFixed(pct < 10 ? 1 : 0)}% de su límite de ${mbText(lim.mb)}` : "Sin límite de espacio"}${own ? "" : ` <span class="tag">general</span>`}</div>
+          ${lim.bytes ? `<div class="meter"><i style="width:${pct}%"></i></div>` : ""}
+          ${level === " full" ? `<div class="ls">Llegó a su límite: la app ya no les deja subir fotos ni notas de voz.</div>` : ""}
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btn-limit">Cambiar</button>
+      </div>`;
+  }
+
   function rowHtml(c, i) {
     const live = c.devices.some((d) => d.sharing && d.location_at && Date.now() - new Date(d.location_at).getTime() < 180000);
     return `
@@ -198,11 +302,12 @@
             <span class="chip">${pl(c.counts.snaps, "instantánea", "instantáneas")}</span>
             <span class="chip">${pl(c.counts.streakDays, "día", "días")} de racha</span>
             ${live ? `<span class="chip live"><span class="dot on"></span>Ubicación en vivo</span>` : ""}
+            ${limitState(c) === "full" ? `<span class="chip full">${icon("gauge")}Espacio lleno</span>` : limitState(c) === "warn" ? `<span class="chip warn">${icon("gauge")}Casi llena</span>` : ""}
           </div>
         </div>
         <div class="sz">
           <b>${bytes(c.storage.bytes)}</b>
-          <small>${c.storage.files} ${c.storage.files === 1 ? "archivo" : "archivos"}</small>
+          <small>${c.limit && c.limit.bytes ? `de ${mbText(c.limit.mb)} · ` : ""}${c.storage.files} ${c.storage.files === 1 ? "archivo" : "archivos"}</small>
           ${stackHtml(c.storage, true)}
         </div>
       </button>`;
@@ -232,6 +337,15 @@
         ${t.unusedFiles ? `<div class="note">${icon("folder")}<div class="grow">${bytes(t.unused)} en ${pl(t.unusedFiles, "archivo", "archivos")} sin usar${d.orphans.files ? `, de ellos ${bytes(d.orphans.bytes)} en ${d.orphans.folders} ${d.orphans.folders === 1 ? "carpeta" : "carpetas"} de parejas que ya no existen` : ""}.<br><button class="btn btn-ghost btn-sm" id="btn-clean">${icon("trash")}Liberar espacio</button></div></div>` : ""}
         <div class="cap">Sin usar: archivos que ya no aparecen en ningún recuerdo ni chat.</div>
       </div>
+      <div class="card lim-card" style="animation-delay:.2s">
+        <div class="grow">
+          <h2>${icon("gauge")}Límite por pareja</h2>
+          ${d.default_storage_mb === null || d.default_storage_mb === undefined
+            ? `<p>Para activar los límites corre de nuevo <b>schema.sql</b> en Supabase y vuelve a desplegar la función admin.</p>`
+            : `<p>${d.default_storage_mb ? `Cada pareja puede subir hasta <b>${mbText(d.default_storage_mb)}</b> entre fotos y notas de voz.` : "Las parejas no tienen límite de espacio."}${(() => { const n = d.couples.filter((c) => limitState(c) === "full").length; return n ? ` ${pl(n, "pareja llegó", "parejas llegaron")} a su límite.` : ""; })()}</p>`}
+        </div>
+        ${d.default_storage_mb === null || d.default_storage_mb === undefined ? "" : `<button class="btn btn-ghost btn-sm" id="btn-default-limit">Cambiar</button>`}
+      </div>
       <div class="toolbar">
         <h3>Parejas</h3>
         <div class="seg-ctl" role="tablist">
@@ -246,6 +360,7 @@
     bindTop();
     paintRows();
     if ($("btn-clean")) $("btn-clean").addEventListener("click", () => confirmClean(t));
+    if ($("btn-default-limit")) $("btn-default-limit").addEventListener("click", editDefaultLimit);
     $("q").addEventListener("input", (e) => { S.q = e.target.value; paintRows(); });
     app.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
       S.sort = b.dataset.sort;
@@ -332,6 +447,7 @@
         <h2>Almacenamiento <span class="r">${bytes(st.bytes)} · ${st.files} ${st.files === 1 ? "archivo" : "archivos"}</span></h2>
         ${stackHtml(st)}
         ${legendHtml(st)}
+        ${D.default_storage_mb === null || D.default_storage_mb === undefined ? "" : limitCardHtml(st, D.limit, D.limit && D.limit.own_mb !== null, 0.24)}
       </div>
       <div class="toolbar">
         <h3>Archivos</h3>
@@ -351,6 +467,7 @@
     bindTop();
     $("btn-back").addEventListener("click", backToList);
     $("btn-delete").addEventListener("click", confirmDelete);
+    if ($("btn-limit")) $("btn-limit").addEventListener("click", editCoupleLimit);
     app.querySelectorAll("[data-fsort]").forEach((b) => b.addEventListener("click", () => {
       S.fsort = b.dataset.fsort;
       app.querySelectorAll("[data-fsort]").forEach((x) => x.classList.toggle("on", x === b));
@@ -523,6 +640,8 @@
   }
 
   function actionError(e) {
+    if (e && e.detail === "needs_schema") return "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase.";
+    if (e && e.detail === "bad_limit") return "Escribe un número entero de megas, de 0 a 102400.";
     if (e && e.code === 409) return "El código no coincide.";
     if (e && e.code === 404) return "Esa pareja ya no existe.";
     if (e && e.code === 400) return "La función admin no reconoce esta acción. Vuelve a desplegar la función admin con el código nuevo.";

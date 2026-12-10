@@ -486,19 +486,61 @@
   .level-chip.pop { animation: streakPop .8s var(--spring); }
   .lv-hearts { display: inline-flex; gap: 2px; }
   .lh { position: relative; display: inline-block; width: 1em; height: 1em; flex-shrink: 0; }
-  .lh .i { position: absolute; left: 0; bottom: 0; width: 1em; height: 1em; vertical-align: 0; }
-  .lh > .i { color: rgba(255, 255, 255, 0.16); }
-  .lh .lf { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; color: var(--coral-pink); transition: height 1s var(--spring); }
+  .lh svg { position: absolute; left: 0; bottom: 0; width: 1em; height: 1em; }
+  .lh .lf { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; transition: height 1s var(--spring), opacity .3s ease; }
   .level-chip .lv-hearts { font-size: 11px; }
-  .lh.on .lf { filter: drop-shadow(0 0 3px rgba(243, 106, 120, 0.7)); }
+  .lh.on .lf { filter: drop-shadow(0 0 3px var(--lvc)); }
+  .lh.await .lf { opacity: 0; }
+  .lh.gain { animation: lhGain .8s var(--spring); }
+  .lh.gain::after { content: ""; position: absolute; inset: -70%; border-radius: 50%; border: 1.5px solid var(--lvc); opacity: 0; animation: lhRing .8s ease-out; }
+  .level-chip .lh.next { animation: lhNext 1.8s ease-in-out infinite; }
+  @keyframes lhGain { 0% { transform: scale(.2); } 45% { transform: scale(1.8); } 100% { transform: scale(1); } }
+  @keyframes lhRing { 0% { opacity: 1; transform: scale(.3); } 100% { opacity: 0; transform: scale(1.4); } }
+  @keyframes lhNext { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.22); } }
+
+  .hart { position: relative; display: inline-block; width: 1em; height: 1em; flex-shrink: 0; filter: drop-shadow(0 .05em .16em var(--lvc)); }
+  .hart svg { position: absolute; left: -50%; top: -50%; width: 200%; height: 200%; overflow: visible; }
+  .hart b { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: .05em; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: .42em; line-height: 1; color: #fff; text-shadow: 0 .04em .22em rgba(40, 10, 70, 0.6); }
+  .hart .hx-core, .hart .hx-sway, .hart .hx-tw, .hart .hx-bob, .hart .hx-wing, .hart .hx-spin, .hart .hx-orbit, .hart .hx-fl, .hart .hx-shine, .hart .hx-holo { transform-box: fill-box; transform-origin: 50% 50%; }
+  .hart.anim.t1 .hx-core { animation: hxSoft 2.8s ease-in-out infinite; }
+  .hart.anim.t2 .hx-core, .hart.anim.t9 .hx-core { animation: heartbeat 1.8s ease-in-out infinite; }
+  .hart.anim.t3 .hx-core { animation: hxDouble 1.4s ease-in-out infinite; }
+  .hart.anim.t4 .hx-core { transform-origin: 50% 0; animation: hxSwing 2.6s ease-in-out infinite; }
+  .hart.anim.t5 .hx-core, .hart.anim.t6 .hx-core, .hart.anim.t7 .hx-core { animation: hxFloat 3s ease-in-out infinite; }
+  .hart.anim.t8 .hx-core { animation: heartbeat 1s ease-in-out infinite; }
+  .hart.anim.t10 .hx-core { animation: hxFloat 3.4s ease-in-out infinite; }
+  .hart.anim .hx-sway { transform-origin: 50% 100%; animation: hxSway 2.4s ease-in-out infinite; }
+  .hart.anim .hx-tw { animation: hxTw 1.6s ease-in-out infinite alternate; }
+  .hart.anim .hx-tw.d2 { animation-delay: .8s; }
+  .hart.anim .hx-tw.d3 { animation-delay: .4s; }
+  .hart.anim .hx-bob { animation: hxBob 1.8s ease-in-out infinite alternate; }
+  .hart.anim .hx-wing { transform-origin: 100% 55%; animation: hxWing .55s ease-in-out infinite alternate; }
+  .hart.anim .hx-spin { animation: spin 14s linear infinite; }
+  .hart.anim .hx-spin.slow { animation-duration: 40s; }
+  .hart.anim .hx-orbit { animation: spin 5s linear infinite; }
+  .hart.anim .hx-orbit.rev { animation-direction: reverse; animation-duration: 7s; }
+  .hart.anim .hx-fl { transform-origin: 50% 100%; animation: hxFl .42s ease-in-out infinite alternate; }
+  .hart.anim .hx-fl.d2 { animation-delay: .2s; animation-duration: .5s; }
+  .hart.anim .hx-fl.d3 { animation-delay: .1s; animation-duration: .36s; }
+  .hart.anim .hx-shine { animation: hxShine 3.6s ease-in-out infinite; }
+  .hart.anim .hx-holo { animation: hxHolo 6s linear infinite; }
+  @keyframes hxSoft { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+  @keyframes hxDouble { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.12); } 30% { transform: scale(1); } 45% { transform: scale(1.12); } 60% { transform: scale(1); } }
+  @keyframes hxSwing { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+  @keyframes hxFloat { 0%, 100% { transform: translateY(-1.2px); } 50% { transform: translateY(1.2px); } }
+  @keyframes hxSway { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
+  @keyframes hxTw { from { transform: scale(.25) rotate(0); opacity: .2; } to { transform: scale(1) rotate(45deg); opacity: 1; } }
+  @keyframes hxBob { from { transform: translateY(1px) rotate(-8deg); } to { transform: translateY(-2.5px) rotate(10deg); } }
+  @keyframes hxWing { from { transform: rotate(-12deg); } to { transform: rotate(20deg); } }
+  @keyframes hxFl { from { transform: scale(1, 1); } to { transform: scale(.85, 1.3); } }
+  @keyframes hxShine { 0% { transform: translateX(0); } 45%, 100% { transform: translateX(44px); } }
+  @keyframes hxHolo { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
 
   .lvl-hero { text-align: center; padding: 4px 0 8px; }
-  .lvl-badge { position: relative; width: 120px; height: 112px; margin: 0 auto 6px; display: grid; place-items: center; font-size: 120px; color: var(--coral-pink); filter: drop-shadow(0 10px 28px rgba(243, 106, 120, 0.55)); animation: heartbeat 2.4s ease-in-out infinite; }
-  .lvl-badge .i { width: 1em; height: 1em; }
-  .lvl-badge .i-fill { fill: url(#lvGrad); }
-  .lvl-badge b { position: absolute; left: 0; right: 0; top: 30px; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: 50px; line-height: 1; color: #fff; text-shadow: 0 2px 10px rgba(59, 20, 107, 0.6); }
+  .lvl-badge { display: flex; align-items: center; justify-content: center; height: 168px; font-size: 108px; margin-bottom: 2px; }
   .lvl-kicker { font-size: 12px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--yellow); font-weight: 700; }
-  .lvl-title { font-family: 'Bebas Neue', sans-serif; font-size: 34px; letter-spacing: 0.04em; line-height: 1.05; margin: 4px 0 12px; }
+  .lvl-title { font-family: 'Bebas Neue', sans-serif; font-size: 34px; letter-spacing: 0.04em; line-height: 1.05; margin: 4px 0 8px; }
+  .lvl-type { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; margin-bottom: 14px; border-radius: 100px; font-size: 13px; font-weight: 700; color: var(--text); background: color-mix(in srgb, var(--lvc) 22%, transparent); border: 1px solid color-mix(in srgb, var(--lvc) 60%, transparent); }
   .lvl-hearts-big { display: flex; justify-content: center; gap: 10px; font-size: 34px; margin-bottom: 12px; }
   .lvl-hearts-big .lh { animation: popIn .5s var(--spring) both; }
   .lvl-next { font-size: 14px; color: var(--muted); line-height: 1.45; }
@@ -510,21 +552,43 @@
   .lvl-row .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .lvl-row .v { margin-left: auto; text-align: right; font-family: 'Bebas Neue', sans-serif; font-size: 26px; line-height: 1; color: var(--yellow); }
   .lvl-row .v small { display: block; font-family: 'Outfit', sans-serif; font-size: 11px; color: var(--muted); font-weight: 600; }
-  .lvl-road { display: flex; flex-direction: column; gap: 8px; }
-  .lvl-step { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); padding: 4px 2px; }
-  .lvl-step .n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); font-weight: 800; font-size: 13px; color: var(--text); flex-shrink: 0; }
-  .lvl-step .i { margin-left: auto; color: rgba(255, 255, 255, 0.3); }
-  .lvl-card { width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 14px; border-radius: 22px; text-align: left; color: var(--text); background: radial-gradient(circle at 12% 50%, rgba(243, 106, 120, 0.22), transparent 60%), rgba(255, 255, 255, 0.05); border: 1px solid rgba(243, 106, 120, 0.35); }
-  .lvl-card .mini { position: relative; width: 58px; height: 54px; font-size: 58px; color: var(--coral-pink); display: grid; place-items: center; flex-shrink: 0; filter: drop-shadow(0 4px 12px rgba(243, 106, 120, 0.5)); }
-  .lvl-card .mini .i { width: 1em; height: 1em; }
-  .lvl-card .mini .i-fill { fill: url(#lvGrad); }
-  .lvl-card .mini b { position: absolute; left: 0; right: 0; top: 14px; text-align: center; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: 26px; color: #fff; line-height: 1; }
+  .hc-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .hc-cell { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; aspect-ratio: 1 / 1.15; border-radius: 16px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; transition: transform .25s var(--spring), border-color .25s ease, box-shadow .25s ease; animation: popIn .45s var(--spring) both; }
+  .hc-cell:active { transform: scale(0.92); }
+  .hc-cell .hart { font-size: 28px; margin-top: 6px; }
+  .hc-cell.cur { color: var(--text); border-color: color-mix(in srgb, var(--lvc) 70%, transparent); background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--lvc) 30%, transparent), transparent 72%), rgba(255, 255, 255, 0.06); }
+  .hc-cell.sel { box-shadow: inset 0 0 0 2px var(--lvc); }
+  .hc-cell.locked .hart { filter: grayscale(1) brightness(.4); opacity: .75; }
+  .hc-cell .lk { position: absolute; top: 5px; right: 6px; font-size: 10px; color: rgba(255, 255, 255, 0.4); }
+  .hc-info { margin-top: 12px; text-align: center; font-size: 14px; line-height: 1.45; color: var(--muted); min-height: 42px; }
+  .hc-info strong { color: var(--text); }
+  .lvl-card { position: relative; overflow: hidden; width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 14px; border-radius: 22px; text-align: left; color: var(--text); background: radial-gradient(circle at 12% 50%, color-mix(in srgb, var(--lvc) 26%, transparent), transparent 60%), rgba(255, 255, 255, 0.05); border: 1px solid color-mix(in srgb, var(--lvc) 45%, transparent); }
+  .lvl-card .mini { width: 58px; height: 58px; font-size: 50px; display: grid; place-items: center; flex-shrink: 0; }
   .lvl-card .ttl { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 0.04em; line-height: 1; }
+  .lvl-card .nm { font-size: 12px; color: var(--muted); margin-top: 3px; }
   .lvl-card .lv-hearts { font-size: 17px; gap: 4px; margin-top: 6px; }
-  .ach-pop .medal.lvl { background: none; border: none; box-shadow: none; font-size: 130px; color: var(--coral-pink); position: relative; filter: drop-shadow(0 10px 34px rgba(243, 106, 120, 0.8)); }
-  .ach-pop .medal.lvl .i { width: 1em; height: 1em; }
-  .ach-pop .medal.lvl .i-fill { fill: url(#lvGrad); }
-  .ach-pop .medal.lvl b { position: absolute; left: 0; right: 0; top: 34px; text-align: center; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: 54px; color: #fff; line-height: 1; }
+  .ach-pop .medal.lvl { background: none; border: none; box-shadow: none; width: 150px; height: 150px; font-size: 124px; position: relative; display: grid; place-items: center; }
+  .lv-evo { position: relative; width: 1em; height: 1em; }
+  .lv-evo .hart { position: absolute; inset: 0; }
+  .lv-evo .hart.old { animation: evoOld 1.25s ease-in both .45s; }
+  .lv-evo .hart.new { animation: evoNew .9s var(--spring) both 1.65s; }
+  .lv-evo::after { content: ""; position: absolute; inset: -70%; border-radius: 50%; background: radial-gradient(circle, #fff 0%, rgba(255, 255, 255, 0.6) 25%, transparent 62%); opacity: 0; pointer-events: none; animation: evoFlash .8s ease-out both 1.55s; }
+  .lv-evo::before { content: ""; position: absolute; inset: -8%; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.9); opacity: 0; animation: evoRing 1s ease-out both 1.65s; }
+  .fly-heart { position: fixed; left: 0; top: 0; width: 96px; height: 96px; font-size: 96px; z-index: 3400; pointer-events: none; }
+  @keyframes evoOld {
+    0% { transform: scale(1); }
+    20% { transform: scale(.9); }
+    30%, 50%, 70%, 90% { transform: translateX(-4px) scale(1.04); filter: brightness(1.6) drop-shadow(0 0 .1em #fff); }
+    40%, 60%, 80% { transform: translateX(4px) scale(1.08); filter: brightness(2.2) drop-shadow(0 0 .14em #fff); }
+    100% { transform: scale(1.5); opacity: 0; filter: brightness(5) drop-shadow(0 0 .2em #fff); }
+  }
+  @keyframes evoNew {
+    0% { transform: scale(.2) rotate(-25deg); opacity: 0; filter: brightness(4) drop-shadow(0 0 .2em #fff); }
+    50% { opacity: 1; }
+    100% { transform: none; opacity: 1; filter: brightness(1) drop-shadow(0 .05em .16em var(--lvc)); }
+  }
+  @keyframes evoFlash { 0% { opacity: 0; transform: scale(.3); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.5); } }
+  @keyframes evoRing { 0% { opacity: 0; transform: scale(.4); } 5% { opacity: 1; transform: scale(.5); } 100% { opacity: 0; transform: scale(2.2); } }
 
   .mk-mission-review {
     background: linear-gradient(135deg, var(--yellow), var(--coral-pink));
@@ -6558,12 +6622,148 @@ function coupleLevel() {
   return { xp, level, rest, size, hearts, full: Math.floor(hearts), need: size * 5 - rest, title: levelTitle(level), stats };
 }
 
-function heartsHtml(hearts) {
+const HEART_PATH = "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
+
+function star4(x, y, r) {
+  const k = r * 0.2;
+  return `M${x} ${y - r}Q${x + k} ${y - k} ${x + r} ${y}Q${x + k} ${y + k} ${x} ${y + r}Q${x - k} ${y + k} ${x - r} ${y}Q${x - k} ${y - k} ${x} ${y - r}Z`;
+}
+
+function raysPath(n, r, w) {
+  const pt = (a) => `${(12 + Math.cos(a) * r).toFixed(2)} ${(12 + Math.sin(a) * r).toFixed(2)}`;
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i * 2 * Math.PI) / n;
+    return `M12 12L${pt(a - w)}L${pt(a + w)}Z`;
+  }).join("");
+}
+
+const HX_GLOSS = '<ellipse cx="7.4" cy="7.3" rx="2.7" ry="1.6" transform="rotate(-32 7.4 7.3)" fill="#fff" opacity=".42"/>';
+const HX_SHINE = '<g clip-path="url(#lvClip)"><g transform="skewX(-22)"><rect class="hx-shine" x="-8" y="0" width="3.6" height="26" fill="#fff" opacity=".5"/></g></g>';
+const HX_HALO = '<circle cx="12" cy="12" r="18" fill="none"/>';
+const WING = '<path d="M3.4 10.2C.6 6.8-4.6 6.4-8.6 3.6c.4 3.4 2.6 5.8 5.2 6.8-2.3.3-3.9 1.5-4.8 3 2.7.8 5.6.4 7.8-1.1-1.1 1.5-1.5 3.2-1.3 4.6 2.6-1.1 4.4-3.3 5.1-6.7Z" fill="#fff8ec"/><path d="M1.8 11.2c-1.7-.4-4-.2-5.8.7M1.2 9.3C-.9 8.3-3.6 7.9-6 8.2" stroke="#ffc07a" stroke-width=".55" fill="none" stroke-linecap="round"/>';
+
+const HEART_TYPES = [
+  {
+    name: "Corazón brote",
+    glow: "#ff8fab",
+    stops: ["#ffd6e2", "#ff8fab"],
+    core: HX_GLOSS,
+    back: '<g class="hx-sway"><path d="M12 5.4V.6" stroke="#7ed957" stroke-width="1.2" stroke-linecap="round" fill="none"/><path d="M12 2.6C10.6.2 8.1-.3 6.5.5c.9 2.3 3.4 3.1 5.5 2.1Z" fill="#7ed957"/><path d="M12 1.4c1-2.5 3.6-3.2 5.3-2.4-.8 2.2-3.3 3.2-5.3 2.4Z" fill="#a8ee6e"/></g>',
+    front: ""
+  },
+  {
+    name: "Corazón chispa",
+    glow: "#f36a78",
+    stops: ["#ffb27a", "#f3506e"],
+    core: HX_GLOSS,
+    back: "",
+    front: `${HX_SHINE}<path class="hx-tw" d="${star4(21, 2.6, 2.4)}" fill="#fff"/><path class="hx-tw d2" d="${star4(2.6, 17.4, 1.7)}" fill="#ffe08a"/><path class="hx-tw d3" d="${star4(23.6, 15, 1.2)}" fill="#fff"/>`
+  },
+  {
+    name: "Corazón doble",
+    glow: "#b56cff",
+    stops: ["#ebb8ff", "#9b4dff"],
+    core: `<path d="${HEART_PATH}" transform="translate(12 12.4) scale(.52) translate(-12 -12)" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2.6"/>${HX_GLOSS}`,
+    back: "",
+    front: `<g transform="translate(16.6 -5.4) scale(.42)"><path class="hx-bob" d="${HEART_PATH}" fill="#ffc2e4" stroke="#fff" stroke-width="1.6"/></g>`
+  },
+  {
+    name: "Corazón candado",
+    glow: "#ff5fb7",
+    stops: ["#ff8fd0", "#c2188f"],
+    core: `<path d="M12 8.5a2.1 2.1 0 0 0-1.15 3.86l-.6 3.24h3.5l-.6-3.24A2.1 2.1 0 0 0 12 8.5Z" fill="#4a0b3f" opacity=".55"/>${HX_GLOSS}`,
+    back: '<path d="M8.2 5V2.6a3.8 3.8 0 0 1 7.6 0V5" fill="none" stroke="#ffd36b" stroke-width="1.9" stroke-linecap="round"/>',
+    front: `<path class="hx-tw" d="${star4(20.6, 3.4, 1.8)}" fill="#fff"/>`
+  },
+  {
+    name: "Corazón alado",
+    glow: "#ffa94d",
+    stops: ["#ffe38f", "#ff8a3d"],
+    core: HX_GLOSS,
+    back: `<g class="hx-wing">${WING}</g><g transform="translate(24 0) scale(-1 1)"><g class="hx-wing">${WING}</g></g>`,
+    front: ""
+  },
+  {
+    name: "Corazón de cristal",
+    glow: "#9c8bff",
+    stops: ["#9af5ff", "#8a7dff", "#e07bff"],
+    core: '<path d="M2.1 8.3h19.8M7.2 8.3 12 21.2M16.8 8.3 12 21.2M12 5.1v3.2M7.5 3l-.3 5.3M16.5 3l.3 5.3M7.5 3 12 8.3l4.5-5.3M2.1 8.3 12 21.2l9.9-12.9" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".55" stroke-linejoin="round"/><path d="M7.5 3 2.1 8.3h5.1Z" fill="#fff" opacity=".28"/>',
+    back: `<g class="hx-spin">${HX_HALO}<circle cx="12" cy="12" r="15" fill="none" stroke="#a8f4ff" stroke-opacity=".55" stroke-width=".6" stroke-dasharray="1 2.6"/></g>`,
+    front: `${HX_SHINE}<path class="hx-tw" d="${star4(22, 4, 2)}" fill="#e6fbff"/><path class="hx-tw d2" d="${star4(1.6, 4.6, 1.4)}" fill="#fff"/>`
+  },
+  {
+    name: "Corazón brújula",
+    glow: "#2fd6a8",
+    stops: ["#8af7d4", "#159a80"],
+    core: `<path d="${star4(12, 11.6, 4.6)}" fill="#fff" opacity=".92"/><path d="M12 7v4.6h-1.2Z" fill="#ff7a6b"/><circle cx="12" cy="11.6" r=".9" fill="#159a80"/>${HX_GLOSS}`,
+    back: `<g class="hx-spin slow">${HX_HALO}<circle cx="12" cy="12" r="15.2" fill="none" stroke="#8af7d4" stroke-opacity=".6" stroke-width=".7"/><circle cx="12" cy="12" r="13.6" fill="none" stroke="#8af7d4" stroke-opacity=".45" stroke-width="1.4" stroke-dasharray=".5 2.35"/><path d="M12-4.6l1.6 3.2h-3.2Z" fill="#ffb458"/></g>`,
+    front: ""
+  },
+  {
+    name: "Corazón de fuego",
+    glow: "#ff6a2a",
+    stops: ["#ffd23f", "#ff7a1a", "#ff2e4d"],
+    vertical: true,
+    core: '<path d="M12 19.2c-3-1.8-4.4-4.1-3.5-6.7.5 1.2 1.3 1.8 2.1 1.9-.6-2.5.6-4.7 2.7-6.1-.2 2 1 3.1 1.9 4.3 1 1.3 1 3.1-.2 4.5-.6.8-1.7 1.5-3 2.1Z" fill="#ffe98a" opacity=".9"/>',
+    back: '<path class="hx-fl d2" d="M6.4 4.4c-1.7-1.6-1.8-4-.3-6 .3 1.5 1.2 2.2 2.1 2.9 1 .8 1.2 2 .6 3.1Z" fill="#ff9a2e"/><path class="hx-fl" d="M12 5.4c-2.3-2-2.5-5.2-.4-7.9.4 2 1.6 2.9 2.7 3.8 1.3 1.1 1.5 2.7.8 4.1Z" fill="#ffb02e"/><path class="hx-fl d3" d="M17.6 4.4c1.7-1.6 1.8-4 .3-6-.3 1.5-1.2 2.2-2.1 2.9-1 .8-1.2 2-.6 3.1Z" fill="#ff9a2e"/>',
+    front: `<path class="hx-tw" d="${star4(3, 3, 1.1)}" fill="#ffd23f"/><path class="hx-tw d2" d="${star4(21.6, 1, 1)}" fill="#ffd23f"/>`
+  },
+  {
+    name: "Corazón de oro",
+    glow: "#ffc93c",
+    stops: ["#fff4b8", "#ffc93c", "#d98e04"],
+    core: `<path d="m12 7.2 1.35 2.8 3.05.42-2.22 2.13.55 3.03L12 14.13l-2.73 1.45.55-3.03L7.6 10.42l3.05-.42Z" fill="#fff" opacity=".92"/>${HX_GLOSS}`,
+    back: `<g class="hx-spin">${HX_HALO}<path d="${raysPath(14, 19, 0.08)}" fill="#ffd76a" opacity=".3"/></g>`,
+    front: `${HX_SHINE}<path class="hx-tw" d="${star4(21.4, 3, 2)}" fill="#fff"/><path class="hx-tw d2" d="${star4(2.4, 3.4, 1.5)}" fill="#fff4b8"/><path class="hx-tw d3" d="${star4(22.6, 16.6, 1.2)}" fill="#fff"/>`
+  },
+  {
+    name: "Corazón legendario",
+    glow: "#d58bff",
+    stops: ["#ff7ad9", "#b98bff", "#7fd3ff", "#8cffc1", "#ffe27a"],
+    holo: true,
+    core: `${HX_GLOSS}<path d="${star4(12, 12, 3.2)}" fill="#fff" opacity=".85"/>`,
+    back: `<g class="hx-spin">${HX_HALO}<path d="${raysPath(18, 20, 0.05)}" fill="#fff" opacity=".16"/></g>`,
+    front: `<path d="M7.6 5.1 8.1-.2l2.4 2.5L12-1.9l1.5 4.2 2.4-2.5.5 5.3Z" fill="#ffd34d" stroke="#fff3b0" stroke-width=".45" stroke-linejoin="round"/><circle cx="12" cy="3.2" r=".8" fill="#ff5fb7"/><circle cx="9.2" cy="3.6" r=".55" fill="#7fd3ff"/><circle cx="14.8" cy="3.6" r=".55" fill="#8cffc1"/><g class="hx-orbit">${HX_HALO}<path d="${star4(12, -4.4, 1.7)}" fill="#fff"/><circle cx="12" cy="28.4" r=".9" fill="#ffe27a"/></g><g class="hx-orbit rev">${HX_HALO}<path d="${star4(-4.4, 12, 1.2)}" fill="#7fd3ff"/></g>`
+  }
+];
+
+function heartType(level) {
+  return Math.min(Math.max(1, level), HEART_TYPES.length);
+}
+
+(function installHeartDefs() {
+  const defs = document.getElementById("lvGrad");
+  if (!defs) return;
+  const grads = HEART_TYPES.map((t, i) => {
+    const coords = t.vertical ? 'x1="0" y1="1" x2="0" y2="0"' : 'x1="0" y1="0" x2="1" y2="1"';
+    const stops = t.stops.map((c, k) => `<stop offset="${(k / (t.stops.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join("");
+    return `<linearGradient id="lvg-${i + 1}" ${coords}>${stops}</linearGradient>`;
+  }).join("");
+  defs.insertAdjacentHTML("afterend", `${grads}<clipPath id="lvClip"><path d="${HEART_PATH}"/></clipPath>`);
+})();
+
+function heartCore(t) {
+  const def = HEART_TYPES[t - 1];
+  return `<path${def.holo ? ' class="hx-holo"' : ""} d="${HEART_PATH}" fill="url(#lvg-${t})"/>${def.core}`;
+}
+
+function heartArt(level, num = null, anim = true, extra = "") {
+  const t = heartType(level);
+  const def = HEART_TYPES[t - 1];
+  return `<span class="hart t${t}${anim ? " anim" : ""}${extra ? " " + extra : ""}" style="--lvc:${def.glow}"><svg viewBox="-12 -12 48 48" aria-hidden="true"><g class="hx-back">${def.back}</g><g class="hx-core">${heartCore(t)}</g><g class="hx-front">${def.front}</g></svg>${num !== null ? `<b>${num}</b>` : ""}</span>`;
+}
+
+function heartsHtml(hearts, level = 1, stagger = false) {
+  const t = heartType(level);
+  const glow = HEART_TYPES[t - 1].glow;
+  const next = Math.floor(hearts);
   let out = "";
   for (let i = 0; i < 5; i++) {
     const f = Math.max(0, Math.min(1, hearts - i));
     const h = f >= 1 ? 100 : f > 0 ? 18 + f * 64 : 0;
-    out += `<span class="lh${f >= 1 ? " on" : ""}" style="--i:${i}; animation-delay:${0.15 + i * 0.07}s">${icon("heart", true)}<span class="lf" style="height:${h}%">${icon("heart", true)}</span></span>`;
+    const cls = `lh${f >= 1 ? " on" : ""}${i === next && hearts < 5 ? " next" : ""}`;
+    const delay = stagger ? `transition-delay:${(0.1 + i * 0.22).toFixed(2)}s;` : "";
+    out += `<span class="${cls}" style="--lvc:${glow}; animation-delay:${0.15 + i * 0.07}s"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEART_PATH}" fill="rgba(255,255,255,.16)"/></svg><span class="lf" style="height:${h}%;${delay}"><svg viewBox="0 0 24 24" aria-hidden="true">${heartCore(t)}</svg></span></span>`;
   }
   return out;
 }
@@ -6572,9 +6772,54 @@ function paintLevelChip(lv = coupleLevel()) {
   const chip = document.getElementById("level-chip");
   if (!chip) return;
   chip.classList.remove("hidden");
+  chip.style.setProperty("--lvc", HEART_TYPES[heartType(lv.level) - 1].glow);
   document.getElementById("lv-num").textContent = `NV ${lv.level}`;
-  document.getElementById("lv-hearts").innerHTML = heartsHtml(lv.hearts);
+  document.getElementById("lv-hearts").innerHTML = heartsHtml(lv.hearts, lv.level);
   chip.setAttribute("aria-label", `Nivel de pareja ${lv.level}: ${lv.title}`);
+}
+
+function reducedMotion() {
+  return window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function flyHeartToChip(lv) {
+  const chip = document.getElementById("level-chip");
+  const slot = chip && chip.querySelectorAll(".lh")[lv.full - 1];
+  if (!slot || reducedMotion() || !chip.getClientRects().length || !slot.animate) return false;
+  slot.classList.add("await");
+  const size = 96;
+  const fly = document.createElement("div");
+  fly.className = "fly-heart";
+  fly.innerHTML = heartArt(lv.level);
+  document.body.appendChild(fly);
+  const r = slot.getBoundingClientRect();
+  const sx = innerWidth / 2 - size / 2;
+  const sy = innerHeight * 0.42 - size / 2;
+  const tx = r.left + r.width / 2 - size / 2;
+  const ty = r.top + r.height / 2 - size / 2;
+  const s = Math.max(0.05, r.width / size);
+  const at = (x, y, k) => `translate(${x}px, ${y}px) scale(${k})`;
+  const anim = fly.animate([
+    { transform: at(sx, sy, 0), opacity: 0, easing: "cubic-bezier(.3,1.6,.5,1)" },
+    { transform: at(sx, sy, 1.15), opacity: 1, offset: 0.24 },
+    { transform: at(sx, sy, 1), opacity: 1, offset: 0.34 },
+    { transform: at(sx, sy - 6, 1), opacity: 1, offset: 0.58, easing: "cubic-bezier(.55,0,.35,1)" },
+    { transform: at(tx, ty, s), opacity: 0.9 }
+  ], { duration: 2000, fill: "forwards" });
+  vibrate(30);
+  anim.onfinish = () => {
+    fly.remove();
+    slot.classList.remove("await");
+    slot.classList.add("gain");
+    chip.classList.remove("pop");
+    void chip.offsetWidth;
+    chip.classList.add("pop");
+    const sr = slot.getBoundingClientRect();
+    heartBurst(sr.left + sr.width / 2, sr.top + sr.height / 2, 10);
+    vibrate([40, 30, 80]);
+    setTimeout(() => slot.classList.remove("gain"), 900);
+  };
+  return true;
 }
 
 function checkLevel() {
@@ -6590,45 +6835,67 @@ function checkLevel() {
   if (score > prevScore) localStorage.setItem("np_level", JSON.stringify({ level: lv.level, full: lv.full }));
   if (!prev || score <= prevScore) return;
   if (lv.level > prev.level) {
+    const def = HEART_TYPES[heartType(lv.level) - 1];
+    const changed = heartType(prev.level) !== heartType(lv.level);
     queueAchievementPop({
       kicker: "Subieron de nivel",
-      medal: `${icon("heart", true)}<b>${lv.level}</b>`,
+      medal: `<div class="lv-evo">${heartArt(prev.level, prev.level, false, "old")}${heartArt(lv.level, lv.level, true, "new")}</div>`,
       medalCls: "lvl",
       name: `Nivel ${lv.level} · ${lv.title}`,
-      desc: `Llenaron sus 5 corazones. Ahora cada corazón vale ${lv.size} puntos de amor.`,
-      btn: "¡Vamos por más!"
+      desc: changed ? `Desbloquearon el ${def.name.toLowerCase()}. Ahora cada corazón vale ${lv.size} puntos de amor.` : `Llenaron sus 5 corazones. Ahora cada corazón vale ${lv.size} puntos de amor.`,
+      btn: "¡Vamos por más!",
+      onShow: (el) => setTimeout(() => {
+        const m = el.querySelector(".medal");
+        if (!m || !el.isConnected) return;
+        const r = m.getBoundingClientRect();
+        heartBurst(r.left + r.width / 2, r.top + r.height / 2, 22);
+        vibrate([30, 40, 160]);
+      }, 1650)
     });
   } else {
-    const chip = document.getElementById("level-chip");
-    chip.classList.remove("pop");
-    void chip.offsetWidth;
-    chip.classList.add("pop");
-    const r = chip.getBoundingClientRect();
-    heartBurst(r.left + r.width / 2, r.top + r.height, 12);
+    if (!flyHeartToChip(lv)) {
+      const chip = document.getElementById("level-chip");
+      chip.classList.remove("pop");
+      void chip.offsetWidth;
+      chip.classList.add("pop");
+      const r = chip.getBoundingClientRect();
+      heartBurst(r.left + r.width / 2, r.top + r.height, 12);
+    }
     toast(`¡Ganaron un corazón! ${lv.full} de 5 para el nivel ${lv.level + 1}`, "heart", 3400);
   }
+}
+
+function heartInfoHtml(l, lv) {
+  const def = HEART_TYPES[l - 1];
+  if (l === heartType(lv.level)) return `<strong>${def.name}</strong> · su corazón actual<br>Nivel ${lv.level} · ${escapeHtml(lv.title)}`;
+  if (l < lv.level) return `<strong>${def.name}</strong> · desbloqueado<br>Nivel ${l} · ${escapeHtml(levelTitle(l))}`;
+  return `<strong>${def.name}</strong> · se desbloquea en el nivel ${l}<br>${escapeHtml(levelTitle(l))}`;
 }
 
 function openLevel() {
   const lv = coupleLevel();
   const st = lv.stats;
+  const cur = heartType(lv.level);
+  const def = HEART_TYPES[cur - 1];
   const row = (ico, cls, t, d, n, pts) => `
     <div class="lvl-row">
       <div class="ico-box ${cls}">${icon(ico)}</div>
       <div><div class="t">${t}</div><div class="d">${d}</div></div>
       <div class="v">${n}<small>+${n * pts}</small></div>
     </div>`;
-  const road = [1, 2, 3].map((k) => {
-    const l = lv.level + k;
-    return `<div class="lvl-step"><span class="n">${l}</span><span>${escapeHtml(levelTitle(l))}</span>${icon("lock")}</div>`;
+  const cells = HEART_TYPES.map((h, i) => {
+    const l = i + 1;
+    const locked = l > lv.level;
+    return `<button class="hc-cell${l === cur ? " cur sel" : ""}${locked ? " locked" : ""}" data-l="${l}" type="button" style="--lvc:${h.glow}; animation-delay:${(0.25 + i * 0.04).toFixed(2)}s" aria-label="${h.name}">${heartArt(l, null, !locked)}<span>NV ${l}</span>${locked ? `<span class="lk">${icon("lock")}</span>` : ""}</button>`;
   }).join("");
   const backdrop = openSheet(`
     <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
-    <div class="lvl-hero">
-      <div class="lvl-badge">${icon("heart", true)}<b>${lv.level}</b></div>
+    <div class="lvl-hero" style="--lvc:${def.glow}">
+      <div class="lvl-badge">${heartArt(lv.level, lv.level)}</div>
       <div class="lvl-kicker">Nivel de pareja</div>
       <div class="lvl-title">${escapeHtml(lv.title)}</div>
-      <div class="lvl-hearts-big">${heartsHtml(0)}</div>
+      <div class="lvl-type">${def.name}</div>
+      <div class="lvl-hearts-big">${heartsHtml(0, lv.level, true)}</div>
       <div class="lvl-next">Les faltan <strong>${lv.need} puntos de amor</strong> para el nivel ${lv.level + 1}<br>Cada corazón vale ${lv.size} puntos</div>
     </div>
     <div class="list-title spaced">Cómo suben de nivel</div>
@@ -6637,24 +6904,41 @@ function openLevel() {
       ${row("flame", "alt", "Días de racha", `+${LEVEL_XP.day} por cada día que los dos se escriben`, st.days, LEVEL_XP.day)}
       ${row("target", "done", "Misiones confirmadas", `+${LEVEL_XP.mission} cuando el otro la confirma`, st.missions, LEVEL_XP.mission)}
     </div>
-    <div class="list-title spaced">Lo que viene</div>
-    <div class="lvl-road">${road}</div>
+    <div class="list-title spaced">Colección de corazones</div>
+    <div class="hc-grid">${cells}</div>
+    <div class="hc-info" id="hc-info">${heartInfoHtml(cur, lv)}</div>
   `);
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  backdrop.querySelectorAll(".hc-cell").forEach((cell) => {
+    cell.addEventListener("click", () => {
+      backdrop.querySelectorAll(".hc-cell.sel").forEach((c) => c.classList.remove("sel"));
+      cell.classList.add("sel");
+      backdrop.querySelector("#hc-info").innerHTML = heartInfoHtml(Number(cell.dataset.l), lv);
+      vibrate(12);
+    });
+  });
   setTimeout(() => {
     const big = backdrop.querySelector(".lvl-hearts-big");
-    if (big) big.innerHTML = heartsHtml(lv.hearts);
-  }, 380);
+    if (!big) return;
+    big.querySelectorAll(".lh").forEach((el, i) => {
+      const f = Math.max(0, Math.min(1, lv.hearts - i));
+      const lf = el.querySelector(".lf");
+      lf.style.height = (f >= 1 ? 100 : f > 0 ? 18 + f * 64 : 0) + "%";
+      if (f >= 1) setTimeout(() => el.classList.add("on"), 400 + i * 220);
+    });
+  }, 420);
 }
 
 function levelCardHtml() {
   const lv = coupleLevel();
+  const def = HEART_TYPES[heartType(lv.level) - 1];
   return `
-    <button class="lvl-card" id="hub-level" type="button">
-      <div class="mini">${icon("heart", true)}<b>${lv.level}</b></div>
+    <button class="lvl-card" id="hub-level" type="button" style="--lvc:${def.glow}">
+      <div class="mini">${heartArt(lv.level, lv.level)}</div>
       <div>
         <div class="ttl">${escapeHtml(lv.title)}</div>
-        <div class="lv-hearts">${heartsHtml(lv.hearts)}</div>
+        <div class="nm">${def.name}</div>
+        <div class="lv-hearts">${heartsHtml(lv.hearts, lv.level)}</div>
       </div>
     </button>`;
 }
@@ -6850,6 +7134,7 @@ function showNextAchievement() {
     <button class="big-btn btn-primary" id="btn-ach-ok">${icon("heart")}<span>${escapeHtml(a.btn || "¡Lo logramos!")}</span></button>
   `;
   document.body.appendChild(el);
+  if (a.onShow) a.onShow(el);
   setTimeout(() => confetti(110), 350);
   vibrate([60, 40, 60, 40, 140]);
   const close = () => {

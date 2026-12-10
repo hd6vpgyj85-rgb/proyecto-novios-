@@ -21,7 +21,7 @@ Usa **Supabase** (gratis, sin tarjeta) como base de datos y tiempo real, y **Git
 
 1. Ve a **Storage** → **New bucket**.
 2. Nombra el bucket exactamente `memories`.
-3. Actívalo como **Public bucket**.
+3. Déjalo **privado** (no actives **Public bucket**). La app pide links temporales que caducan en una hora.
 4. Las políticas de acceso ya quedaron creadas por el SQL del paso anterior.
 
 ## 4. Conectar la app con tu proyecto
@@ -184,7 +184,7 @@ La base de datos está cerrada con Row Level Security:
 - Cada teléfono tiene una sesión anónima de Supabase. Cada pareja solo puede leer y modificar sus propios recuerdos, misiones, citas, mensajes, racha, wishlist y ubicaciones. Con la llave pública de la app no se puede ver ni borrar nada de otras parejas.
 - El código de pareja se genera en el servidor y ya no se puede listar desde fuera. Unirse con un código solo funciona si la pareja tiene un lugar libre, y después de 8 códigos incorrectos en 15 minutos se bloquea un rato.
 - Cada persona solo puede cambiar los datos de su propio teléfono (nombre, recordatorios, notificaciones), no los de su pareja.
-- En Storage solo se puede subir o borrar dentro de la carpeta de tu pareja. Las fotos se ven solo con su link exacto, que es imposible de adivinar.
+- En Storage solo se puede subir, ver o borrar dentro de la carpeta de tu pareja. El bucket es privado: la app pide links firmados que caducan en una hora, así que un link reenviado deja de funcionar.
 - `send-push` ignora avisos falsos: solo manda una notificación si el registro existe de verdad en la base y es reciente.
 - Desvincular borra todo en el servidor de una sola vez.
 
@@ -196,6 +196,8 @@ La base de datos está cerrada con Row Level Security:
 4. Abran la app en los dos teléfonos. La primera vez cada teléfono se registra solo con su sesión; no hay que volver a vincularse.
 
 Si un teléfono pierde su sesión (por ejemplo, al borrar los datos de Safari), la app lo avisa y hay que volver a vincularse con un código nuevo.
+
+**Para hacer privado el bucket en un proyecto que ya estaba funcionando:** ve a **Storage → memories → Edit bucket**, apaga **Public bucket** y dale **Save**. La app ya usa links firmados; las fotos y audios existentes siguen funcionando.
 
 ### 12.1 CAPTCHA invisible (Cloudflare Turnstile)
 
@@ -216,4 +218,4 @@ Si algún día agregas un servicio externo nuevo (otro mapa, otra API, otra fuen
 
 ## Nota de privacidad
 
-No hay login con contraseña: la sesión anónima vive en el navegador de cada teléfono. Si alguien toma tu teléfono desbloqueado puede ver el mapa, igual que cualquier otra app. Los links de las fotos son públicos para quien los tenga, pero son largos y aleatorios, así que no se pueden adivinar.
+No hay login con contraseña: la sesión anónima vive en el navegador de cada teléfono. Si alguien toma tu teléfono desbloqueado puede ver el mapa, igual que cualquier otra app. Las fotos y audios solo se pueden abrir con links firmados que caducan en una hora.

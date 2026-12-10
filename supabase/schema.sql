@@ -71,6 +71,19 @@ create table if not exists snaps (
   created_at timestamptz default now()
 );
 
+create table if not exists wishes (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid references couples(id) on delete cascade,
+  created_by uuid references devices(id) on delete set null,
+  lat double precision not null,
+  lng double precision not null,
+  place_name text,
+  cat text,
+  note text,
+  done_at timestamptz,
+  created_at timestamptz default now()
+);
+
 create table if not exists streak_days (
   couple_id uuid references couples(id) on delete cascade,
   day text not null,
@@ -79,6 +92,20 @@ create table if not exists streak_days (
   primary key (couple_id, day, device_id)
 );
 
+alter table couples add column if not exists explore_mode boolean;
+alter table couples add column if not exists last_onthisday text;
+alter table devices add column if not exists tz text;
+alter table devices add column if not exists morning_at text;
+alter table devices add column if not exists night_at text;
+alter table devices add column if not exists last_morning text;
+alter table devices add column if not exists last_night text;
+alter table memories add column if not exists cat text;
+alter table memories add column if not exists voice_url text;
+alter table dates add column if not exists cat text;
+alter table snaps add column if not exists voice_url text;
+alter table snaps drop constraint if exists snaps_kind_check;
+alter table snaps add constraint snaps_kind_check check (kind in ('photo','text','voice'));
+
 alter table couples enable row level security;
 alter table devices enable row level security;
 alter table memories enable row level security;
@@ -86,31 +113,36 @@ alter table missions enable row level security;
 alter table dates enable row level security;
 alter table snaps enable row level security;
 alter table streak_days enable row level security;
+alter table wishes enable row level security;
 
 drop policy if exists "public read couples" on couples;
 drop policy if exists "public insert couples" on couples;
 drop policy if exists "public delete couples" on couples;
+drop policy if exists "public update couples" on couples;
 drop policy if exists "public all devices" on devices;
 drop policy if exists "public all memories" on memories;
 drop policy if exists "public all missions" on missions;
 drop policy if exists "public all dates" on dates;
 drop policy if exists "public all snaps" on snaps;
 drop policy if exists "public all streak_days" on streak_days;
+drop policy if exists "public all wishes" on wishes;
 
 create policy "public read couples" on couples for select using (true);
 create policy "public insert couples" on couples for insert with check (true);
 create policy "public delete couples" on couples for delete using (true);
+create policy "public update couples" on couples for update using (true) with check (true);
 create policy "public all devices" on devices for all using (true) with check (true);
 create policy "public all memories" on memories for all using (true) with check (true);
 create policy "public all missions" on missions for all using (true) with check (true);
 create policy "public all dates" on dates for all using (true) with check (true);
 create policy "public all snaps" on snaps for all using (true) with check (true);
 create policy "public all streak_days" on streak_days for all using (true) with check (true);
+create policy "public all wishes" on wishes for all using (true) with check (true);
 
 do $$
 declare t text;
 begin
-  foreach t in array array['memories','missions','devices','dates','snaps','streak_days'] loop
+  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

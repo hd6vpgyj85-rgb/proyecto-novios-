@@ -6,12 +6,26 @@ const SERVICE_ROLE_KEY = Deno.env.get("SERVICE_ROLE_KEY") || Deno.env.get("SUPAB
 const VAPID_PUBLIC_KEY = Deno.env.get("VAPID_PUBLIC_KEY")!;
 const VAPID_PRIVATE_KEY = Deno.env.get("VAPID_PRIVATE_KEY")!;
 const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") || "mailto:hola@example.com";
+const DEFAULT_TZ = "America/Ciudad_Juarez";
 
 webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
-async function sendTo(deviceId, title, body, url = "./") {
+async function sendSub(deviceId, subscription, title, body, url = "./", tag = "np-notify") {
+  if (!subscription) return;
+  try {
+    await webpush.sendNotification(subscription, JSON.stringify({ title, body, url, tag }));
+  } catch (err) {
+    if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+      await supabase.from("devices").update({ push_subscription: null }).eq("id", deviceId);
+    } else {
+      console.error("push error", deviceId, err);
+    }
+  }
+}
+
+async function sendTo(deviceId, title, body, url = "./", tag = "np-notify") {
   if (!deviceId) return;
   const { data: device } = await supabase
     .from("devices")
@@ -19,25 +33,149 @@ async function sendTo(deviceId, title, body, url = "./") {
     .eq("id", deviceId)
     .single();
   if (!device || !device.push_subscription) return;
+  await sendSub(deviceId, device.push_subscription, title, body, url, tag);
+}
+
+async function sendToOthers(coupleId, exceptId, title, body, url = "./", tag = "np-notify") {
+  const { data: devices } = await supabase
+    .from("devices")
+    .select("id, push_subscription")
+    .eq("couple_id", coupleId)
+    .neq("id", exceptId);
+  for (const d of devices || []) {
+    await sendSub(d.id, d.push_subscription, title, body, url, tag);
+  }
+}
+
+function localParts(tz, date = new Date()) {
+  const opts = { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+  let fmt;
   try {
-    await webpush.sendNotification(
-      device.push_subscription,
-      JSON.stringify({ title, body, url, tag: "np-notify" })
-    );
-  } catch (err) {
-    console.error("push error", deviceId, err);
+    fmt = new Intl.DateTimeFormat("en-CA", { ...opts, timeZone: tz || DEFAULT_TZ });
+  } catch (e) {
+    fmt = new Intl.DateTimeFormat("en-CA", { ...opts, timeZone: DEFAULT_TZ });
+  }
+  const p = Object.fromEntries(fmt.formatToParts(date).map((x) => [x.type, x.value]));
+  return {
+    day: `${p.year}-${p.month}-${p.day}`,
+    y: Number(p.year),
+    m: Number(p.month),
+    d: Number(p.day),
+    minutes: Number(p.hour) * 60 + Number(p.minute)
+  };
+}
+
+function toMinutes(hhmm) {
+  const [h, m] = String(hhmm || "").split(":").map(Number);
+  if (Number.isNaN(h)) return null;
+  return h * 60 + (m || 0);
+}
+
+function inWindow(minutes, hhmm) {
+  const target = toMinutes(hhmm);
+  if (target === null) return false;
+  const diff = minutes - target;
+  return diff >= 0 && diff < 90;
+}
+
+function anniversary(createdAt, tz, today) {
+  const c = localParts(tz, new Date(createdAt));
+  const months = (today.y - c.y) * 12 + (today.m - c.m);
+  if (months < 1) return null;
+  const daysInMonth = new Date(Date.UTC(today.y, today.m, 0)).getUTCDate();
+  const sameDay = c.d === today.d || (c.d > daysInMonth && today.d === daysInMonth);
+  if (!sameDay) return null;
+  if (months % 12 === 0) return { months, label: months === 12 ? "Hace 1 año" : `Hace ${months / 12} años` };
+  if (months < 12) return { months, label: months === 1 ? "Hace 1 mes" : `Hace ${months} meses` };
+  return null;
+}
+
+async function tick() {
+  const { data: devices } = await supabase
+    .from("devices")
+    .select("id, couple_id, name, tz, morning_at, night_at, last_morning, last_night, push_subscription");
+  const byCouple = new Map();
+  for (const d of devices || []) {
+    if (!byCouple.has(d.couple_id)) byCouple.set(d.couple_id, []);
+    byCouple.get(d.couple_id).push(d);
+  }
+
+  for (const [coupleId, list] of byCouple) {
+    for (const d of list) {
+      if (!d.push_subscription) continue;
+      const partner = list.find((x) => x.id !== d.id);
+      const partnerName = (partner && partner.name) || "tu pareja";
+      const now = localParts(d.tz);
+
+      if (d.morning_at && d.last_morning !== now.day && inWindow(now.minutes, d.morning_at)) {
+        await supabase.from("devices").update({ last_morning: now.day }).eq("id", d.id);
+        await sendSub(
+          d.id,
+          d.push_subscription,
+          "Buenos días",
+          `Dale los buenos días a ${partnerName}. Un mensajito y empiezan el día juntos.`,
+          "./?greet=morning",
+          "np-greet"
+        );
+      }
+
+      if (d.night_at && d.last_night !== now.day && inWindow(now.minutes, d.night_at)) {
+        await supabase.from("devices").update({ last_night: now.day }).eq("id", d.id);
+        const { data: sent } = await supabase
+          .from("streak_days")
+          .select("day")
+          .eq("couple_id", coupleId)
+          .eq("day", now.day)
+          .eq("device_id", d.id)
+          .maybeSingle();
+        const body = sent
+          ? `Dale las buenas noches a ${partnerName} antes de dormir.`
+          : `Dale las buenas noches a ${partnerName}. Todavía no mandas tu chispa de hoy, no pierdan su racha.`;
+        await sendSub(d.id, d.push_subscription, "Buenas noches", body, "./?greet=night", "np-greet");
+      }
+    }
+
+    const tz = (list.find((x) => x.tz) || {}).tz || DEFAULT_TZ;
+    const today = localParts(tz);
+    if (today.minutes < 10 * 60) continue;
+    const { data: couple } = await supabase.from("couples").select("last_onthisday").eq("id", coupleId).maybeSingle();
+    if (!couple || couple.last_onthisday === today.day) continue;
+    await supabase.from("couples").update({ last_onthisday: today.day }).eq("id", coupleId);
+    const { data: memories } = await supabase
+      .from("memories")
+      .select("id, place_name, created_at")
+      .eq("couple_id", coupleId);
+    const hits = (memories || [])
+      .map((m) => ({ m, a: anniversary(m.created_at, tz, today) }))
+      .filter((x) => x.a)
+      .sort((a, b) => b.a.months - a.a.months);
+    if (!hits.length) continue;
+    const { m, a } = hits[0];
+    const body = m.place_name
+      ? `${a.label} estuvieron en ${m.place_name}. Toca para volver ahí.`
+      : `${a.label} guardaron un recuerdo. Toca para verlo.`;
+    for (const d of list) {
+      await sendSub(d.id, d.push_subscription, "Un día como hoy", body, `./?memory=${m.id}&otd=1`, "np-otd");
+    }
   }
 }
 
 Deno.serve(async (req) => {
-  const payload = await req.json();
+  let payload = {};
+  try {
+    payload = await req.json();
+  } catch (e) {
+    return new Response("bad request", { status: 400 });
+  }
   const table = payload.table;
   const type = payload.type;
   const record = payload.record;
   const old = payload.old_record;
 
   try {
-    if (table === "missions" && type === "INSERT") {
+    if (type === "tick" && !table) {
+      await tick();
+    } else if (table === "missions" && type === "INSERT") {
       const body = record.note ? `${record.title} — ${record.note}` : record.title;
       await sendTo(record.assigned_to, "Nueva misión", body, `./?mission=${record.id}`);
     } else if (table === "missions" && type === "UPDATE") {
@@ -45,28 +183,16 @@ Deno.serve(async (req) => {
         await sendTo(record.requested_by, "Misión completada", record.title, `./?mission=${record.id}`);
       }
     } else if (table === "memories" && type === "INSERT") {
-      const { data: devices } = await supabase
-        .from("devices")
-        .select("id")
-        .eq("couple_id", record.couple_id)
-        .neq("id", record.author_device);
-      for (const d of devices || []) {
-        await sendTo(
-          d.id,
-          "Nuevo recuerdo",
-          record.note ? record.note.slice(0, 80) : "Se guardó un recuerdo en el mapa"
-        );
-      }
+      await sendToOthers(
+        record.couple_id,
+        record.author_device,
+        "Nuevo recuerdo",
+        record.note ? record.note.slice(0, 80) : "Se guardó un recuerdo en el mapa",
+        `./?memory=${record.id}`
+      );
     } else if (table === "dates" && type === "INSERT") {
-      const { data: devices } = await supabase
-        .from("devices")
-        .select("id")
-        .eq("couple_id", record.couple_id)
-        .neq("id", record.created_by);
       const body = record.place_name ? `${record.title} en ${record.place_name}` : record.title;
-      for (const d of devices || []) {
-        await sendTo(d.id, "Te invitaron a una cita", body, `./?date=${record.id}`);
-      }
+      await sendToOthers(record.couple_id, record.created_by, "Te invitaron a una cita", body, `./?date=${record.id}`);
     } else if (table === "dates" && type === "UPDATE" && old?.status !== record.status) {
       if (record.status === "accepted") {
         await sendTo(record.created_by, "Tu pareja aceptó la cita", record.title, `./?date=${record.id}`);
@@ -74,18 +200,16 @@ Deno.serve(async (req) => {
         await sendTo(record.created_by, "Tu pareja no puede ir a la cita", record.title, `./?date=${record.id}`);
       }
     } else if (table === "snaps" && type === "INSERT") {
-      const { data: devices } = await supabase
-        .from("devices")
-        .select("id")
-        .eq("couple_id", record.couple_id)
-        .neq("id", record.sender);
-      const title = record.kind === "photo" ? "Nueva instantánea" : "Nuevo mensaje";
-      const body = record.kind === "photo"
-        ? "Tu pareja te envió una instantánea. Ábrela antes de que desaparezca."
-        : String(record.body || "").slice(0, 120);
-      for (const d of devices || []) {
-        await sendTo(d.id, title, body, "./?streak=1");
+      let title = "Nuevo mensaje";
+      let body = String(record.body || "").slice(0, 120);
+      if (record.kind === "photo") {
+        title = "Nueva instantánea";
+        body = "Tu pareja te envió una instantánea. Ábrela antes de que desaparezca.";
+      } else if (record.kind === "voice") {
+        title = "Nota de voz";
+        body = "Tu pareja te mandó una nota de voz. Toca para escucharla.";
       }
+      await sendToOthers(record.couple_id, record.sender, title, body, "./?streak=1");
     }
     return new Response("ok");
   } catch (err) {

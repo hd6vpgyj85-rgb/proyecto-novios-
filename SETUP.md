@@ -94,6 +94,20 @@ En el panel nuevo de Supabase los webhooks están en **Integrations → Database
 
 Con esto, cada vez que se crea o completa una misión, o se guarda un recuerdo, la función manda la notificación push al celular correspondiente.
 
+## 8.1 Recordatorios automáticos (buenos días, buenas noches y "Un día como hoy")
+
+Estas notificaciones no dependen de que alguien haga algo en la app: las manda una tarea programada que corre cada 15 minutos.
+
+1. Ve a **SQL Editor**.
+2. Copia todo el contenido de `supabase/cron.sql`, pégalo y dale **Run**.
+
+Si usas otro proyecto de Supabase, cambia en ese archivo la URL `https://kjennjqfusieqgiomlrw.supabase.co` por la tuya antes de correrlo. Para revisarla después: **Integrations → Cron**, ahí aparece la tarea `np-tick`.
+
+Qué manda:
+
+- **Buenos días / Buenas noches:** a la hora que cada quien elija en **Ajustes → Recordatorios**. En la noche, si todavía no mandaste tu chispa del día, el aviso te recuerda que no pierdan la racha.
+- **Un día como hoy:** a las 10 a.m. (hora de Juárez), si algún recuerdo cumple meses (durante el primer año) o años ese día. Al tocarla, el mapa vuela a ese lugar.
+
 ## 9. Publicar en GitHub Pages
 
 1. Sube este repositorio a GitHub (rama `main`).
@@ -112,7 +126,14 @@ Con esto, cada vez que se crea o completa una misión, o se guarda un recuerdo, 
 7. Las citas se ven en el botón del calendario. La pareja invitada puede aceptarla o decir que no puede, y cualquiera la puede agregar a Google Calendar o al calendario del teléfono.
 8. **Racha:** el botón de la flama (abajo a la izquierda) abre la racha. Un día cuenta cuando los dos se envían al menos una chispa: una instantánea (foto que se ve una sola vez y se borra) o un mensaje. Si un día alguno no envía nada, la racha vuelve a cero.
 9. Toca la foto de un recuerdo para verla en grande (doble toque para acercar, desliza hacia abajo para cerrar).
-10. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos, misiones, citas e instantáneas de esa pareja.
+10. **Nosotros** (botón de cuadritos arriba a la derecha) reúne la galería, los logros, la wishlist, la ruleta de cita y los ajustes.
+11. **Mapa por descubrir:** la primera vez la app les pregunta cómo quieren su mapa. En modo descubrir, Juárez empieza a oscuras y cada lugar donde dejan un recuerdo o tienen una cita se ilumina; arriba a la izquierda ven el porcentaje de ciudad explorada. Se puede prender o apagar en **Ajustes → Mapa por descubrir** y cambia para los dos.
+12. **Logros:** se desbloquean solos (primer recuerdo, 10 restaurantes, rachas de 7, 30 y 100 días, 5 cines, etc.) con una animación en los dos teléfonos.
+13. **Ruleta de cita:** desde Nosotros o desde Citas. Eligen tipo de lugar y distancia, giran, y con un toque agendan la cita en el lugar que salió.
+14. **Wishlist:** al tocar un lugar del mapa, **Guardar en wishlist**. Aparece con una estrella en el mapa; cuando vayan, **Ya fuimos** la marca como cumplida y les abre el recuerdo.
+15. **Notas de voz:** se pueden agregar a un recuerdo o mandar como chispa de la racha (botón **Voz**).
+16. **Galería:** todas las fotos de sus recuerdos ordenadas por mes. Al abrir una foto, el botón del pin los lleva a ese lugar del mapa.
+17. Para desvincularse: **Ajustes → Desvincular pareja**. Se cierra el mapa en los dos teléfonos y se borran los recuerdos, fotos, notas de voz, misiones, citas, wishlist e instantáneas de esa pareja.
 
 ### Nota importante para iPhone
 
@@ -124,6 +145,7 @@ En iOS, las notificaciones push de una página web **solo funcionan si la app se
 - **Globo 3D:** al alejarse se ve la Tierra con imágenes NASA Blue Marble (GIBS) y estrellas.
 - **Relieve:** sombreado de montañas con AWS Terrain Tiles.
 - **Lugares:** restaurantes, cafés, plazas comerciales, tiendas, cines, parques, museos y hoteles salen con su ubicación exacta de OpenStreetMap (en Juárez y El Paso hay más de 6,000 lugares con nombre).
+- **Ruleta y porcentaje explorado:** `data/juarez-lugares.json` trae 689 lugares de Juárez (restaurantes, cafés, postres, bares, cines, parques, museos y plazas) y el porcentaje se calcula sobre una cuadrícula de la mancha urbana de Juárez (~400 km²), ambos sacados de OpenStreetMap. Fuera de Juárez la ruleta usa los lugares que estén cargados en el mapa.
 - **Nombre del lugar:** Nominatim (OpenStreetMap).
 - **Ruta en el mapa:** OSRM de FOSSGIS (routing.openstreetmap.de), siguiendo calles reales, en modo auto o a pie. Si no responde se usa el servidor demo de OSRM, y si ninguno responde se dibuja una línea directa. El botón **Navegar** abre Google Maps / Apple Maps con la navegación paso a paso.
 - **Canciones:** si pegan un link de Spotify o YouTube se muestra el reproductor dentro del recuerdo.

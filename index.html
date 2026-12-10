@@ -463,6 +463,78 @@
     animation: gradientSlide 6s ease infinite;
   }
   .brand-sub { font-family: 'Caveat', cursive; font-size: 17px; color: var(--yellow); line-height: 1; }
+  .brand-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .level-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 8px 0 7px;
+    border-radius: 100px;
+    background: rgba(26, 8, 51, 0.6);
+    border: 1px solid rgba(255, 180, 88, 0.45);
+    color: var(--yellow);
+    font-family: 'Outfit', sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    overflow: visible;
+    transition: transform .25s var(--spring);
+  }
+  .level-chip:active { transform: scale(0.92); }
+  .level-chip.pop { animation: streakPop .8s var(--spring); }
+  .lv-hearts { display: inline-flex; gap: 2px; }
+  .lh { position: relative; display: inline-block; width: 1em; height: 1em; flex-shrink: 0; }
+  .lh .i { position: absolute; left: 0; bottom: 0; width: 1em; height: 1em; vertical-align: 0; }
+  .lh > .i { color: rgba(255, 255, 255, 0.16); }
+  .lh .lf { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; color: var(--coral-pink); transition: height 1s var(--spring); }
+  .level-chip .lv-hearts { font-size: 11px; }
+  .lh.on .lf { filter: drop-shadow(0 0 3px rgba(243, 106, 120, 0.7)); }
+
+  .lvl-hero { text-align: center; padding: 4px 0 8px; }
+  .lvl-badge { position: relative; width: 120px; height: 112px; margin: 0 auto 6px; display: grid; place-items: center; font-size: 120px; color: var(--coral-pink); filter: drop-shadow(0 10px 28px rgba(243, 106, 120, 0.55)); animation: heartbeat 2.4s ease-in-out infinite; }
+  .lvl-badge .i { width: 1em; height: 1em; }
+  .lvl-badge .i-fill { fill: url(#lvGrad); }
+  .lvl-badge b { position: absolute; left: 0; right: 0; top: 30px; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: 50px; line-height: 1; color: #fff; text-shadow: 0 2px 10px rgba(59, 20, 107, 0.6); }
+  .lvl-kicker { font-size: 12px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--yellow); font-weight: 700; }
+  .lvl-title { font-family: 'Bebas Neue', sans-serif; font-size: 34px; letter-spacing: 0.04em; line-height: 1.05; margin: 4px 0 12px; }
+  .lvl-hearts-big { display: flex; justify-content: center; gap: 10px; font-size: 34px; margin-bottom: 12px; }
+  .lvl-hearts-big .lh { animation: popIn .5s var(--spring) both; }
+  .lvl-next { font-size: 14px; color: var(--muted); line-height: 1.45; }
+  .lvl-next strong { color: var(--text); }
+  .lvl-rows { display: flex; flex-direction: column; gap: 10px; }
+  .lvl-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); }
+  .lvl-row .ico-box { width: 42px; height: 42px; border-radius: 13px; font-size: 19px; animation: none; }
+  .lvl-row .t { font-weight: 700; font-size: 15px; }
+  .lvl-row .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .lvl-row .v { margin-left: auto; text-align: right; font-family: 'Bebas Neue', sans-serif; font-size: 26px; line-height: 1; color: var(--yellow); }
+  .lvl-row .v small { display: block; font-family: 'Outfit', sans-serif; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .lvl-road { display: flex; flex-direction: column; gap: 8px; }
+  .lvl-step { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); padding: 4px 2px; }
+  .lvl-step .n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); font-weight: 800; font-size: 13px; color: var(--text); flex-shrink: 0; }
+  .lvl-step .i { margin-left: auto; color: rgba(255, 255, 255, 0.3); }
+  .lvl-card { width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 14px; border-radius: 22px; text-align: left; color: var(--text); background: radial-gradient(circle at 12% 50%, rgba(243, 106, 120, 0.22), transparent 60%), rgba(255, 255, 255, 0.05); border: 1px solid rgba(243, 106, 120, 0.35); }
+  .lvl-card .mini { position: relative; width: 58px; height: 54px; font-size: 58px; color: var(--coral-pink); display: grid; place-items: center; flex-shrink: 0; filter: drop-shadow(0 4px 12px rgba(243, 106, 120, 0.5)); }
+  .lvl-card .mini .i { width: 1em; height: 1em; }
+  .lvl-card .mini .i-fill { fill: url(#lvGrad); }
+  .lvl-card .mini b { position: absolute; left: 0; right: 0; top: 14px; text-align: center; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: 26px; color: #fff; line-height: 1; }
+  .lvl-card .ttl { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 0.04em; line-height: 1; }
+  .lvl-card .lv-hearts { font-size: 17px; gap: 4px; margin-top: 6px; }
+  .ach-pop .medal.lvl { background: none; border: none; box-shadow: none; font-size: 130px; color: var(--coral-pink); position: relative; filter: drop-shadow(0 10px 34px rgba(243, 106, 120, 0.8)); }
+  .ach-pop .medal.lvl .i { width: 1em; height: 1em; }
+  .ach-pop .medal.lvl .i-fill { fill: url(#lvGrad); }
+  .ach-pop .medal.lvl b { position: absolute; left: 0; right: 0; top: 34px; text-align: center; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: 54px; color: #fff; line-height: 1; }
+
+  .mk-mission-review {
+    background: linear-gradient(135deg, var(--yellow), var(--coral-pink));
+    color: #3a1500;
+    animation: pulse 1.3s ease-in-out infinite;
+  }
+  .mk-mission-review-wait {
+    background: linear-gradient(135deg, var(--violet), var(--coral-pink));
+    box-shadow: 0 0 12px rgba(243, 106, 120, 0.5);
+  }
 
   .icon-btn {
     width: 44px; height: 44px;
@@ -2316,7 +2388,7 @@
       <img src="./icons/icon-192.png" alt="">
       <div>
         <div class="brand-text display">NUESTRO MAPA</div>
-        <div class="brand-sub" id="brand-sub">—</div>
+        <div class="brand-sub"><span id="brand-sub">—</span><button class="level-chip hidden" id="level-chip" aria-label="Nivel de pareja"><span id="lv-num">NV 1</span><span class="lv-hearts" id="lv-hearts"></span></button></div>
       </div>
     </div>
     <div class="icon-row">
@@ -2360,7 +2432,7 @@
       <stop offset="0" stop-color="#FFB458"/>
       <stop offset=".55" stop-color="#F36A78"/>
       <stop offset="1" stop-color="#C9349B"/>
-    </linearGradient>
+    </linearGradient><linearGradient id="lvGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffb458"/><stop offset="50%" stop-color="#f36a78"/><stop offset="100%" stop-color="#c9349b"/></linearGradient>
   </defs>
 </svg>
 
@@ -2511,6 +2583,7 @@ const PALETTE = ["#3B146B", "#7B208F", "#C9349B", "#F36A78", "#F87572", "#FF9B55
 
 function toast(msg, iconName = "heart", ms = 2800) {
   const el = document.getElementById("toast");
+  el.onclick = null;
   el.innerHTML = `${icon(iconName, iconName === "heart")}<span>${escapeHtml(msg)}</span>`;
   el.classList.remove("hidden", "toast-in", "toast-out");
   void el.offsetWidth;
@@ -3585,6 +3658,7 @@ function addMemoryMarker(row) {
 
 function missionCls(row) {
   if (row.status === "completed") return "mk-mission-done";
+  if (row.status === "review") return row.requested_by === state.deviceId ? "mk-mission-review" : "mk-mission-review-wait";
   if (row.assigned_to === state.deviceId) return "mk-mission-mine";
   return "mk-mission-waiting";
 }
@@ -3599,6 +3673,7 @@ const MISSION_PRESETS = [
 
 function missionIcon(row) {
   if (row.status === "completed") return "check";
+  if (row.status === "review") return "checkCircle";
   const preset = MISSION_PRESETS.find((p) => p.key === row.icon);
   return preset ? preset.icon : "star";
 }
@@ -3614,7 +3689,7 @@ function addMissionMarker(row, skipExisting = true) {
 
 function updateBadge() {
   const missionCount = Object.values(state.missionsById).filter(
-    (m) => m.assigned_to === state.deviceId && m.status === "pending"
+    (m) => (m.assigned_to === state.deviceId && m.status === "pending") || (m.requested_by === state.deviceId && m.assigned_to !== state.deviceId && m.status === "review")
   ).length;
   const dateCount = Object.values(state.datesById).filter(
     (d) => d.created_by !== state.deviceId && d.status === "pending" && new Date(d.starts_at).getTime() > Date.now()
@@ -3785,11 +3860,31 @@ function subscribeRealtime() {
       }
     })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "missions", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
-      addMissionMarker(payload.new, false);
-      if (payload.new.requested_by === state.deviceId && payload.new.status === "completed") {
-        toast(`¡Tu pareja completó: ${payload.new.title}!`, "checkCircle");
+      const m = payload.new;
+      const prev = state.missionsById[m.id];
+      const before = prev ? prev.status : null;
+      addMissionMarker(m, false);
+      if (before === m.status) return;
+      if (m.status === "review" && m.requested_by === state.deviceId) {
+        toast(`${partnerLabel(true)} completó: ${m.title}. Toca para confirmar`, "checkCircle", 4200);
+        edgeFlash();
+        vibrate([50, 40, 50, 40, 90]);
+        const t = document.getElementById("toast");
+        t.onclick = () => {
+          t.onclick = null;
+          if (state.missionsById[m.id]) openMissionDetail(state.missionsById[m.id]);
+        };
+      } else if (m.status === "completed" && before === "review" && m.assigned_to === state.deviceId) {
+        toast(`¡${partnerLabel(true)} confirmó tu misión! +${LEVEL_XP.mission} de amor`, "heart", 3800);
         confetti();
         vibrate([50, 40, 50]);
+      } else if (m.status === "completed" && m.requested_by === state.deviceId && before !== "review") {
+        toast(`¡Tu pareja completó: ${m.title}!`, "checkCircle");
+        confetti();
+        vibrate([50, 40, 50]);
+      } else if (m.status === "pending" && before === "review" && m.assigned_to === state.deviceId) {
+        toast(`${partnerLabel(true)} dice que todavía falta: ${m.title}`, "clock", 4000);
+        vibrate([40, 50, 40]);
       }
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "devices", filter: `couple_id=eq.${state.coupleId}` }, () => {
@@ -4336,7 +4431,19 @@ function openMissionDetail(row) {
   `;
 
   if (row.status === "completed") {
-    bodyHtml += `<div class="place-pill">${icon("checkCircle")}Misión completada</div>`;
+    bodyHtml += `<div class="place-pill">${icon("checkCircle")}Misión completada y confirmada</div>`;
+    bodyHtml += `<button class="big-btn btn-ghost" id="btn-directions">${icon("pin")}<span>Ver lugar</span></button>`;
+  } else if (row.status === "review" && isCreator && !isMine) {
+    bodyHtml += `<div class="place-pill">${icon("checkCircle")}${escapeHtml(partnerLabel(true))} dice que ya la completó</div>`;
+    bodyHtml += `
+      <div class="sub">Confírmalo para que cuente en su nivel de pareja</div>
+      <div class="btn-row">
+        <button class="big-btn btn-ghost" id="btn-reject">${icon("x")}<span>Todavía no</span></button>
+        <button class="big-btn btn-primary" id="btn-confirm">${icon("heart")}<span>Confirmar</span></button>
+      </div>
+    `;
+  } else if (row.status === "review") {
+    bodyHtml += `<div class="place-pill">${icon("clock")}Esperando que ${escapeHtml(partnerLabel())} lo confirme</div>`;
     bodyHtml += `<button class="big-btn btn-ghost" id="btn-directions">${icon("pin")}<span>Ver lugar</span></button>`;
   } else if (isMine) {
     bodyHtml += `
@@ -4376,19 +4483,68 @@ function openMissionDetail(row) {
       completeBtn.disabled = true;
       completeBtn.innerHTML = spinner();
       const completedAt = new Date().toISOString();
-      const { error } = await supabase.from("missions").update({ status: "completed", completed_at: completedAt }).eq("id", row.id);
+      const selfMission = row.requested_by === state.deviceId;
+      let status = selfMission ? "completed" : "review";
+      let { error } = await supabase.from("missions").update({ status, completed_at: completedAt }).eq("id", row.id);
+      if (error && status === "review") {
+        status = "completed";
+        ({ error } = await supabase.from("missions").update({ status, completed_at: completedAt }).eq("id", row.id));
+      }
       if (error) {
         toast("No se pudo completar la misión", "alert");
         completeBtn.disabled = false;
         completeBtn.innerHTML = `${icon("check")}<span>Completar</span>`;
         return;
       }
-      addMissionMarker({ ...row, status: "completed", completed_at: completedAt }, false);
+      addMissionMarker({ ...row, status, completed_at: completedAt }, false);
       clearRoute();
       closeSheet();
-      toast("¡Misión completada!", "checkCircle");
+      if (status === "review") {
+        toast(`¡Listo! Falta que ${partnerLabel()} lo confirme`, "checkCircle", 3600);
+        heartBurst();
+      } else {
+        toast("¡Misión completada!", "checkCircle");
+        confetti();
+      }
+      vibrate([50, 40, 50]);
+    });
+  }
+
+  const confirmBtn = backdrop.querySelector("#btn-confirm");
+  if (confirmBtn) {
+    confirmBtn.addEventListener("click", async () => {
+      confirmBtn.disabled = true;
+      confirmBtn.innerHTML = spinner();
+      const { error } = await supabase.from("missions").update({ status: "completed" }).eq("id", row.id);
+      if (error) {
+        toast("No se pudo confirmar", "alert");
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = `${icon("heart")}<span>Confirmar</span>`;
+        return;
+      }
+      addMissionMarker({ ...row, status: "completed" }, false);
+      closeSheet();
+      toast(`Misión confirmada · +${LEVEL_XP.mission} de amor`, "heart", 3200);
       confetti();
       vibrate([50, 40, 50]);
+    });
+  }
+
+  const rejectBtn = backdrop.querySelector("#btn-reject");
+  if (rejectBtn) {
+    rejectBtn.addEventListener("click", async () => {
+      rejectBtn.disabled = true;
+      rejectBtn.innerHTML = spinner();
+      const { error } = await supabase.from("missions").update({ status: "pending", completed_at: null }).eq("id", row.id);
+      if (error) {
+        toast("No se pudo actualizar", "alert");
+        rejectBtn.disabled = false;
+        rejectBtn.innerHTML = `${icon("x")}<span>Todavía no</span>`;
+        return;
+      }
+      addMissionMarker({ ...row, status: "pending", completed_at: null }, false);
+      closeSheet();
+      toast(`Le avisamos a ${partnerLabel()} que todavía falta`, "clock", 3200);
     });
   }
 
@@ -6039,8 +6195,10 @@ document.getElementById("btn-missions").addEventListener("click", () => {
     ? list.map((m) => {
         const mine = m.assigned_to === state.deviceId;
         const done = m.status === "completed";
-        const statusLabel = done ? "Completada" : mine ? "Para ti" : "Esperando";
-        const boxCls = done ? "done" : mine ? "alt" : "dim";
+        const review = m.status === "review";
+        const toConfirm = review && m.requested_by === state.deviceId && !mine;
+        const statusLabel = done ? "Completada" : toConfirm ? "Confírmala" : review ? "Esperando confirmación" : mine ? "Para ti" : "Esperando";
+        const boxCls = done ? "done" : toConfirm || (mine && !review) ? "alt" : "dim";
         return `
           <button class="choice-card mission-row" data-id="${m.id}">
             <div class="ico-box ${boxCls}">${icon(missionIcon(m))}</div>
@@ -6367,12 +6525,149 @@ function refreshVisited() {
   if (state.map) state.map.triggerRepaint();
 }
 
+const LEVEL_XP = { place: 30, day: 10, mission: 20 };
+const LEVEL_TITLES = ["Recién conocidos", "Primeras citas", "Inseparables", "Cómplices", "Aventureros", "Almas gemelas", "Exploradores de Juárez", "Equipo imparable", "Amor de película", "Leyendas del amor"];
+
+function levelTitle(level) {
+  return LEVEL_TITLES[Math.min(level, LEVEL_TITLES.length) - 1];
+}
+
+function heartSize(level) {
+  return 20 + (level - 1) * 10;
+}
+
+function levelStats() {
+  const places = new Set(visitedPoints().map((p) => `${Number(p.lat).toFixed(4)},${Number(p.lng).toFixed(4)}`)).size;
+  let days = 0;
+  if (state.streak && state.streakDays) state.streakDays.forEach((_, day) => { if (state.streak.full(day)) days += 1; });
+  const missions = Object.values(state.missionsById).filter((m) => m.status === "completed").length;
+  return { places, days, missions };
+}
+
+function coupleLevel() {
+  const stats = levelStats();
+  const xp = stats.places * LEVEL_XP.place + stats.days * LEVEL_XP.day + stats.missions * LEVEL_XP.mission;
+  let level = 1;
+  let rest = xp;
+  while (rest >= heartSize(level) * 5) {
+    rest -= heartSize(level) * 5;
+    level += 1;
+  }
+  const size = heartSize(level);
+  const hearts = rest / size;
+  return { xp, level, rest, size, hearts, full: Math.floor(hearts), need: size * 5 - rest, title: levelTitle(level), stats };
+}
+
+function heartsHtml(hearts) {
+  let out = "";
+  for (let i = 0; i < 5; i++) {
+    const f = Math.max(0, Math.min(1, hearts - i));
+    const h = f >= 1 ? 100 : f > 0 ? 18 + f * 64 : 0;
+    out += `<span class="lh${f >= 1 ? " on" : ""}" style="--i:${i}; animation-delay:${0.15 + i * 0.07}s">${icon("heart", true)}<span class="lf" style="height:${h}%">${icon("heart", true)}</span></span>`;
+  }
+  return out;
+}
+
+function paintLevelChip(lv = coupleLevel()) {
+  const chip = document.getElementById("level-chip");
+  if (!chip) return;
+  chip.classList.remove("hidden");
+  document.getElementById("lv-num").textContent = `NV ${lv.level}`;
+  document.getElementById("lv-hearts").innerHTML = heartsHtml(lv.hearts);
+  chip.setAttribute("aria-label", `Nivel de pareja ${lv.level}: ${lv.title}`);
+}
+
+function checkLevel() {
+  if (!state.loaded) return;
+  const lv = coupleLevel();
+  paintLevelChip(lv);
+  let prev = null;
+  try {
+    prev = JSON.parse(localStorage.getItem("np_level") || "null");
+  } catch (e) {}
+  const score = lv.level * 10 + lv.full;
+  const prevScore = prev ? prev.level * 10 + prev.full : -1;
+  if (score > prevScore) localStorage.setItem("np_level", JSON.stringify({ level: lv.level, full: lv.full }));
+  if (!prev || score <= prevScore) return;
+  if (lv.level > prev.level) {
+    queueAchievementPop({
+      kicker: "Subieron de nivel",
+      medal: `${icon("heart", true)}<b>${lv.level}</b>`,
+      medalCls: "lvl",
+      name: `Nivel ${lv.level} · ${lv.title}`,
+      desc: `Llenaron sus 5 corazones. Ahora cada corazón vale ${lv.size} puntos de amor.`,
+      btn: "¡Vamos por más!"
+    });
+  } else {
+    const chip = document.getElementById("level-chip");
+    chip.classList.remove("pop");
+    void chip.offsetWidth;
+    chip.classList.add("pop");
+    const r = chip.getBoundingClientRect();
+    heartBurst(r.left + r.width / 2, r.top + r.height, 12);
+    toast(`¡Ganaron un corazón! ${lv.full} de 5 para el nivel ${lv.level + 1}`, "heart", 3400);
+  }
+}
+
+function openLevel() {
+  const lv = coupleLevel();
+  const st = lv.stats;
+  const row = (ico, cls, t, d, n, pts) => `
+    <div class="lvl-row">
+      <div class="ico-box ${cls}">${icon(ico)}</div>
+      <div><div class="t">${t}</div><div class="d">${d}</div></div>
+      <div class="v">${n}<small>+${n * pts}</small></div>
+    </div>`;
+  const road = [1, 2, 3].map((k) => {
+    const l = lv.level + k;
+    return `<div class="lvl-step"><span class="n">${l}</span><span>${escapeHtml(levelTitle(l))}</span>${icon("lock")}</div>`;
+  }).join("");
+  const backdrop = openSheet(`
+    <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
+    <div class="lvl-hero">
+      <div class="lvl-badge">${icon("heart", true)}<b>${lv.level}</b></div>
+      <div class="lvl-kicker">Nivel de pareja</div>
+      <div class="lvl-title">${escapeHtml(lv.title)}</div>
+      <div class="lvl-hearts-big">${heartsHtml(0)}</div>
+      <div class="lvl-next">Les faltan <strong>${lv.need} puntos de amor</strong> para el nivel ${lv.level + 1}<br>Cada corazón vale ${lv.size} puntos</div>
+    </div>
+    <div class="list-title spaced">Cómo suben de nivel</div>
+    <div class="lvl-rows">
+      ${row("pin", "", "Lugares descubiertos", `+${LEVEL_XP.place} por cada lugar nuevo juntos`, st.places, LEVEL_XP.place)}
+      ${row("flame", "alt", "Días de racha", `+${LEVEL_XP.day} por cada día que los dos se escriben`, st.days, LEVEL_XP.day)}
+      ${row("target", "done", "Misiones confirmadas", `+${LEVEL_XP.mission} cuando el otro la confirma`, st.missions, LEVEL_XP.mission)}
+    </div>
+    <div class="list-title spaced">Lo que viene</div>
+    <div class="lvl-road">${road}</div>
+  `);
+  backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
+  setTimeout(() => {
+    const big = backdrop.querySelector(".lvl-hearts-big");
+    if (big) big.innerHTML = heartsHtml(lv.hearts);
+  }, 380);
+}
+
+function levelCardHtml() {
+  const lv = coupleLevel();
+  return `
+    <button class="lvl-card" id="hub-level" type="button">
+      <div class="mini">${icon("heart", true)}<b>${lv.level}</b></div>
+      <div>
+        <div class="ttl">${escapeHtml(lv.title)}</div>
+        <div class="lv-hearts">${heartsHtml(lv.hearts)}</div>
+      </div>
+    </button>`;
+}
+
+document.getElementById("level-chip").addEventListener("click", () => openLevel());
+
 function scheduleRefresh() {
   clearTimeout(scheduleRefresh._t);
   scheduleRefresh._t = setTimeout(() => {
     if (!state.map) return;
     refreshVisited();
     checkAchievements();
+    checkLevel();
   }, 250);
 }
 
@@ -6548,11 +6843,11 @@ function showNextAchievement() {
   el.className = "ach-pop";
   el.innerHTML = `
     <div class="rays"></div>
-    <div class="medal">${icon(a.icon)}</div>
-    <div class="kicker">Logro desbloqueado</div>
+    <div class="medal${a.medalCls ? " " + a.medalCls : ""}">${a.medal || icon(a.icon)}</div>
+    <div class="kicker">${escapeHtml(a.kicker || "Logro desbloqueado")}</div>
     <h3>${escapeHtml(a.name)}</h3>
     <p>${escapeHtml(a.desc)}</p>
-    <button class="big-btn btn-primary" id="btn-ach-ok">${icon("heart")}<span>¡Lo logramos!</span></button>
+    <button class="big-btn btn-primary" id="btn-ach-ok">${icon("heart")}<span>${escapeHtml(a.btn || "¡Lo logramos!")}</span></button>
   `;
   document.body.appendChild(el);
   setTimeout(() => confetti(110), 350);
@@ -7442,6 +7737,7 @@ function openHub() {
     <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
     <h2>${icon("heart", true)} Nosotros</h2>
     <div class="sub">Todo lo suyo en un solo lugar</div>
+    ${levelCardHtml()}
     ${exploreHtml}
     <div class="hub-grid">
       ${tile("hub-gallery", "image", "", "Galería", `${photos} ${photos === 1 ? "foto" : "fotos"}`)}
@@ -7456,6 +7752,7 @@ function openHub() {
   backdrop.querySelector("#close-detail").addEventListener("click", closeSheet);
   backdrop.querySelectorAll(".hub-tile").forEach((el, i) => { el.style.animationDelay = 0.08 + i * 0.05 + "s"; });
   backdrop.querySelector("#hub-gallery").addEventListener("click", openGallery);
+  backdrop.querySelector("#hub-level").addEventListener("click", openLevel);
   backdrop.querySelector("#hub-instants").addEventListener("click", () => {
     if (unseenInstants().length) {
       closeSheet();

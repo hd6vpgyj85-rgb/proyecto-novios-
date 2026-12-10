@@ -117,6 +117,43 @@ alter table devices add column if not exists last_pet text;
 
 alter table pets enable row level security;
 alter table pet_care enable row level security;
+
+create table if not exists gifts (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references couples(id) on delete cascade,
+  from_device uuid references devices(id) on delete set null,
+  to_device uuid not null references devices(id) on delete cascade,
+  source text not null check (source in ('box','nfc')),
+  sticker text check (sticker is null or sticker ~ '^[a-z]{2,16}$'),
+  holo boolean not null default false,
+  note text check (note is null or char_length(note) <= 80),
+  pushed_at timestamptz,
+  opened_at timestamptz,
+  created_at timestamptz default now()
+);
+create index if not exists gifts_couple_idx on gifts(couple_id);
+create index if not exists gifts_from_idx on gifts(from_device) where source = 'box';
+alter table gifts enable row level security;
+
+create table if not exists gift_codes (
+  code text primary key check (code ~ '^[A-HJ-NP-Z2-9]{10}$'),
+  sticker text check (sticker is null or sticker ~ '^[a-z]{2,16}$'),
+  batch text check (batch is null or char_length(batch) <= 60),
+  created_at timestamptz default now(),
+  redeemed_at timestamptz,
+  redeemed_couple uuid references couples(id) on delete set null,
+  gift_id uuid references gifts(id) on delete set null
+);
+create index if not exists gift_codes_batch_idx on gift_codes(batch);
+alter table gift_codes enable row level security;
+
+create table if not exists gift_attempts (
+  id bigserial primary key,
+  user_id uuid not null,
+  at timestamptz default now()
+);
+create index if not exists gift_attempts_user_idx on gift_attempts(user_id, at);
+alter table gift_attempts enable row level security;
 alter table couples add column if not exists last_onthisday text;
 alter table devices add column if not exists tz text;
 alter table devices add column if not exists morning_at text;
@@ -134,7 +171,9 @@ alter table missions drop constraint if exists missions_status_check;
 alter table missions add constraint missions_status_check check (status in ('pending','review','completed'));
 alter table snaps add column if not exists reply_to uuid;
 alter table snaps drop constraint if exists snaps_kind_check;
-alter table snaps add constraint snaps_kind_check check (kind in ('photo','text','voice'));
+alter table snaps add constraint snaps_kind_check check (kind in ('photo','text','voice','sticker'));
+alter table snaps drop constraint if exists snaps_sticker_check;
+alter table snaps add constraint snaps_sticker_check check (kind <> 'sticker' or body ~ '^[a-z]{2,16}$');
 
 create table if not exists locations (
   device_id uuid primary key references devices(id) on delete cascade,
@@ -475,6 +514,137 @@ grant execute on function public.cancel_download() to authenticated;
 grant execute on function public.answer_download(boolean, integer) to authenticated;
 grant execute on function public.revoke_download() to authenticated;
 
+create or replace function public.sticker_weights() returns table(key text, weight integer)
+language sql immutable set search_path = public as $$
+  values ('rosa', 13), ('carta', 13), ('globo', 13), ('cafe', 13),
+         ('pato', 7), ('regalo', 7), ('ramo', 7), ('cupcake', 7),
+         ('osito', 7), ('anillo', 7),
+         ('luna', 3), ('corazon', 3)
+$$;
+
+create or replace function public.random_sticker() returns text
+language sql volatile set search_path = public as $$
+  select w.key from public.sticker_weights() w order by -ln(1 - random()) / w.weight limit 1
+$$;
+
+create or replace function public.gift_boxes(p_uid uuid) returns json
+language plpgsql stable security definer set search_path = public as $$
+declare
+  days integer;
+  sent integer;
+begin
+  select count(distinct pc.day) into days from pet_care pc
+  join devices d on d.id = pc.device_id
+  where d.user_id = p_uid and pc.kind = 'feed';
+  select count(*) into sent from gifts g
+  join devices d on d.id = g.from_device
+  where d.user_id = p_uid and g.source = 'box';
+  return json_build_object(
+    'available', greatest(1 + days / 3 - sent, 0),
+    'care_days', days,
+    'next_in', 3 - days % 3,
+    'sent', sent
+  );
+end $$;
+
+create or replace function public.gift_status() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'no_session'; end if;
+  return public.gift_boxes(auth.uid());
+end $$;
+
+create or replace function public.send_gift(p_note text default null) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  me devices;
+  partner uuid;
+  g uuid;
+begin
+  if uid is null then raise exception 'no_session'; end if;
+  select * into me from devices where user_id = uid and couple_id is not null limit 1;
+  if me.id is null then return json_build_object('error', 'no_couple'); end if;
+  perform pg_advisory_xact_lock(hashtext('gift:' || uid::text));
+  select id into partner from devices
+  where couple_id = me.couple_id and user_id is distinct from uid
+  order by created_at limit 1;
+  if partner is null then return json_build_object('error', 'no_partner'); end if;
+  if (public.gift_boxes(uid) ->> 'available')::integer < 1 then
+    return json_build_object('error', 'none');
+  end if;
+  insert into gifts (couple_id, from_device, to_device, source, note)
+  values (me.couple_id, me.id, partner, 'box', nullif(left(trim(coalesce(p_note, '')), 80), ''))
+  returning id into g;
+  return json_build_object('gift', g);
+end $$;
+
+create or replace function public.open_gift(p_gift uuid) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  g gifts;
+  was boolean;
+begin
+  if auth.uid() is null then raise exception 'no_session'; end if;
+  select * into g from gifts
+  where id = p_gift and to_device in (select public.my_device_ids())
+  for update;
+  if g.id is null then return json_build_object('error', 'not_found'); end if;
+  was := g.opened_at is not null;
+  if not was then
+    update gifts set sticker = coalesce(sticker, public.random_sticker()), opened_at = now()
+    where id = g.id returning * into g;
+  end if;
+  return json_build_object('gift', g.id, 'sticker', g.sticker, 'holo', g.holo, 'source', g.source,
+    'note', g.note, 'from_device', g.from_device, 'opened_at', g.opened_at, 'already', was);
+end $$;
+
+create or replace function public.redeem_code(p_code text) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  me devices;
+  c gift_codes;
+  norm text := regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g');
+  g uuid;
+begin
+  if uid is null then raise exception 'no_session'; end if;
+  select * into me from devices where user_id = uid and couple_id is not null limit 1;
+  if me.id is null then return json_build_object('error', 'no_couple'); end if;
+  if (select count(*) from gift_attempts where user_id = uid and at > now() - interval '1 hour') >= 15 then
+    return json_build_object('error', 'too_many');
+  end if;
+  select * into c from gift_codes where code = norm for update;
+  if c.code is null then
+    insert into gift_attempts (user_id) values (uid);
+    delete from gift_attempts where at < now() - interval '1 day';
+    return json_build_object('error', 'not_found');
+  end if;
+  if c.redeemed_at is not null then
+    if c.redeemed_couple = me.couple_id then
+      return json_build_object('error', 'yours', 'gift', c.gift_id);
+    end if;
+    return json_build_object('error', 'used');
+  end if;
+  insert into gifts (couple_id, to_device, source, sticker, holo)
+  values (me.couple_id, me.id, 'nfc', c.sticker, true)
+  returning id into g;
+  update gift_codes set redeemed_at = now(), redeemed_couple = me.couple_id, gift_id = g where code = c.code;
+  return json_build_object('gift', g, 'sticker', c.sticker);
+end $$;
+
+revoke all on function public.sticker_weights() from public, anon, authenticated;
+revoke all on function public.random_sticker() from public, anon, authenticated;
+revoke all on function public.gift_boxes(uuid) from public, anon, authenticated;
+revoke all on function public.gift_status() from public, anon;
+revoke all on function public.send_gift(text) from public, anon;
+revoke all on function public.open_gift(uuid) from public, anon;
+revoke all on function public.redeem_code(text) from public, anon;
+grant execute on function public.gift_status() to authenticated;
+grant execute on function public.send_gift(text) to authenticated;
+grant execute on function public.open_gift(uuid) to authenticated;
+grant execute on function public.redeem_code(text) to authenticated;
+
 revoke update on couples from anon, authenticated;
 grant update (explore_mode) on couples to authenticated;
 revoke update on devices from anon, authenticated;
@@ -487,6 +657,9 @@ grant update (kind, title, person, day) on special_days to authenticated;
 revoke update, delete on pets from anon, authenticated;
 grant update (name, color, accessory) on pets to authenticated;
 revoke update, delete on pet_care from anon, authenticated;
+revoke insert, update, delete on gifts from anon, authenticated;
+revoke all on gift_codes from anon, authenticated;
+revoke all on gift_attempts from anon, authenticated;
 
 do $$
 declare pol record;
@@ -494,7 +667,7 @@ begin
   for pol in
     select policyname, tablename from pg_policies
     where schemaname = 'public'
-      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts','special_days','capsules','capsule_contents','pets','pet_care')
+      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts','special_days','capsules','capsule_contents','pets','pet_care','gifts','gift_codes','gift_attempts')
   loop
     execute format('drop policy if exists %I on public.%I', pol.policyname, pol.tablename);
   end loop;
@@ -610,6 +783,8 @@ create policy "pet care insert" on pet_care for insert to authenticated
     and day between to_char((now() at time zone 'utc') - interval '1 day', 'YYYY-MM-DD')
                 and to_char((now() at time zone 'utc') + interval '1 day', 'YYYY-MM-DD')
   );
+create policy "gifts read" on gifts for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
 
 create policy "presence own" on presence for all to authenticated
   using (device_id in (select public.my_device_ids())) with check (device_id in (select public.my_device_ids()));
@@ -617,7 +792,7 @@ create policy "presence own" on presence for all to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations','special_days','capsules','pets','pet_care'] loop
+  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations','special_days','capsules','pets','pet_care','gifts'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

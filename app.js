@@ -4382,6 +4382,175 @@ function gRoseGrads(id, key, light, mid, dark, back) {
   return `${gLin(id + key, 0, 0, 0, 1, [[0, light], [0.45, mid], [1, dark]])}${gLin(id + key + "b", 0, 0, 0, 1, [[0, mid], [1, back]])}`;
 }
 
+function g3View(yaw, pitch) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  return ([x, y, z]) => {
+    const x1 = x * cy + z * sy;
+    const z1 = -x * sy + z * cy;
+    return [x1, y * cp - z1 * sp, y * sp + z1 * cp];
+  };
+}
+
+function g3Norm(a, b, c) {
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const l = Math.hypot(n[0], n[1], n[2]) || 1;
+  return [n[0] / l, n[1] / l, n[2] / l];
+}
+
+function g3Mix(pal, t) {
+  t = Math.max(0, Math.min(0.999, t)) * (pal.length - 1);
+  const i = Math.floor(t);
+  const f = t - i;
+  const a = pal[i], b = pal[i + 1];
+  const h = (c, k) => parseInt(c.slice(1 + k * 2, 3 + k * 2), 16);
+  const ch = (k) => Math.round(h(a, k) + (h(b, k) - h(a, k)) * f).toString(16).padStart(2, "0");
+  return `#${ch(0)}${ch(1)}${ch(2)}`;
+}
+
+function g3Hash(n) {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function g3Refl(n) {
+  return [2 * n[2] * n[0], 2 * n[2] * n[1], 2 * n[2] * n[2] - 1];
+}
+
+function g3Smooth(a, b, x) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function g3Pts(pts, S, ox, oy) {
+  return pts.map((p) => `${(ox + p[0] * S).toFixed(1)} ${(oy - p[1] * S).toFixed(1)}`).join(" L");
+}
+
+function g3Hull(pts) {
+  const p = pts.map((q) => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.slice().reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+
+function g3Brilliant(cx, cy, cz, r, yawSpin = 0) {
+  const P = (rad, ang, h) => [cx + rad * r * Math.cos(ang + yawSpin), cy + h * r, cz + rad * r * Math.sin(ang + yawSpin)];
+  const A = (k, off = 0) => (Math.PI / 4) * k + off;
+  const T = [], S = [], G = [], L = [];
+  for (let k = 0; k < 8; k++) {
+    T.push(P(0.56, A(k), 0.34));
+    S.push(P(0.8, A(k, Math.PI / 8), 0.19));
+    L.push(P(0.24, A(k, Math.PI / 8), -0.66));
+  }
+  for (let j = 0; j < 16; j++) G.push(P(1, (Math.PI / 8) * j, 0));
+  const C = P(0, 0, -0.86);
+  const f = [];
+  f.push({ v: T.slice(), part: "table" });
+  for (let k = 0; k < 8; k++) {
+    const k1 = (k + 1) % 8, km = (k + 7) % 8;
+    f.push({ v: [T[k], S[k], T[k1]], part: "star" });
+    f.push({ v: [T[k], S[km], G[2 * k], S[k]], part: "bezel" });
+    f.push({ v: [S[k], G[2 * k], G[2 * k + 1]], part: "ug" });
+    f.push({ v: [S[k], G[2 * k + 1], G[(2 * k + 2) % 16]], part: "ug" });
+    f.push({ v: [G[2 * k], L[km], C, L[k]], part: "main" });
+    f.push({ v: [G[2 * k], L[k], G[2 * k + 1]], part: "lg" });
+    f.push({ v: [G[2 * k + 1], L[k], G[(2 * k + 2) % 16]], part: "lg" });
+  }
+  return f;
+}
+
+function g3Gem(faces, view, S, ox, oy, seed, opt = {}) {
+  const ice = ["#050B1C", "#16274A", "#3D5C8C", "#8DAFD8", "#D6E7FA", "#FFFFFF"];
+  const fire = ["#FF5FA8", "#FFC23D", "#3FE0FF", "#9C7BFF", "#6CFFB0", "#FF7A45"];
+  const all = faces.flatMap((fc) => fc.v.map(view));
+  const mc = [0, 1, 2].map((k) => all.reduce((s, p) => s + p[k], 0) / all.length);
+  const pf = faces.map((fc, i) => {
+    const v = fc.v.map(view);
+    const c = [0, 1, 2].map((k) => v.reduce((s, p) => s + p[k], 0) / v.length);
+    let n = g3Norm(v[0], v[1], v[2]);
+    if (n[0] * (c[0] - mc[0]) + n[1] * (c[1] - mc[1]) + n[2] * (c[2] - mc[2]) < 0) n = n.map((x) => -x);
+    return { v, n, part: fc.part, z: c[2], i };
+  });
+  const back = pf.filter((p) => p.n[2] <= 0);
+  const front = pf.filter((p) => p.n[2] > 0);
+  const shade = (p, inner) => {
+    const n = p.n[2] >= 0 ? p.n : p.n.map((c) => -c);
+    const R = g3Refl(n);
+    const h = g3Hash(p.i * 3.1 + seed);
+    if (inner) return h > 0.55 ? 0.62 + h * 0.38 : 0.05 + h * 0.3;
+    let b = 0.06 + 0.94 * g3Smooth(0.35, 0.8, R[1]);
+    b = Math.max(b, 0.95 * g3Smooth(0.6, 0.9, Math.abs(R[0])) * g3Smooth(-0.4, 0.1, R[1]));
+    b += 0.6 * Math.pow(Math.max(0, -R[0] * 0.55 + R[1] * 0.55 + R[2] * 0.62), 8);
+    b = b * 0.7 + (h - 0.35) * 0.55;
+    if (p.part === "table") b = 0.5 + b * 0.4;
+    if ((p.part === "main" || p.part === "lg") && h > 0.5) b = Math.max(b, 0.35 + (h - 0.5) * 1.3);
+    return Math.max(0, Math.min(1, b));
+  };
+  const path = (p) => `M${g3Pts(p.v, S, ox, oy)}Z`;
+  const out = [];
+  back.sort((a, b) => a.z - b.z).forEach((p) => {
+    out.push(`<path d="${path(p)}" fill="${g3Mix(ice, shade(p, true))}"/>`);
+  });
+  front.sort((a, b) => a.z - b.z).forEach((p) => {
+    const b = shade(p, false);
+    const op = p.part === "table" ? 0.42 : p.part === "main" || p.part === "lg" ? 0.9 : 0.86;
+    const h = g3Hash(p.i * 7.7 + seed * 1.3);
+    const cls = opt.flicker ? (h > 0.78 ? ` class="sk-f1"` : h < 0.2 ? ` class="sk-f2"` : "") : "";
+    out.push(`<path${cls} d="${path(p)}" fill="${g3Mix(ice, b)}" opacity="${op}"/>`);
+    if (h > 0.8 && p.part !== "table") out.push(`<path d="${path(p)}" fill="${fire[Math.floor(h * 97) % fire.length]}" opacity="${(0.4 + (h - 0.8) * 2).toFixed(2)}" style="mix-blend-mode:screen"/>`);
+  });
+  const edges = front.map(path).join("");
+  out.push(`<path d="${edges}" fill="none" stroke="#fff" stroke-width="${opt.edge || 0.6}" stroke-linejoin="round" opacity=".55"/>`);
+  const hull = g3Hull(pf.flatMap((p) => p.v.map((q) => [ox + q[0] * S, oy - q[1] * S])));
+  return { svg: out.join(""), hull: `M${hull.map((q) => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join(" L")}Z` };
+}
+
+function g3Band(view, S, ox, oy, o) {
+  const gold = ["#241300", "#5E3A03", "#A66C0C", "#E0A526", "#FFD45E", "#FFF0B5", "#FFFFFF"];
+  const N = o.n || 96, M = 10;
+  const prof = [];
+  for (let m = 0; m < M; m++) {
+    const a = (2 * Math.PI * m) / M;
+    const c = Math.cos(a), s = Math.sin(a);
+    prof.push([o.R + (o.t / 2) * Math.sign(c) * Math.pow(Math.abs(c), 0.55), (o.w / 2) * Math.sign(s) * Math.pow(Math.abs(s), 0.7)]);
+  }
+  const pt = (j, m) => {
+    const th = (2 * Math.PI * j) / N + Math.PI / 2;
+    const [rr, ss] = prof[m % M];
+    return view([rr * Math.cos(th), rr * Math.sin(th), ss]);
+  };
+  const quads = [];
+  for (let j = 0; j < N; j++) for (let m = 0; m < M; m++) {
+    const v = [pt(j, m), pt(j + 1, m), pt(j + 1, m + 1), pt(j, m + 1)];
+    const n = g3Norm(v[0], v[1], v[2]);
+    if (n[2] <= 0) continue;
+    quads.push({ v, n, z: (v[0][2] + v[2][2]) / 2, j, m });
+  }
+  quads.sort((a, b) => a.z - b.z);
+  const L = [-0.45, 0.62, 0.64];
+  const ll = Math.hypot(...L);
+  return quads.map((q) => {
+    const R = g3Refl(q.n);
+    let b = 0.1 + 0.58 * g3Smooth(-0.4, 0.95, R[1]) + 0.12 * g3Smooth(0.2, 1, -R[0]);
+    const band = Math.abs(R[1] + 0.05);
+    b *= 0.3 + 0.7 * g3Smooth(0.02, 0.22, band);
+    b += 0.75 * Math.pow(Math.max(0, (R[0] * L[0] + R[1] * L[1] + R[2] * L[2]) / ll), 18);
+    b += 0.35 * Math.pow(Math.max(0, R[0] * 0.7 + R[1] * 0.1 + R[2] * 0.7), 10);
+    const c = g3Mix(gold, b);
+    return `<path d="M${g3Pts(q.v, S, ox, oy)}Z" fill="${c}" stroke="${c}" stroke-width=".7" stroke-linejoin="round"/>`;
+  }).join("");
+}
+
+const G3_CACHE = {};
+
+function g3Cached(key, build, id) {
+  if (!G3_CACHE[key]) G3_CACHE[key] = build("@@");
+  return G3_CACHE[key].split("@@").join(id);
+}
+
 const STICKER_ART = {
   corazon: (id) => `
     <defs>
@@ -4651,84 +4820,87 @@ const STICKER_ART = {
     </g>
     ${gSpark(162, 150, 0.7, "#FFF2B8")}${gSpark(40, 40, 0.6, "#FFFFFF", "sk-twinkle d2")}${gSpark(152, 38, 0.55, "#FFFFFF", "sk-twinkle d3")}`,
 
-  anillo: (id) => `
-    <defs>
-      ${gBlurs(id)}
-      ${gLin(id + "go", 0, 0, 1, 1, [[0, "#FFF3C2"], [0.22, "#F5C84A"], [0.45, "#B07A12"], [0.62, "#FFE28A"], [0.82, "#C68C1A"], [1, "#7A4E06"]])}
-      ${gLin(id + "gi", 0, 0, 1, 0, [[0, "#6E4404"], [0.5, "#D9A532"], [1, "#6E4404"]])}
-      ${gLin(id + "pr", 0, 0, 1, 0, [[0, "#C68C1A"], [0.5, "#FFF0B0"], [1, "#A06A0C"]])}
-      <clipPath id="${id}bc"><path fill-rule="evenodd" d="M40 132 A60 34 0 1 0 160 132 A60 34 0 1 0 40 132Z M54 128 A46 22 0 1 1 146 128 A46 22 0 1 1 54 128Z"/></clipPath>
-    </defs>
-    ${gShadow(id, 102, 172, 66, 9, 0.55)}
-    <g class="sk-float">
-      <path fill-rule="evenodd" d="M40 132 A60 34 0 1 0 160 132 A60 34 0 1 0 40 132Z M54 128 A46 22 0 1 1 146 128 A46 22 0 1 1 54 128Z" fill="url(#${id}go)"/>
-      <path d="M54 128 A46 22 0 0 1 146 128 A46 26 0 0 0 54 128Z" fill="url(#${id}gi)" opacity=".9"/>
-      <g clip-path="url(#${id}bc)">
-        <path d="M44 138 C54 160 84 168 108 166" fill="none" stroke="#FFF8D8" stroke-width="4" stroke-linecap="round" opacity=".9" filter="url(#${id}b1)"/>
-        <path d="M150 116 C154 124 156 132 152 140" fill="none" stroke="#5A3802" stroke-width="5" opacity=".5" filter="url(#${id}b2)"/>
-        ${gGlint(id + "bc")}
-      </g>
-      <path d="M82 108 L118 108 L112 116 L88 116Z" fill="url(#${id}pr)"/>
-      <path d="M84 108 L78 84 M116 108 L122 84 M94 110 L92 80 M106 110 L108 80" stroke="url(#${id}pr)" stroke-width="3.6" stroke-linecap="round"/>
-      <g class="sk-gem">
-        <path d="M70 70 L84 56 L116 56 L130 70 L100 106 Z" fill="#A8E6FF"/>
-        <path d="M84 56 L116 56 L110 66 L90 66 Z" fill="#E9FBFF"/>
-        <path d="M70 70 L84 56 L90 66 Z" fill="#7CD2F7"/>
-        <path d="M130 70 L116 56 L110 66 Z" fill="#5FB8EA"/>
-        <path d="M70 70 L90 66 L100 70 Z" fill="#CFF4FF"/>
-        <path d="M130 70 L110 66 L100 70 Z" fill="#9BDDFA"/>
-        <path d="M90 66 L110 66 L100 70Z" fill="#FFFFFF"/>
-        <path d="M70 70 L86 70 L100 106 Z" fill="#6FC4F0"/>
-        <path d="M86 70 L100 70 L100 106 Z" fill="#B9EBFF"/>
-        <path d="M100 70 L114 70 L100 106 Z" fill="#4BA4DE"/>
-        <path d="M114 70 L130 70 L100 106 Z" fill="#2F7FC0"/>
-        <path d="M88 76 L94 90 L84 82Z" fill="#FFD6F2" opacity=".7"/>
-        <path d="M108 78 L104 92 L114 82Z" fill="#FFF3B0" opacity=".6"/>
-        <path d="M70 70 L84 56 L116 56 L130 70 L100 106 Z M70 70 L130 70" fill="none" stroke="#fff" stroke-width=".9" opacity=".7" stroke-linejoin="round"/>
-        <path d="M88 58 L100 58" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".95"/>
-      </g>
-    </g>
-    ${gSpark(130, 50, 1, "#FFFFFF")}${gSpark(66, 86, 0.55, "#DDF6FF", "sk-twinkle d2")}${gSpark(162, 150, 0.6, "#FFF2B8", "sk-twinkle d3")}`,
-
-  diamante: (id) => {
-    const cx = 100;
-    const ty = 54;
-    const gy = 84;
-    const tip = [100, 176];
-    const crown = [[36, gy], [52, 66], [72, ty], [100, 50], [128, ty], [148, 66], [164, gy]];
-    const table = [[76, ty + 2], [124, ty + 2]];
-    const f = (pts, fill, cls = "") => `<path${cls ? ` class="${cls}"` : ""} d="M${pts.map((p) => p.join(" ")).join(" L")} Z" fill="${fill}"/>`;
-    const girdle = [36, 52, 68, 84, 100, 116, 132, 148, 164];
-    const pav = ["#7FD3FF", "#3E9BE8", "#B4E8FF", "#2A74CF", "#9ADFFF", "#1E5FB8", "#5DB7F5", "#1A4E9E"];
+  anillo: (id) => g3Cached("anillo", (k) => {
+    const view = g3View(0.78, 0.24);
+    const S = 52, ox = 100, oy = 124;
+    const band = g3Band(view, S, ox, oy, { R: 1, t: 0.15, w: 0.3 });
+    const gy = 1.48, gr = 0.5;
+    const gem = g3Gem(g3Brilliant(0, gy, 0, gr, 0.2), view, S, ox, oy, 11, { edge: 0.5 });
+    const prongs = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (Math.PI / 2) * i + Math.PI / 4 + 0.2;
+      const pts = [];
+      for (let s = 0; s <= 6; s++) {
+        const t = s / 6;
+        const rad = gr * (1.04 - 0.7 * t * t);
+        const y = gy + gr * 0.12 - t * (gy + gr * 0.12 - 1.03);
+        pts.push(view([rad * Math.cos(a), y, rad * Math.sin(a)]));
+      }
+      const z = pts[1][2];
+      prongs.push({ z, d: `M${g3Pts(pts, S, ox, oy)}`, tip: pts[0] });
+    }
+    const basket = [];
+    for (let s = 0; s <= 24; s++) {
+      const a = (2 * Math.PI * s) / 24;
+      basket.push(view([gr * 0.55 * Math.cos(a), 1.12, gr * 0.55 * Math.sin(a)]));
+    }
+    const prongSvg = (p) => `<path d="${p.d}" fill="none" stroke="#5A3803" stroke-width="3.4" stroke-linecap="round"/>
+        <path d="${p.d}" fill="none" stroke="#E9B53C" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="${p.d}" fill="none" stroke="#FFF4C8" stroke-width=".8" stroke-linecap="round" transform="translate(-.5 -.3)"/>
+        <ellipse cx="${(ox + p.tip[0] * S).toFixed(1)}" cy="${(oy - p.tip[1] * S + 0.6).toFixed(1)}" rx="2.2" ry="2.6" fill="#F7CF5A" stroke="#6B4205" stroke-width=".6"/>`;
+    const sp = view([gr * 0.56 * Math.cos(Math.PI * 0.75 + 0.2), gy + gr * 0.34, gr * 0.56 * Math.sin(Math.PI * 0.75 + 0.2)]);
+    const sx = (ox + sp[0] * S).toFixed(1), sy = (oy - sp[1] * S).toFixed(1);
+    const behind = prongs.filter((p) => p.z < 0);
+    const front = prongs.filter((p) => p.z >= 0);
     return `
-    <defs>
-      ${gBlurs(id)}
-      <clipPath id="${id}dc"><path d="M36 ${gy} L52 66 L72 ${ty} L128 ${ty} L148 66 L164 ${gy} L100 176 Z"/></clipPath>
-      ${gRad(id + "cau", "50%", "50%", "50%", [[0, "#7FD3FF", 0.7], [0.5, "#B47AFF", 0.25], [1, "#B47AFF", 0]])}
-    </defs>
-    <ellipse class="sk-shadow" cx="102" cy="184" rx="46" ry="8" fill="url(#${id}cau)" filter="url(#${id}b4)"/>
-    ${gShadow(id, 102, 184, 30, 5, 0.4)}
-    <g class="sk-float">
-      ${f([[36, gy], [52, 66], [72, ty + 2], [76, gy]], "#9FE2FF")}
-      ${f([[72, ty + 2], [76, gy], [100, gy]], "#CDF3FF", "sk-f1")}
-      ${f([[72, ty + 2], [128, ty + 2], [100, gy]], "#EAFBFF")}
-      ${f([[128, ty + 2], [100, gy], [124, gy]], "#AEE6FF", "sk-f2")}
-      ${f([[128, ty + 2], [148, 66], [164, gy], [124, gy]], "#6CC4F6")}
-      ${f([[72, ty + 2], [100, 50], [128, ty + 2]], "#FFFFFF")}
-      ${f([[52, 66], [72, ty + 2], [72, ty]], "#E0F8FF")}
-      ${girdle.slice(0, -1).map((x, i) => f([[x, gy], [girdle[i + 1], gy], tip], pav[i % pav.length], i % 3 === 1 ? "sk-f1" : i % 3 === 2 ? "sk-f2" : "")).join("")}
-      <g clip-path="url(#${id}dc)">
-        <path d="M60 96 L100 176 L84 96Z" fill="#FFB8EC" opacity=".35"/>
-        <path d="M118 92 L100 176 L132 94Z" fill="#FFF3A0" opacity=".3"/>
-        <path d="M140 ${gy} L100 176 L164 ${gy}Z" fill="#0A2E6E" opacity=".45" filter="url(#${id}b4)"/>
-        <ellipse cx="78" cy="66" rx="20" ry="8" fill="#fff" opacity=".5" filter="url(#${id}b4)"/>
-        ${gGlint(id + "dc")}
+      <defs>
+        ${gBlurs(k)}
+        <filter id="${k}sm" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation=".55"/></filter>
+        <clipPath id="${k}gc"><path d="${gem.hull}"/></clipPath>
+        ${gRad(k + "hl", "50%", "50%", "50%", [[0, "#FFFFFF", 0.95], [1, "#FFFFFF", 0]])}
+      </defs>
+      ${gShadow(k, 100, 182, 46, 7, 0.55)}
+      <g class="sk-float">
+        <g filter="url(#${k}sm)">${band}</g>
+        <path d="M${g3Pts(basket, S, ox, oy)}Z" fill="none" stroke="#B07A14" stroke-width="3"/>
+        <g class="sk-gem">
+          ${behind.map(prongSvg).join("")}
+          <path d="${gem.hull}" fill="#0B1838"/>
+          ${gem.svg}
+          <g clip-path="url(#${k}gc)">${gGlint(k + "gc")}</g>
+          ${front.map(prongSvg).join("")}
+          <circle cx="${sx}" cy="${sy}" r="5" fill="url(#${k}hl)"/>
+          ${gSpark(+sx, +sy, 1, "#FFFFFF")}
+        </g>
       </g>
-      <path d="M36 ${gy} L52 66 L72 ${ty + 2} L128 ${ty + 2} L148 66 L164 ${gy} L100 176 Z M36 ${gy} L164 ${gy} M72 ${ty + 2} L76 ${gy} L100 ${ty + 2} L124 ${gy} L128 ${ty + 2} ${girdle.map((x) => `M${x} ${gy} L100 176`).join(" ")}" fill="none" stroke="#fff" stroke-width=".9" stroke-linejoin="round" opacity=".55"/>
-      <path d="M36 ${gy} L164 ${gy}" stroke="#fff" stroke-width="2" opacity=".9"/>
-    </g>
-    ${gSpark(76, 52, 1, "#FFFFFF")}${gSpark(150, 104, 0.65, "#DDF6FF", "sk-twinkle d2")}${gSpark(44, 124, 0.55, "#FFFFFF", "sk-twinkle d3")}`;
-  },
+      ${gSpark(132, 58, 0.6, "#E4F6FF", "sk-twinkle d2")}${gSpark(150, 150, 0.6, "#FFF2B8", "sk-twinkle d3")}`;
+  }, id),
+
+  diamante: (id) => g3Cached("diamante", (k) => {
+    const view = g3View(0.18, 0.27);
+    const g = g3Gem(g3Brilliant(0, 0, 0, 1), view, 72, 100, 92, 5, { flicker: true, edge: 0.7 });
+    return `
+      <defs>
+        ${gBlurs(k)}
+        <clipPath id="${k}dc"><path d="${g.hull}"/></clipPath>
+        ${gRad(k + "cau", "50%", "50%", "50%", [[0, "#FFFFFF", 0.55], [0.35, "#7FD3FF", 0.35], [0.7, "#C07AFF", 0.18], [1, "#C07AFF", 0]])}
+        ${gRad(k + "hl", "50%", "50%", "50%", [[0, "#FFFFFF", 0.9], [1, "#FFFFFF", 0]])}
+      </defs>
+      <ellipse class="sk-shadow" cx="102" cy="184" rx="50" ry="9" fill="url(#${k}cau)" filter="url(#${k}b4)"/>
+      ${gShadow(k, 102, 184, 30, 4.5, 0.45)}
+      <g class="sk-float">
+        <path d="${g.hull}" fill="#0B1838"/>
+        ${g.svg}
+        <g clip-path="url(#${k}dc)">
+          <ellipse cx="74" cy="62" rx="26" ry="9" transform="rotate(-12 74 62)" fill="#fff" opacity=".35" filter="url(#${k}b4)"/>
+          <path d="M128 112 L100 166 L150 110Z" fill="#030818" opacity=".35" filter="url(#${k}b4)"/>
+          ${gGlint(k + "dc")}
+        </g>
+        <path d="${g.hull}" fill="none" stroke="#fff" stroke-width="1" stroke-linejoin="round" opacity=".5"/>
+        <circle cx="66" cy="78" r="6" fill="url(#${k}hl)"/>
+      </g>
+      ${gSpark(66, 78, 1.25, "#FFFFFF")}${gSpark(144, 70, 0.7, "#E4F6FF", "sk-twinkle d2")}${gSpark(118, 140, 0.55, "#FFFFFF", "sk-twinkle d3")}`;
+  }, id),
 
   osito: (id) => `
     <defs>

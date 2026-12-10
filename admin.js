@@ -7,6 +7,7 @@
   const KINDS = [
     { key: "memory", label: "Fotos de recuerdos", short: "Recuerdo", color: "var(--s-memory)" },
     { key: "snap", label: "Instantáneas y chat", short: "Instantánea", color: "var(--s-snap)" },
+    { key: "video", label: "Videos", short: "Video", color: "var(--s-video)" },
     { key: "voice", label: "Notas de voz", short: "Voz", color: "var(--s-voice)" },
     { key: "unused", label: "Sin usar", short: "Sin usar", color: "var(--s-unused)" }
   ];
@@ -24,6 +25,7 @@
     back: '<path d="m15 18-6-6 6-6"/>',
     chev: '<path d="m9 18 6-6-6-6"/>',
     x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    play: '<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/>',
     mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
@@ -146,7 +148,7 @@
 
   function totals() {
     const d = S.data;
-    const t = { memory: 0, snap: 0, voice: 0, unused: 0, memoryFiles: 0, snapFiles: 0, voiceFiles: 0, unusedFiles: 0, bytes: 0, files: 0 };
+    const t = { memory: 0, snap: 0, voice: 0, video: 0, unused: 0, memoryFiles: 0, snapFiles: 0, voiceFiles: 0, videoFiles: 0, unusedFiles: 0, bytes: 0, files: 0 };
     d.couples.forEach((c) => {
       Object.keys(t).forEach((k) => { t[k] += c.storage[k] || 0; });
     });
@@ -327,7 +329,7 @@
       <div class="kpis">
         ${kpi("users", "Parejas", d.couples.length, `${users} ${users === 1 ? "usuario" : "usuarios"}`, "", 0)}
         ${kpi("pulse", "Activas", active, "con actividad en 7 días", "", 0.04)}
-        ${kpi("image", "Archivos", t.files, `${pl(t.memoryFiles + t.snapFiles, "foto", "fotos")} · ${pl(t.voiceFiles, "nota", "notas")} de voz`, "", 0.08)}
+        ${kpi("image", "Archivos", t.files, `${pl(t.memoryFiles + t.snapFiles, "foto", "fotos")}${t.videoFiles ? ` · ${pl(t.videoFiles, "archivo", "archivos")} de video` : ""} · ${pl(t.voiceFiles, "nota", "notas")} de voz`, "", 0.08)}
         ${kpi("disk", "Almacenamiento", bytes(t.bytes), `${usedPct.toFixed(usedPct < 10 ? 1 : 0)}% de 1 GB del plan gratis`, `<div class="meter"><i style="width:${usedPct}%"></i></div>`, 0.12)}
       </div>
       <div class="card" style="animation-delay:.16s">
@@ -498,6 +500,10 @@
     return (f.mimetype || "").startsWith("audio/") || f.name.startsWith("voice-");
   }
 
+  function isVideo(f) {
+    return (f.mimetype || "").startsWith("video/") || f.name.startsWith("video-");
+  }
+
   function paintFiles() {
     const list = filteredFiles();
     const el = $("files");
@@ -507,7 +513,7 @@
     }
     el.innerHTML = list.map((f, i) => {
       const k = KIND[f.kind] || KIND.memory;
-      const media = isAudio(f) ? `<div class="vo">${icon("mic")}</div>` : f.url ? `<img loading="lazy" decoding="async" src="${esc(f.url)}" alt="">` : `<div class="vo" style="color:var(--faint)">${icon("image")}</div>`;
+      const media = isAudio(f) ? `<div class="vo">${icon("mic")}</div>` : isVideo(f) ? (f.url ? `<video muted playsinline preload="metadata" src="${esc(f.url)}#t=0.5"></video><div class="vplay">${icon("play")}</div>` : `<div class="vo">${icon("play")}</div>`) : f.url ? `<img loading="lazy" decoding="async" src="${esc(f.url)}" alt="">` : `<div class="vo" style="color:var(--faint)">${icon("image")}</div>`;
       return `<button class="tile" data-i="${i}" style="animation-delay:${Math.min(i, 15) * 0.02}s">${media}<span class="kd"><i style="background:${k.color}"></i>${esc(k.short)}</span><span class="ov"><b>${bytes(f.size)}</b><span>${esc(fmtDate(f.created_at))}</span></span></button>`;
     }).join("");
     el.querySelectorAll("img").forEach((img) => {
@@ -523,6 +529,7 @@
     const fact = (key, v, id = "") => `<div class="fact"><div class="k">${key}</div><div class="v"${id ? ` id="${id}"` : ""}>${v}</div></div>`;
     const media = isAudio(f)
       ? `<div class="audio">${icon("mic")}${f.url ? `<audio controls preload="metadata" src="${esc(f.url)}"></audio>` : ""}</div>`
+      : isVideo(f) && f.url ? `<video controls playsinline preload="metadata" src="${esc(f.url)}"></video>`
       : f.url ? `<img src="${esc(f.url)}" alt="" id="lb-img">` : "";
     const ref = f.ref
       ? `<div class="ref"><div class="k">${f.ref.type === "memory" ? "Recuerdo" : f.ref.type === "capsule" ? "Cápsula del tiempo" : "Chat"}</div><div>${esc(f.ref.label)}${f.ref.by ? ` · ${esc(f.ref.by)}` : ""}</div>${f.ref.detail ? `<div class="d">${esc(f.ref.detail)}</div>` : ""}</div>`

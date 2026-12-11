@@ -5578,26 +5578,17 @@ function pingGift(id) {
   } catch (e) {}
 }
 
-const STK_IMG = {};
-
-function svgUrl(markup) {
-  const svg = markup.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" ');
-  return URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-}
-
 function stickerImg(key) {
-  const k = stickerKey(key) || "regalo";
-  if (!STK_IMG[k]) {
-    const art = STICKER_ART[k]("gi" + k).replace(/class="sk-rise[^"]*"/g, 'class="sk-rise" opacity="0"');
-    STK_IMG[k] = svgUrl(`<svg viewBox="0 0 200 200">${art}</svg>`);
-  }
-  return STK_IMG[k];
+  return `./icons/gifts/${stickerKey(key) || "regalo"}.webp`;
 }
 
-function giftBoxImg(kind) {
-  const k = "box-" + kind;
-  if (!STK_IMG[k]) STK_IMG[k] = svgUrl(giftBoxSvg(kind));
-  return STK_IMG[k];
+function giftBoxImg() {
+  return "./icons/gifts/box.webp";
+}
+
+function stickerPic(key, cls = "") {
+  const k = stickerKey(key) || "regalo";
+  return `<img class="stk stk-img stk-${k}${cls ? " " + cls : ""}" src="${stickerImg(k)}" alt="" draggable="false" decoding="async">`;
 }
 
 function createArtMarker(lat, lng, cls, src, onClick) {
@@ -5634,7 +5625,7 @@ function syncGiftMarkers() {
     if (old && old.npState === st) return;
     if (old) old.remove();
     const closed = st.startsWith("closed");
-    const src = closed ? giftBoxImg("send") : stickerImg(g.sticker);
+    const src = closed ? giftBoxImg() : stickerImg(g.sticker);
     const m = createArtMarker(g.lat, g.lng, `mka-gift${closed ? " mka-closed" : st.startsWith("wait") ? " mka-wait" : ""}`, src, () => openPlacedGift(giftState.rows[g.id] || g));
     m.npState = st;
     state.markers[key] = m;
@@ -5711,7 +5702,7 @@ function openGiftDrop(latlng, preKey = null) {
       </div>
       <p class="gdrop-hint">${icon("pin")}Le aparece una caja en este lugar del mapa. La abre cuando quiera.</p>
       <button class="big-btn btn-pink" id="gdrop-send">${icon("gift")}<span>Dejar regalo para ${escapeHtml(partnerLabel())}</span></button>`
-    : `<div class="stk-empty gdrop-empty"><span class="stk-empty-pic">${stickerSvg(STICKERS[0].key, { still: true })}</span><span><b>Aún no tienen regalos</b>Lleven ${STICKERS[0].streak} días de racha para desbloquear el primero.</span></div>
+    : `<div class="stk-empty gdrop-empty"><span class="stk-empty-pic">${stickerPic(STICKERS[0].key)}</span><span><b>Aún no tienen regalos</b>Lleven ${STICKERS[0].streak} días de racha para desbloquear el primero.</span></div>
       <button class="big-btn btn-ghost" id="gdrop-gifts">${icon("gift")}<span>Ver regalos</span></button>`}
   `);
   const placePromise = placeNameFor(latlng).catch(() => null);
@@ -5991,7 +5982,7 @@ function giftStreakHtml() {
   const pct = Math.min(100, Math.round((cur / next.streak) * 100));
   const left = Math.max(1, next.streak - cur);
   return `<button class="gf-streak" data-gift="${next.key}" style="--gc:${next.color}">
-    <span class="gf-streak-pic">${stickerSvg(next.key, { still: true })}</span>
+    <span class="gf-streak-pic">${stickerPic(next.key)}</span>
     <span class="gf-streak-txt">
       <b>Siguiente: ${escapeHtml(next.name)}</b>
       <span>${icon("flame")}Racha de ${cur} de ${next.streak} días · ${left === 1 ? "falta 1" : `faltan ${left}`}</span>
@@ -6010,7 +6001,7 @@ function giftCardsHtml() {
     const own = giftOwned(s.key);
     return `<button class="gf-card${own ? " own" : " locked"}" data-gift="${s.key}" style="--gc:${s.color};animation-delay:${0.04 + i * 0.03}s" aria-label="${escapeHtml(s.name)}${own ? "" : ", bloqueado"}">
       ${s.plush ? `<span class="gf-ribbon">Peluche</span>` : ""}
-      <span class="gf-art">${stickerSvg(s.key, { still: !own })}</span>
+      <span class="gf-art">${own ? stickerSvg(s.key) : stickerPic(s.key)}</span>
       <span class="gf-chip">${own ? `${icon("gift")}Regalar` : `${icon("flame")}${s.streak} días`}</span>
     </button>`;
   }).join("");
@@ -6028,7 +6019,7 @@ function giftHistoryHtml() {
       : mine ? `Le regalaste ${s.a}` : `${partnerLabel(true)} te regaló ${s.a}`;
     const sub = g.note ? `“${g.note}”` : mine && !g.opened_at ? "Aún no lo abre" : giftDate(g.created_at);
     return `<button class="gf-hrow" data-gift="${s.key}">
-      <span class="gf-hpic">${stickerSvg(s.key, { still: true })}</span>
+      <span class="gf-hpic">${stickerPic(s.key)}</span>
       <span class="gf-htxt"><b>${escapeHtml(title)}</b><span>${escapeHtml(sub)}</span></span>
       ${g.note ? `<span class="gf-hdate">${escapeHtml(giftDate(g.created_at))}</span>` : ""}
     </button>`;
@@ -6613,7 +6604,7 @@ function sendChatSticker(key) {
     return;
   }
   vibrate(20);
-  sendChatSnap("sticker", { text: k }, stickerSvg(k, { still: true }));
+  sendChatSnap("sticker", { text: k }, stickerPic(k));
 }
 
 function stickerPickerHtml() {
@@ -6621,13 +6612,13 @@ function stickerPickerHtml() {
   if (!owned.length) {
     const first = STICKERS[0];
     return `<div class="stk-empty">
-      <span class="stk-empty-pic">${stickerSvg(first.key, { still: true })}</span>
+      <span class="stk-empty-pic">${stickerPic(first.key)}</span>
       <span><b>Aún no tienen regalos</b>Lleven ${first.streak} días de racha para desbloquear el primero.</span>
       <button class="stk-more" id="stk-more" type="button">Ver regalos</button>
     </div>`;
   }
   return `<div class="stk-pick-head"><span>Sus regalos</span><button class="stk-more" id="stk-more" type="button">${icon("gift")}Ver todos</button></div>
-    <div class="stk-pick-grid">${owned.map((s) => `<button class="stk-pick" type="button" data-pick="${s.key}" aria-label="Enviar ${escapeHtml(s.name)}">${stickerSvg(s.key, { still: true })}</button>`).join("")}</div>`;
+    <div class="stk-pick-grid">${owned.map((s) => `<button class="stk-pick" type="button" data-pick="${s.key}" aria-label="Enviar ${escapeHtml(s.name)}">${stickerPic(s.key)}</button>`).join("")}</div>`;
 }
 
 function toggleStickerPicker(backdrop, force) {

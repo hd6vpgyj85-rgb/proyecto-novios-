@@ -2646,8 +2646,16 @@
   .stk .sk-kernel { transform-box: fill-box; transform-origin: center; animation: skPop 2.4s ease-out infinite; }
   .stk .sk-kernel.d2 { animation-delay: .8s; }
   .stk .sk-kernel.d3 { animation-delay: 1.6s; }
-  .stk-fuegos .sk-burst { transform-origin: 50% 50%; animation: skBurst 1.8s ease-in-out infinite; }
-  .stk-avion .sk-fly, .stk-estrella .sk-fly { animation: skFly 3s ease-in-out infinite; }
+  .stk-avion .sk-fly { animation: skFly 3s ease-in-out infinite; }
+  .stk .fw-rocket { opacity: 0; animation: fwRocket 4.2s linear infinite; }
+  .stk .fw-burst { opacity: 0; animation: fwBurst 4.2s linear infinite; }
+  .stk .fw-flash { opacity: 0; animation: fwFlash 4.2s ease-out infinite; }
+  .stk .mt-fly { animation: mtFly 3.6s ease-in infinite; }
+  .stk .mt-fire { animation: mtFire 3.6s ease-in-out infinite; }
+  .stk .mt-flame { transform-box: fill-box; transform-origin: 0% 50%; animation: mtFlame .22s ease-in-out infinite alternate; }
+  .stk .mt-flame.f2 { animation-duration: .17s; }
+  .stk .mt-flame.f3 { animation-duration: .13s; }
+  .stk .mt-ember { transform-box: fill-box; transform-origin: center; opacity: 0; animation: mtEmber 1.2s ease-out infinite; }
   .stk .sk-spark { transform-box: fill-box; transform-origin: center; animation: skSpark 1.8s ease-in-out infinite; }
   .stk .sk-spark.d2 { animation-delay: .6s; }
   .stk .sk-spark.d3 { animation-delay: 1.2s; }
@@ -2684,6 +2692,13 @@
   @keyframes skBow { 0%, 100% { transform: scale(1) rotate(0); } 25% { transform: scale(1.08) rotate(-4deg); } 50% { transform: scale(.97) rotate(3deg); } }
   @keyframes skSteam { 0% { transform: translateY(6px) scaleX(.9); opacity: 0; } 25% { opacity: .75; } 100% { transform: translateY(-26px) scaleX(1.25); opacity: 0; } }
   @keyframes skPop { 0% { transform: translate(0, 0) scale(.4); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(var(--px, 6px), -34px) rotate(160deg) scale(1); opacity: 0; } }
+  @keyframes fwRocket { 0% { transform: translateY(0); opacity: 0; animation-timing-function: ease-out; } 3% { opacity: 1; } 22% { transform: translateY(var(--rise)); opacity: 1; } 24%, 100% { transform: translateY(var(--rise)); opacity: 0; } }
+  @keyframes fwBurst { 0%, 21% { transform: scale(.04); opacity: 0; animation-timing-function: cubic-bezier(.15, .75, .3, 1); } 22% { transform: scale(.05); opacity: 1; } 38% { transform: scale(1.04); opacity: 1; } 46% { transform: scale(1); opacity: 1; animation-timing-function: ease-in; } 82% { transform: translateY(7px) scale(1.02); opacity: .85; } 100% { transform: translateY(16px) scale(1.04); opacity: 0; } }
+  @keyframes fwFlash { 0%, 21% { transform: scale(.2); opacity: 0; } 24% { transform: scale(1); opacity: 1; } 40%, 100% { transform: scale(1.9); opacity: 0; } }
+  @keyframes mtFly { 0% { transform: translate(52px, -38px) scale(.5); opacity: 0; } 12% { opacity: 1; } 40% { transform: translate(10px, -7px) scale(1); opacity: 1; } 72% { transform: translate(-6px, 5px) scale(1.03); opacity: 1; } 90% { transform: translate(-22px, 16px) scale(.72); opacity: .55; } 100% { transform: translate(-34px, 24px) scale(.35); opacity: 0; } }
+  @keyframes mtFire { 0%, 8% { opacity: 0; } 34% { opacity: .75; } 58% { opacity: 1; } 84% { opacity: .65; } 100% { opacity: 0; } }
+  @keyframes mtFlame { 0% { transform: scaleX(.82) scaleY(.9); } 100% { transform: scaleX(1.14) scaleY(1.1); } }
+  @keyframes mtEmber { 0% { transform: translate(0, 0) scale(1); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(var(--ex), var(--ey)) scale(.3); opacity: 0; } }
   @keyframes skBurst { 0%, 100% { transform: scale(.96); opacity: .92; } 50% { transform: scale(1.05); opacity: 1; } }
   @keyframes skFly { 0%, 100% { transform: translate(-3px, 3px) rotate(-1.5deg); } 50% { transform: translate(3px, -3px) rotate(1.5deg); } }
   @keyframes skSpark { 0%, 100% { opacity: .25; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.15); } }

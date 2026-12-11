@@ -235,6 +235,10 @@ const ICONS = {
   book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
   chevronLeft: '<path d="m15 18-6-6 6-6"/>',
   chevronRight: '<path d="m9 18 6-6-6-6"/>',
+  pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
+  brush: '<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
+  eraser: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
   cake: '<path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3"/><path d="M12 8v3"/><path d="M17 8v3"/><path d="M7 4h.01"/><path d="M12 4h.01"/><path d="M17 4h.01"/>'
 };
 
@@ -3578,13 +3582,16 @@ const PET_ACCESSORIES = [
   { key: "lentes", name: "Lentes", at: 7 },
   { key: "bufanda", name: "Bufanda", at: 14 },
   { key: "flor", name: "Flor", at: 21 },
-  { key: "gorro", name: "Gorro de fiesta", at: 30 },
+  { key: "gorro", name: "Gorrito", at: 30 },
   { key: "corona", name: "Corona", at: 60 }
 ];
 
+const PET_CUSTOM_MAX = 3;
+const PET_ITEMS_MAX = 24;
+const PET_IMAGE_MAX = 170000;
 const PET_CACHE = "np_pet_cache";
 const PET_SEEN = "np_pet_cd";
-const petState = { row: null, care: new Map(), loaded: false, missing: false, uid: 0, busy: false, sig: "", lastFull: null, channel: null, celebrated: false };
+const petState = { row: null, care: new Map(), items: new Map(), itemsMissing: false, loaded: false, missing: false, uid: 0, busy: false, sig: "", lastFull: null, channel: null, celebrated: false };
 
 function dayDiff(a, b) {
   const p = (s) => {
@@ -3644,70 +3651,115 @@ function petStats() {
   };
 }
 
+function petFlame(cx, base, w, h, lean) {
+  const tx = cx + lean, ty = base - h;
+  return `M${cx - w} ${base} C${cx - w * 1.05} ${base - h * 0.42} ${cx - w * 0.35 + lean * 0.4} ${base - h * 0.68} ${tx} ${ty} C${cx + w * 0.55 + lean * 0.3} ${base - h * 0.62} ${cx + w * 1.08} ${base - h * 0.4} ${cx + w} ${base} Z`;
+}
+
 function petEggSvg(colorKey, cracked = false, extraCls = "") {
   const id = "pe" + (++petState.uid);
   const c = PET_COLORS[colorKey] || PET_COLORS.coral;
+  const egg = "M100 44 C136 44 158 100 158 133 C158 166 133 186 100 186 C67 186 42 166 42 133 C42 100 64 44 100 44Z";
   return `<svg class="pet-svg m-egg ${cracked ? "cracked" : ""} ${extraCls}" viewBox="0 0 200 200" aria-hidden="true">
     <defs>
-      <radialGradient id="${id}g" cx="36%" cy="28%" r="85%"><stop offset="0" stop-color="#FFFDF6"/><stop offset=".6" stop-color="#FCE9CF"/><stop offset="1" stop-color="#E9C49A"/></radialGradient>
+      <radialGradient id="${id}g" cx="36%" cy="28%" r="82%"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".45" stop-color="#FFF3E2"/><stop offset=".85" stop-color="#F2D3B0"/><stop offset="1" stop-color="#DDB089"/></radialGradient>
+      <radialGradient id="${id}w" cx="50%" cy="62%" r="55%"><stop offset="0" stop-color="${c.tuft[1]}" stop-opacity=".9"/><stop offset=".6" stop-color="${c.tuft[0]}" stop-opacity=".35"/><stop offset="1" stop-color="${c.tuft[0]}" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}s" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${id}n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E8B46A"/><stop offset="1" stop-color="#9C6430"/></linearGradient>
+      <clipPath id="${id}c"><path d="${egg}"/></clipPath>
     </defs>
-    <ellipse class="pet-shadow" cx="100" cy="188" rx="44" ry="7"/>
+    <ellipse class="pet-shadow" cx="100" cy="189" rx="50" ry="7"/>
     <g class="pet-egg">
-      <path d="M100 42 C135 42 157 98 157 131 C157 164 132 185 100 185 C68 185 43 164 43 131 C43 98 65 42 100 42Z" fill="url(#${id}g)"/>
-      <g fill="${c.body}" opacity=".6">
-        <circle cx="80" cy="94" r="9"/><circle cx="126" cy="116" r="12"/><circle cx="88" cy="154" r="10"/><circle cx="134" cy="158" r="6"/><circle cx="66" cy="132" r="6"/><circle cx="110" cy="74" r="5"/>
+      <ellipse class="pet-egg-glow" cx="100" cy="128" rx="78" ry="74" fill="url(#${id}w)"/>
+      <path d="${egg}" fill="url(#${id}g)"/>
+      <g clip-path="url(#${id}c)">
+        <ellipse class="pet-egg-warm" cx="100" cy="150" rx="70" ry="56" fill="url(#${id}w)"/>
+        <g fill="${c.body}" opacity=".55">
+          <ellipse cx="78" cy="92" rx="10" ry="8" transform="rotate(-20 78 92)"/><ellipse cx="128" cy="114" rx="13" ry="10" transform="rotate(25 128 114)"/><ellipse cx="86" cy="156" rx="11" ry="8"/><circle cx="136" cy="158" r="6"/><circle cx="62" cy="128" r="6.5"/><circle cx="112" cy="72" r="5"/><circle cx="104" cy="132" r="4"/>
+        </g>
+        <g fill="${c.light}" opacity=".9"><circle cx="80" cy="90" r="3.2"/><circle cx="125" cy="111" r="4"/><circle cx="84" cy="153" r="3.4"/></g>
+        <ellipse cx="100" cy="192" rx="74" ry="26" fill="#8A5A3A" opacity=".18"/>
+        <path d="M150 100 C160 130 156 168 128 184" stroke="#fff" stroke-opacity=".35" stroke-width="6" fill="none" stroke-linecap="round"/>
       </g>
-      <ellipse cx="80" cy="78" rx="9" ry="15" fill="#fff" opacity=".55" transform="rotate(20 80 78)"/>
-      <path class="pet-crack" d="M58 122 L73 115 L82 126 L95 112 L106 125 L119 113 L131 123 L144 116" fill="none" stroke="#8A5A3A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <ellipse cx="78" cy="80" rx="11" ry="20" fill="url(#${id}s)" transform="rotate(22 78 80)"/>
+      <circle cx="70" cy="104" r="3.4" fill="#fff" opacity=".85"/>
+      <g class="pet-crack">
+        <path d="M56 118 L70 112 L80 124 L93 109 L105 123 L118 110 L131 121 L145 114" fill="none" stroke="#7A4A2A" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M80 124 L93 109 L105 123" fill="none" stroke="${c.tuft[1]}" stroke-width="1.6" stroke-linecap="round" opacity=".9"/>
+      </g>
+    </g>
+    <g class="pet-nest">
+      <path d="M44 176 Q100 200 156 176 Q160 190 140 196 Q100 204 60 196 Q40 190 44 176Z" fill="url(#${id}n)"/>
+      <g stroke="#7A4E24" stroke-width="2.2" stroke-linecap="round" fill="none" opacity=".75"><path d="M52 182 Q72 190 92 186"/><path d="M104 190 Q128 192 148 182"/><path d="M60 192 Q84 196 106 194"/><path d="M118 196 Q132 194 144 190"/></g>
+      <g stroke="#F3C987" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M48 179 Q66 186 82 183"/><path d="M114 186 Q134 186 152 178"/></g>
     </g>
   </svg>`;
 }
 
-function petAccessorySvg(key) {
-  if (key === "mono") return `<g class="pet-acc-g" transform="translate(66 74) rotate(-20)"><path d="M0 0 L-16 -11 Q-19 0 -16 11Z" fill="#FF4F8B"/><path d="M0 0 L16 -11 Q19 0 16 11Z" fill="#FF4F8B"/><path d="M-12 -6 L-4 -1 M12 -6 L4 -1" stroke="#ff9cc0" stroke-width="2" stroke-linecap="round"/><circle r="5" fill="#FF8FB5"/></g>`;
-  if (key === "lentes") return `<g class="pet-acc-g"><g fill="rgba(255,255,255,.2)" stroke="#2A0F3D" stroke-width="3.6"><path d="M78 127 C64 118 60 104 68 99 C73 96 77 99 78 103 C79 99 83 96 88 99 C96 104 92 118 78 127Z"/><path d="M122 127 C108 118 104 104 112 99 C117 96 121 99 122 103 C123 99 127 96 132 99 C140 104 136 118 122 127Z"/></g><path d="M93 106 Q100 101 107 106" fill="none" stroke="#2A0F3D" stroke-width="3.6" stroke-linecap="round"/></g>`;
-  if (key === "bufanda") return `<g class="pet-acc-g"><path d="M42 148 Q100 168 158 148 L160 161 Q100 182 40 161Z" fill="#FFD35A"/><path d="M60 155 L62 167 M80 160 L81 172 M100 162 L100 174 M120 160 L119 172 M140 155 L138 167" stroke="#FF9B55" stroke-width="5"/><path d="M122 163 L134 190 L118 192 L110 166Z" fill="#FFB020"/><path d="M118 192 L134 190" stroke="#FF9B55" stroke-width="4"/></g>`;
-  if (key === "flor") return `<g class="pet-acc-g" transform="translate(138 80)"><g fill="#FFFFFF"><circle cx="0" cy="-9" r="7"/><circle cx="8.6" cy="-2.8" r="7"/><circle cx="5.3" cy="7.3" r="7"/><circle cx="-5.3" cy="7.3" r="7"/><circle cx="-8.6" cy="-2.8" r="7"/></g><circle r="5.5" fill="#FFC23D"/></g>`;
-  if (key === "gorro") return `<g class="pet-acc-g" transform="translate(130 66) rotate(22)"><path d="M-17 2 L0 -44 L17 2Z" fill="#7B5CFF"/><path d="M-12 -12 L12 -12 M-7 -26 L7 -26" stroke="#FFD35A" stroke-width="4" stroke-linecap="round"/><path d="M-19 2 Q0 9 19 2" stroke="#FF8FB5" stroke-width="5" fill="none" stroke-linecap="round"/><circle cy="-46" r="6" fill="#FFD35A"/></g>`;
-  if (key === "corona") return `<g class="pet-acc-g"><path d="M74 66 L78 40 L90 54 L100 32 L110 54 L122 40 L126 66Z" fill="#FFD35A" stroke="#E0A100" stroke-width="2.4" stroke-linejoin="round"/><circle cx="100" cy="56" r="4.5" fill="#F36A78"/><circle cx="86" cy="60" r="3" fill="#9B6BF2"/><circle cx="114" cy="60" r="3" fill="#3FC9A0"/></g>`;
+const PET_SLOTS = { mono: "cabeza", flor: "cabeza", gorro: "cabeza", corona: "cabeza", lentes: "cara", bufanda: "cuello" };
+
+function petAccList(v) {
+  return String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
+}
+
+function petAccessorySvg(key, items) {
+  if (key && key.startsWith("c:")) {
+    const it = items && items.get(key.slice(2));
+    return it ? `<image class="pet-custom" href="${it.image}" x="0" y="0" width="200" height="200"/>` : "";
+  }
+  if (key === "mono") return `<g class="pet-acc-g" transform="translate(134 72) rotate(18)"><path d="M0 0 C-8 -14 -26 -18 -27 -4 C-28 9 -10 8 0 0Z" fill="#FF4F8B"/><path d="M0 0 C8 -14 26 -18 27 -4 C28 9 10 8 0 0Z" fill="#FF4F8B"/><path d="M-3 -1 C-10 -9 -20 -11 -22 -5" stroke="#FFB3CF" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M3 -1 C10 -9 20 -11 22 -5" stroke="#FFB3CF" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M-4 2 L-12 18 L-4 15 Z M4 2 L12 18 L4 15Z" fill="#E23D78"/><ellipse rx="6" ry="6.5" fill="#FF7AA8"/><ellipse cx="-1.5" cy="-2" rx="2" ry="1.6" fill="#fff" opacity=".7"/></g>`;
+  if (key === "lentes") return `<g class="pet-acc-g"><g stroke="#2A0F3D" stroke-width="3.4" stroke-linejoin="round"><path d="M76 136 C58 125 52 108 62 101 C68 97 74 100 76 105 C78 100 84 97 90 101 C100 108 94 125 76 136Z" fill="rgba(255,90,140,.38)"/><path d="M124 136 C106 125 100 108 110 101 C116 97 122 100 124 105 C126 100 132 97 138 101 C148 108 142 125 124 136Z" fill="rgba(255,90,140,.38)"/></g><path d="M92 109 Q100 103 108 109" fill="none" stroke="#2A0F3D" stroke-width="3.4" stroke-linecap="round"/><path d="M63 106 Q66 102 70 103 M111 106 Q114 102 118 103" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none" opacity=".85"/></g>`;
+  if (key === "bufanda") return `<g class="pet-acc-g"><path d="M36 150 Q100 176 164 150 L166 166 Q100 194 34 166Z" fill="#FFC93D"/><path d="M36 150 Q100 176 164 150" stroke="#FFE38A" stroke-width="3" fill="none"/><g stroke="#F08A2C" stroke-width="4" stroke-linecap="round"><path d="M56 160 L57 172"/><path d="M76 165 L77 178"/><path d="M96 167 L96 181"/><path d="M116 166 L115 180"/><path d="M136 162 L135 175"/><path d="M154 156 L153 168"/></g><path d="M118 168 L132 198 L114 200 L106 170Z" fill="#FFB320"/><path d="M114 200 L132 198" stroke="#F08A2C" stroke-width="4" stroke-linecap="round"/><path d="M112 176 L126 174 M115 186 L129 184" stroke="#F08A2C" stroke-width="3" stroke-linecap="round"/></g>`;
+  if (key === "flor") return `<g class="pet-acc-g" transform="translate(64 76) rotate(-14)"><path d="M2 8 Q10 16 20 14 Q12 6 2 8Z" fill="#3FC9A0"/><g fill="#FFFFFF" stroke="#FFD1E0" stroke-width="1.2"><ellipse cx="0" cy="-10" rx="7" ry="9"/><ellipse cx="9.5" cy="-3" rx="7" ry="9" transform="rotate(72 9.5 -3)"/><ellipse cx="6" cy="8" rx="7" ry="9" transform="rotate(144 6 8)"/><ellipse cx="-6" cy="8" rx="7" ry="9" transform="rotate(216 -6 8)"/><ellipse cx="-9.5" cy="-3" rx="7" ry="9" transform="rotate(288 -9.5 -3)"/></g><circle r="6" fill="#FFC23D"/><circle cx="-1.6" cy="-1.8" r="2" fill="#FFE69A"/></g>`;
+  if (key === "gorro") return `<g class="pet-acc-g" transform="translate(128 70) rotate(24)"><path d="M-19 4 L0 -48 L19 4Z" fill="#7B5CFF"/><path d="M-19 4 L0 -48 L-4 4Z" fill="#9B83FF"/><path d="M-13 -12 L13 -12 M-8 -28 L8 -28" stroke="#FFD35A" stroke-width="4.4" stroke-linecap="round"/><circle cx="-6" cy="-20" r="2.2" fill="#FF8FB5"/><circle cx="7" cy="-4" r="2.2" fill="#3FC9A0"/><path d="M-21 4 Q0 12 21 4" stroke="#FF8FB5" stroke-width="6" fill="none" stroke-linecap="round"/><circle cy="-50" r="7" fill="#FFD35A"/><circle cx="-2" cy="-52" r="2.4" fill="#FFF2B8"/></g>`;
+  if (key === "corona") return `<g class="pet-acc-g"><path d="M70 72 L73 44 L87 58 L100 36 L113 58 L127 44 L130 72 Q100 80 70 72Z" fill="#FFD35A" stroke="#D99A00" stroke-width="2.4" stroke-linejoin="round"/><path d="M73 66 Q100 73 127 66" stroke="#E0A100" stroke-width="2.4" fill="none"/><path d="M77 50 L80 62 M100 44 L100 58" stroke="#FFF2B8" stroke-width="2.6" stroke-linecap="round"/><circle cx="100" cy="64" r="5" fill="#F36A78"/><circle cx="85" cy="66" r="3.4" fill="#9B6BF2"/><circle cx="115" cy="66" r="3.4" fill="#3FC9A0"/><circle cx="73" cy="44" r="3" fill="#FFD35A"/><circle cx="127" cy="44" r="3" fill="#FFD35A"/><circle cx="100" cy="36" r="3.4" fill="#FFD35A"/></g>`;
   return "";
 }
 
-function petFace(mood) {
+function petFace(mood, id) {
   const ink = "#2A0F3D";
-  const eyesOpen = (up = 0) => `<g class="pet-eyes"><ellipse cx="78" cy="${112 - up}" rx="9.5" ry="12.5" fill="${ink}"/><ellipse cx="122" cy="${112 - up}" rx="9.5" ry="12.5" fill="${ink}"/><circle cx="81.5" cy="${106.5 - up}" r="3.8" fill="#fff"/><circle cx="125.5" cy="${106.5 - up}" r="3.8" fill="#fff"/><circle cx="75.5" cy="${117 - up}" r="1.7" fill="#fff" opacity=".8"/><circle cx="119.5" cy="${117 - up}" r="1.7" fill="#fff" opacity=".8"/></g>`;
-  const happyEyes = `<path d="M67 115 Q78 101 89 115 M111 115 Q122 101 133 115" fill="none" stroke="${ink}" stroke-width="5.5" stroke-linecap="round"/>`;
-  const closedEyes = `<path d="M67 112 Q78 121 89 112 M111 112 Q122 121 133 112" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round"/>`;
+  const eye = (x, y, up = 0) => `<ellipse cx="${x}" cy="${y - up}" rx="12.5" ry="15" fill="url(#${id}i)"/><ellipse cx="${x}" cy="${y - up + 7}" rx="8" ry="4.4" fill="#9B6BFF" opacity=".4"/><circle cx="${x + 4.4}" cy="${y - up - 5.6}" r="5" fill="#fff"/><circle cx="${x - 4.6}" cy="${y - up + 5.6}" r="2.2" fill="#fff" opacity=".85"/>`;
+  const eyesOpen = (up = 0) => `<g class="pet-eyes">${eye(74, 115, up)}${eye(126, 115, up)}</g>`;
   const stroke = (d, w = 4.6) => `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const openMouth = `<path d="M87 130 Q100 153 113 130 Z" fill="#5A1430"/><path d="M93 142 Q100 148 107 142 Q100 137 93 142Z" fill="#FF7A90"/>`;
+  const happyEyes = stroke("M64 119 Q76 103 88 119 M112 119 Q124 103 136 119", 5.4);
+  const closedEyes = stroke("M65 115 Q76 124 87 115 M113 115 Q124 124 135 115", 5);
+  const openMouth = `<path d="M88 132 Q100 156 112 132 Q100 136 88 132Z" fill="#5A1430"/><path d="M93 144 Q100 151 107 144 Q100 139 93 144Z" fill="#FF7A90"/>`;
   let eyes = eyesOpen();
-  let mouth = stroke("M90 132 Q100 142 110 132");
+  let mouth = stroke("M90 133 Q95 139 100 134 Q105 139 110 133", 4.2);
   let extra = "";
-  if (mood === "feliz") {
-    eyes = eyesOpen();
-    mouth = openMouth;
-  } else if (mood === "hambre") {
+  if (mood === "feliz") mouth = openMouth;
+  else if (mood === "hambre") {
     eyes = eyesOpen(3);
-    mouth = `<ellipse cx="100" cy="137" rx="6" ry="7.5" fill="#5A1430"/>`;
+    mouth = `<ellipse cx="100" cy="138" rx="7" ry="8.5" fill="#5A1430"/><ellipse cx="100" cy="142" rx="4.4" ry="3" fill="#FF7A90"/>`;
+    extra = `<path class="pet-drool" d="M106 144 Q103 152 106 156 Q109 152 106 144Z" fill="#BDE7FF"/>`;
   } else if (mood === "triste") {
-    eyes = `${eyesOpen()}${stroke("M64 101 L88 94 M136 101 L112 94", 4.4)}`;
-    mouth = stroke("M89 141 Q100 131 111 141");
-    extra = `<path class="pet-tear" d="M71 124 Q66 133 71 137 Q76 133 71 124Z" fill="#8FD3FF"/>`;
+    eyes = `${eyesOpen()}${stroke("M62 99 L86 93 M138 99 L114 93", 4.2)}`;
+    mouth = stroke("M89 142 Q100 132 111 142");
+    extra = `<path class="pet-tear" d="M68 128 Q63 137 68 141 Q73 137 68 128Z" fill="#8FD3FF"/>`;
   } else if (mood === "enfermo") {
-    eyes = closedEyes;
-    mouth = stroke("M89 138 q5.5 -5 11 0 t11 0", 4.2);
-    extra = `<path class="pet-sweat" d="M140 90 Q135 99 140 103 Q145 99 140 90Z" fill="#8FD3FF"/>`;
+    eyes = `${stroke("M65 117 Q76 110 87 117 M113 117 Q124 110 135 117", 4.6)}<g fill="#7C5AA8" opacity=".35"><ellipse cx="76" cy="125" rx="9" ry="3.4"/><ellipse cx="124" cy="125" rx="9" ry="3.4"/></g>`;
+    mouth = stroke("M88 139 q6 -5 12 0 t12 0", 4.2);
+    extra = `<path class="pet-sweat" d="M146 92 Q141 101 146 105 Q151 101 146 92Z" fill="#8FD3FF"/><g transform="translate(70 78) rotate(-24)"><rect x="-14" y="-6" width="28" height="12" rx="5" fill="#FFE3C4"/><rect x="-5" y="-6" width="10" height="12" fill="#F7CFA4"/><g fill="#E5B07E"><circle cx="-9" cy="-2" r="1"/><circle cx="-9" cy="2" r="1"/><circle cx="9" cy="-2" r="1"/><circle cx="9" cy="2" r="1"/></g></g>`;
   } else if (mood === "dormido") {
     eyes = closedEyes;
-    mouth = stroke("M93 134 Q100 139 107 134", 4);
+    mouth = `<ellipse cx="100" cy="136" rx="4.4" ry="3.6" fill="#5A1430"/>`;
+    extra = `<circle class="pet-bubble" cx="112" cy="130" r="6" fill="#CFF0FF" fill-opacity=".55" stroke="#fff" stroke-opacity=".8" stroke-width="1.2"/>`;
   }
+  const blush = mood === "enfermo" ? ".25" : "1";
   return `
     <g class="f-def">${eyes}<g class="mouth-def">${mouth}</g>${extra}</g>
     <g class="f-love">${happyEyes}${openMouth}</g>
-    <g class="f-eat"><ellipse cx="100" cy="136" rx="10" ry="9" fill="#5A1430"/></g>
-    <ellipse cx="59" cy="131" rx="10.5" ry="6.5" fill="#FF5F8A" opacity="${mood === "enfermo" ? ".2" : ".5"}"/>
-    <ellipse cx="141" cy="131" rx="10.5" ry="6.5" fill="#FF5F8A" opacity="${mood === "enfermo" ? ".2" : ".5"}"/>`;
+    <g class="f-eat"><ellipse cx="100" cy="137" rx="10" ry="9" fill="#5A1430"/></g>
+    <ellipse cx="55" cy="134" rx="12" ry="7.5" fill="url(#${id}k)" opacity="${blush}"/>
+    <ellipse cx="145" cy="134" rx="12" ry="7.5" fill="url(#${id}k)" opacity="${blush}"/>`;
 }
+
+const PET_FLAMES = {
+  baby: [[100, 74, 14, 36, 3]],
+  kid: [[100, 72, 18, 52, 4], [80, 76, 11, 30, -7]],
+  big: [[100, 70, 21, 64, 4], [77, 78, 13, 38, -9], [123, 78, 13, 38, 9]],
+  legend: [[100, 70, 23, 74, 4], [76, 78, 14, 44, -10], [124, 78, 14, 44, 10]]
+};
 
 function petSvg(o) {
   const stage = o.stage || "baby";
@@ -3715,42 +3767,59 @@ function petSvg(o) {
   const id = "pt" + (++petState.uid);
   const c = PET_COLORS[o.color] || PET_COLORS.coral;
   const mood = o.mood || "contento";
+  const legend = stage === "legend";
   const scale = { baby: 0.72, kid: 0.86, big: 1, legend: 1 }[stage] || 1;
-  const tufts = {
-    baby: ["M100 34 C109 45 115 54 111 68 L89 68 C85 54 91 45 100 34Z"],
-    kid: ["M100 22 C113 37 121 50 115 68 L85 68 C79 50 87 37 100 22Z", "M81 42 C88 50 92 58 90 70 L72 70 C69 59 73 50 81 42Z"],
-    big: ["M100 10 C116 29 126 46 118 68 L82 68 C74 46 84 29 100 10Z", "M77 30 C86 43 92 54 90 70 L66 70 C62 55 68 42 77 30Z", "M123 30 C114 43 108 54 110 70 L134 70 C138 55 132 42 123 30Z"]
-  };
-  const tuft = (tufts[stage] || tufts.big).map((d) => `<path d="${d}" fill="url(#${id}t)"/>`).join("");
-  const core = stage === "baby" ? "M100 46 C105 53 108 59 105 68 L95 68 C92 59 95 53 100 46Z" : stage === "kid" ? "M100 38 C107 47 111 55 107 68 L93 68 C89 55 93 47 100 38Z" : "M100 28 C109 40 114 51 109 68 L91 68 C86 51 91 40 100 28Z";
-  const arms = stage === "baby" ? "" : `<ellipse cx="35" cy="142" rx="11" ry="16" fill="${c.body}" transform="rotate(28 35 142)"/><ellipse cx="165" cy="142" rx="11" ry="16" fill="${c.body}" transform="rotate(-28 165 142)"/>`;
-  const tail = stage === "big" || stage === "legend" ? `<path class="pet-tail" d="M150 158 C172 156 186 138 181 116 C174 132 164 140 148 142Z" fill="url(#${id}t)"/>` : "";
-  const aura = stage === "legend" ? `<circle cx="100" cy="116" r="92" fill="url(#${id}a)"/>` : "";
-  const sparkles = stage === "legend" ? `<g class="pet-sparkles" fill="#FFE27A"><path d="M30 60 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3Z"/><path d="M170 52 l2.4 6 6 2.4 -6 2.4 -2.4 6 -2.4 -6 -6 -2.4 6 -2.4Z"/><path d="M176 170 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2Z"/></g>` : "";
-  const thought = mood === "hambre" ? `<g class="pet-extra pet-thought"><circle cx="152" cy="62" r="4" fill="#fff" opacity=".85"/><circle cx="162" cy="48" r="6" fill="#fff" opacity=".9"/><ellipse cx="176" cy="26" rx="20" ry="16" fill="#fff"/><path d="M176 16 C170 16 166 20 166 26 C166 34 176 40 176 40 C176 40 186 34 186 26 C186 20 182 16 176 16Z" fill="#FF5E7A"/><path d="M172 15 L176 19 L181 14" stroke="#3FC9A0" stroke-width="3" fill="none" stroke-linecap="round"/></g>` : "";
-  const zzz = mood === "dormido" || mood === "enfermo" ? `<g class="pet-extra pet-zzz" fill="#fff" font-family="Bebas Neue, sans-serif"><text x="150" y="64" font-size="22">Z</text><text x="166" y="44" font-size="16">z</text><text x="178" y="28" font-size="12">z</text></g>` : "";
-  const hearts = mood === "feliz" ? `<g class="pet-extra pet-hearts" fill="#FF6B8E"><path d="M30 92 c-4 -6 -14 -3 -12 5 c1 5 12 11 12 11 s11 -6 12 -11 c2 -8 -8 -11 -12 -5Z"/><path d="M168 82 c-3 -4.5 -10.5 -2.2 -9 3.8 c.8 3.8 9 8.2 9 8.2 s8.2 -4.4 9 -8.2 c1.5 -6 -6 -8.3 -9 -3.8Z"/></g>` : "";
+  const B = "M100 60 C146 60 168 98 168 136 C168 168 140 186 100 186 C60 186 32 168 32 136 C32 98 54 60 100 60Z";
+  const core = legend ? "#FFE680" : "#FFF6CC";
+  const flames = (PET_FLAMES[stage] || PET_FLAMES.big).map(([x, b, w, h, l], i) => `<g class="pet-fl" style="animation-delay:-${(i * 0.37).toFixed(2)}s"><path d="${petFlame(x, b, w, h, l)}" fill="url(#${id}f0)"/><path d="${petFlame(x, b, w * 0.66, h * 0.72, l * 0.8)}" fill="url(#${id}f1)"/><path d="${petFlame(x, b, w * 0.36, h * 0.44, l * 0.6)}" fill="${core}"/></g>`).join("");
+  const embers = stage === "baby" ? "" : `<g class="pet-extra pet-embers" fill="${c.tuft[1]}"><circle cx="92" cy="30" r="2.6"/><circle cx="110" cy="22" r="2"/><circle cx="101" cy="14" r="1.6"/></g>`;
+  const arms = stage === "baby" ? "" : `<g class="pet-arm l"><ellipse cx="38" cy="142" rx="12" ry="17" fill="url(#${id}b)" transform="rotate(30 38 142)"/><ellipse cx="34" cy="136" rx="4" ry="6" fill="#fff" opacity=".25" transform="rotate(30 34 136)"/></g><g class="pet-arm r"><ellipse cx="162" cy="142" rx="12" ry="17" fill="url(#${id}b)" transform="rotate(-30 162 142)"/></g>`;
+  const tail = stage === "big" || legend ? `<g class="pet-tail"><path d="M152 160 C176 160 192 138 184 110 C178 130 166 140 148 142Z" fill="url(#${id}f0)"/><path d="M154 154 C170 152 180 138 178 122 C172 136 164 142 150 145Z" fill="url(#${id}f1)"/></g>` : "";
+  const aura = legend ? `<g class="pet-aura"><circle cx="100" cy="118" r="94" fill="url(#${id}a)"/><circle cx="100" cy="118" r="84" fill="none" stroke="#FFE27A" stroke-opacity=".35" stroke-width="1.6" stroke-dasharray="3 9"/></g>` : "";
+  const sparkles = legend ? `<g class="pet-sparkles" fill="#FFE27A"><path d="M28 62 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3Z"/><path d="M172 54 l2.4 6 6 2.4 -6 2.4 -2.4 6 -2.4 -6 -6 -2.4 6 -2.4Z"/><path d="M178 172 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2Z"/><path d="M20 158 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6Z"/></g>` : "";
+  const thought = mood === "hambre" ? `<g class="pet-extra pet-thought"><circle cx="150" cy="64" r="4" fill="#fff" opacity=".85"/><circle cx="160" cy="50" r="6" fill="#fff" opacity=".92"/><ellipse cx="176" cy="28" rx="21" ry="17" fill="#fff"/><path d="M176 18 C170 18 166 22 166 28 C166 36 176 42 176 42 C176 42 186 36 186 28 C186 22 182 18 176 18Z" fill="#FF5E7A"/><path d="M172 17 L176 21 L181 16" stroke="#3FC9A0" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="171" cy="25" r="2" fill="#fff" opacity=".7"/></g>` : "";
+  const zzz = mood === "dormido" || mood === "enfermo" ? `<g class="pet-extra pet-zzz" fill="#fff" font-family="Bebas Neue, sans-serif"><text x="150" y="66" font-size="22">Z</text><text x="166" y="46" font-size="16">z</text><text x="178" y="30" font-size="12">z</text></g>` : "";
+  const cloud = mood === "triste" ? `<g class="pet-extra pet-cloud"><g fill="#B9B3D9"><circle cx="150" cy="40" r="11"/><circle cx="163" cy="34" r="13"/><circle cx="177" cy="41" r="10"/><rect x="146" y="40" width="34" height="10" rx="5"/></g><g stroke="#8FD3FF" stroke-width="2.4" stroke-linecap="round"><path class="pet-drop" d="M154 56 l-2 6"/><path class="pet-drop d2" d="M164 56 l-2 6"/><path class="pet-drop d3" d="M174 56 l-2 6"/></g></g>` : "";
+  const hearts = mood === "feliz" ? `<g class="pet-extra pet-hearts" fill="#FF6B8E"><path d="M30 94 c-4 -6 -14 -3 -12 5 c1 5 12 11 12 11 s11 -6 12 -11 c2 -8 -8 -11 -12 -5Z"/><path d="M170 84 c-3 -4.5 -10.5 -2.2 -9 3.8 c.8 3.8 9 8.2 9 8.2 s8.2 -4.4 9 -8.2 c1.5 -6 -6 -8.3 -9 -3.8Z"/></g>` : "";
+  const acc = petAccList(o.accessory);
+  const accSvg = acc.filter((k) => !k.startsWith("c:")).map((k) => petAccessorySvg(k)).join("") + acc.filter((k) => k.startsWith("c:")).map((k) => petAccessorySvg(k, o.items || petState.items)).join("");
   return `<svg class="pet-svg m-${mood} s-${stage} ${o.cls || ""}" viewBox="0 0 200 200" aria-hidden="true">
     <defs>
-      <radialGradient id="${id}b" cx="36%" cy="30%" r="80%"><stop offset="0" stop-color="${c.light}"/><stop offset=".55" stop-color="${c.body}"/><stop offset="1" stop-color="${c.dark}"/></radialGradient>
-      <linearGradient id="${id}t" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${c.tuft[0]}"/><stop offset="1" stop-color="${c.tuft[1]}"/></linearGradient>
-      <radialGradient id="${id}a"><stop offset=".45" stop-color="#FFE27A" stop-opacity=".45"/><stop offset="1" stop-color="#FFE27A" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}b" cx="38%" cy="30%" r="78%"><stop offset="0" stop-color="${c.light}"/><stop offset=".5" stop-color="${c.body}"/><stop offset="1" stop-color="${c.dark}"/></radialGradient>
+      <radialGradient id="${id}y" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".62"/><stop offset=".7" stop-color="${c.light}" stop-opacity=".28"/><stop offset="1" stop-color="${c.light}" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}h" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}o" cx="50%" cy="100%" r="70%"><stop offset="0" stop-color="${c.dark}" stop-opacity=".75"/><stop offset="1" stop-color="${c.dark}" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="${c.tuft[1]}" stop-opacity=".55"/><stop offset=".6" stop-color="${c.tuft[0]}" stop-opacity=".16"/><stop offset="1" stop-color="${c.tuft[0]}" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}k" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FF5F8A" stop-opacity=".75"/><stop offset="1" stop-color="#FF5F8A" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}i" cx="42%" cy="32%" r="70%"><stop offset="0" stop-color="#5B2A86"/><stop offset=".55" stop-color="#2A0F3D"/><stop offset="1" stop-color="#14061F"/></radialGradient>
+      <radialGradient id="${id}a"><stop offset=".4" stop-color="#FFE27A" stop-opacity=".42"/><stop offset="1" stop-color="#FFE27A" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${id}f0" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${c.tuft[0]}"/><stop offset="1" stop-color="${legend ? "#FFD35A" : c.tuft[1]}"/></linearGradient>
+      <linearGradient id="${id}f1" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${c.tuft[1]}"/><stop offset="1" stop-color="#FFF2B0"/></linearGradient>
+      <linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="0"><stop offset=".72" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".32"/></linearGradient>
+      <clipPath id="${id}c"><path d="${B}"/></clipPath>
     </defs>
     ${aura}
-    <ellipse class="pet-shadow" cx="100" cy="188" rx="${Math.round(50 * scale)}" ry="7"/>
-    <g transform="translate(100 186) scale(${scale}) translate(-100 -186)">
+    <ellipse class="pet-shadow" cx="100" cy="189" rx="${Math.round(56 * scale)}" ry="7"/>
+    <g transform="translate(100 188) scale(${scale}) translate(-100 -188)">
       <g class="pet-bob">
+        <ellipse class="pet-glow" cx="100" cy="112" rx="88" ry="84" fill="url(#${id}g)"/>
         ${tail}
-        <g class="pet-tuft">${tuft}<path d="${core}" fill="#FFF3B0" opacity=".75"/></g>
+        <g class="pet-tuft">${flames}</g>
+        ${embers}
         ${arms}
-        <ellipse cx="76" cy="181" rx="16" ry="8" fill="${c.dark}"/>
-        <ellipse cx="124" cy="181" rx="16" ry="8" fill="${c.dark}"/>
-        <path class="pet-body" d="M100 60 C140 60 164 94 164 130 C164 162 138 183 100 183 C62 183 36 162 36 130 C36 94 60 60 100 60Z" fill="url(#${id}b)"/>
-        <ellipse cx="100" cy="150" rx="42" ry="27" fill="${c.light}" opacity=".45"/>
-        <ellipse cx="72" cy="80" rx="12" ry="7" fill="#fff" opacity=".35" transform="rotate(-25 72 80)"/>
-        <g class="pet-face">${petFace(mood)}</g>
-        ${petAccessorySvg(o.accessory)}
-        ${thought}${zzz}
+        <g fill="${c.dark}"><ellipse cx="74" cy="183" rx="18" ry="9"/><ellipse cx="126" cy="183" rx="18" ry="9"/></g>
+        <g fill="${c.light}" opacity=".7"><circle cx="66" cy="182" r="2.6"/><circle cx="74" cy="179" r="2.6"/><circle cx="82" cy="182" r="2.6"/><circle cx="118" cy="182" r="2.6"/><circle cx="126" cy="179" r="2.6"/><circle cx="134" cy="182" r="2.6"/></g>
+        <path class="pet-body" d="${B}" fill="url(#${id}b)"/>
+        <g clip-path="url(#${id}c)">
+          <ellipse cx="100" cy="160" rx="50" ry="34" fill="url(#${id}y)"/>
+          <ellipse cx="100" cy="198" rx="80" ry="26" fill="url(#${id}o)"/>
+          <rect x="30" y="56" width="140" height="132" fill="url(#${id}r)"/>
+          <ellipse cx="70" cy="84" rx="26" ry="13" fill="url(#${id}h)" transform="rotate(-28 70 84)"/>
+        </g>
+        <circle cx="56" cy="104" r="3.2" fill="#fff" opacity=".75"/>
+        <g class="pet-face">${petFace(mood, id)}</g>
+        ${accSvg}
+        ${thought}${zzz}${cloud}
       </g>
     </g>
     ${hearts}${sparkles}
@@ -3759,14 +3828,16 @@ function petSvg(o) {
 
 function petSvgFor(stats, cls = "") {
   const row = petState.row || {};
-  return petSvg({ stage: stats.stage.key, color: row.color, accessory: row.accessory, mood: stats.mood, cracked: stats.fedMe || stats.fedPartner, cls });
+  return petSvg({ stage: stats.stage.key, color: row.color, accessory: row.accessory, items: petState.items, mood: stats.mood, cracked: stats.fedMe || stats.fedPartner, cls });
 }
 
 function savePetCache() {
   try {
     const since = shiftDay(localDay(), -400);
     const care = [...petState.care.entries()].filter(([d]) => d >= since).map(([d, v]) => [d, [...v.feed], [...v.play]]);
-    localStorage.setItem(PET_CACHE, JSON.stringify({ couple: state.coupleId, row: petState.row, care }));
+    let items = [...petState.items.values()];
+    if (JSON.stringify(items).length > 1200000) items = [];
+    localStorage.setItem(PET_CACHE, JSON.stringify({ couple: state.coupleId, row: petState.row, care, items }));
   } catch (e) {}
 }
 
@@ -3776,6 +3847,7 @@ function readPetCache() {
     if (!c || c.couple !== state.coupleId) return false;
     petState.row = c.row || null;
     petState.care = new Map((c.care || []).map(([d, f, p]) => [d, { feed: new Set(f), play: new Set(p) }]));
+    if (Array.isArray(c.items) && c.items.length) petState.items = new Map(c.items.map((it) => [it.id, it]));
     return true;
   } catch (e) {
     return false;
@@ -3791,9 +3863,10 @@ function petTableMissing(err) {
 async function loadPet() {
   if (!state.coupleId) return;
   if (!petState.loaded && readPetCache()) refreshPetUi(true);
-  const [{ data: row, error }, { data: care, error: careErr }] = await Promise.all([
+  const [{ data: row, error }, { data: care, error: careErr }, { data: items, error: itemsErr }] = await Promise.all([
     supabase.from("pets").select("*").eq("couple_id", state.coupleId).maybeSingle(),
-    supabase.from("pet_care").select("day, device_id, kind").eq("couple_id", state.coupleId).gte("day", shiftDay(localDay(), -800)).limit(4000)
+    supabase.from("pet_care").select("day, device_id, kind").eq("couple_id", state.coupleId).gte("day", shiftDay(localDay(), -800)).limit(4000),
+    supabase.from("pet_items").select("id, name, image, created_by, created_at").eq("couple_id", state.coupleId).order("created_at", { ascending: true }).limit(60)
   ]);
   if (error || careErr) {
     if (petTableMissing(error || careErr)) {
@@ -3812,6 +3885,11 @@ async function loadPet() {
     const d = petCareDay(r.day);
     (r.kind === "play" ? d.play : d.feed).add(r.device_id);
   });
+  if (itemsErr) petState.itemsMissing = petTableMissing(itemsErr);
+  else {
+    petState.itemsMissing = false;
+    petState.items = new Map((items || []).map((it) => [it.id, it]));
+  }
   petState.loaded = true;
   savePetCache();
   refreshPetUi(firstLoad);
@@ -3925,7 +4003,7 @@ function refreshPetUi(quiet = false) {
   petPlaceButton();
   const s = petStats();
   const row = petState.row;
-  const sig = row ? [s.stage.key, s.mood, row.color, row.accessory, s.fedMe || s.fedPartner].join("|") : "none";
+  const sig = row ? [s.stage.key, s.mood, row.color, row.accessory, s.fedMe || s.fedPartner, petState.items.size].join("|") : "none";
   if (sig !== petState.sig) {
     petState.sig = sig;
     btn.querySelector(".pet-mini").innerHTML = row ? petSvgFor(s, "mini") : petEggSvg("coral", false, "mini");
@@ -3982,6 +4060,41 @@ function petAdoptHtml() {
     </div>`;
 }
 
+function petScenePeriod() {
+  const h = new Date().getHours();
+  if (h >= 20 || h < 6) return "noche";
+  if (h >= 17) return "tarde";
+  return "dia";
+}
+
+function petSceneHtml(s, inner) {
+  const period = petScenePeriod();
+  const gloomy = s.mood === "triste" || s.mood === "enfermo";
+  const drops = gloomy ? `<div class="ps-rain">${Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 7.3 + 3) % 100}%;animation-delay:-${((i * 0.37) % 1).toFixed(2)}s"></i>`).join("")}</div>` : "";
+  const flies = period === "noche" && !gloomy ? `<div class="ps-flies">${[[18, 52], [78, 38], [64, 66], [30, 30], [88, 60]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;animation-delay:-${i * 0.9}s"></i>`).join("")}</div>` : "";
+  return `<div class="pet-scene p-${period} mood-${s.mood}" id="pet-scene">
+      <div class="pet-stars"></div>
+      <div class="ps-orb"></div>
+      <div class="ps-cloud c1"></div><div class="ps-cloud c2"></div>
+      <svg class="ps-land" viewBox="0 0 360 120" preserveAspectRatio="none" aria-hidden="true">
+        <path class="ps-h1" d="M0 70 C60 40 110 44 160 62 C210 80 260 40 360 56 L360 120 L0 120Z"/>
+        <path class="ps-h2" d="M0 92 C70 74 130 78 190 88 C250 98 300 80 360 86 L360 120 L0 120Z"/>
+        <g class="ps-grass"><path d="M40 96 l3 -9 2 9 3 -7 2 7"/><path d="M300 92 l3 -9 2 9 3 -7 2 7"/><path d="M250 100 l2 -7 2 7 2 -5 2 5"/><path d="M92 102 l2 -7 2 7 2 -5 2 5"/></g>
+        <g class="ps-flowers"><circle cx="66" cy="98" r="3.2"/><circle cx="282" cy="96" r="3.2"/><circle cx="318" cy="102" r="2.6"/><circle cx="24" cy="104" r="2.6"/></g>
+      </svg>
+      ${drops}${flies}
+      ${inner}
+    </div>`;
+}
+
+function petJourneyHtml(s, row) {
+  return `<div class="pet-journey">${PET_STAGES.map((st, i) => {
+    const reached = s.stageIdx >= i;
+    const pic = st.key === "egg" ? petEggSvg(row.color, false, "thumb") : petSvg({ stage: st.key, color: row.color, mood: "contento", cls: "thumb" });
+    return `<div class="pj-step ${reached ? "on" : ""} ${s.stageIdx === i ? "now" : ""}"><span class="pj-pic">${pic}</span><b>${escapeHtml(st.name)}</b><small>${st.at ? `${st.at} ${st.at === 1 ? "día" : "días"}` : "Inicio"}</small></div>`;
+  }).join("")}</div>`;
+}
+
 function petSheetHtml() {
   const s = petStats();
   const row = petState.row;
@@ -3989,51 +4102,72 @@ function petSheetHtml() {
   const partner = escapeHtml(partnerLabel(true));
   const pct = s.next ? Math.min(100, Math.round(((s.careDays - s.prevAt) / (s.next.at - s.prevAt)) * 100)) : 100;
   const left = s.next ? s.next.at - s.careDays : 0;
+  const worn = petAccList(row.accessory);
+  const thumbStage = s.stage.key === "egg" ? "baby" : s.stage.key;
   const who = (label, fed, play, me) => `
     <div class="pt-who ${fed ? "done" : ""}">
-      <span class="pt-ico">${icon(fed ? "check" : "clock")}</span>
-      <div><strong>${label}</strong><span>${fed ? (me ? "Ya le diste de comer" : "Ya le dio de comer") : "Falta darle de comer"}${play ? " · mimos" : ""}</span></div>
+      <span class="pt-ico">${icon(fed ? "check" : "utensils")}</span>
+      <div><strong>${label}</strong><span>${fed ? (me ? "Ya le diste de comer" : "Ya le dio de comer") : "Falta darle de comer"}</span></div>
+      ${play ? `<span class="pt-love" aria-label="Le hizo mimos">${icon("heart", true)}</span>` : ""}
     </div>`;
   const acc = PET_ACCESSORIES.map((a) => {
     const open = s.careDays >= a.at;
-    const on = row.accessory === a.key;
+    const on = worn.includes(a.key);
     return `<button class="pet-acc ${open ? "" : "locked"} ${on ? "on" : ""}" data-acc="${a.key}"${open ? "" : " disabled"}>
-      <span class="pa-pic">${open ? petSvg({ stage: s.stage.key === "egg" ? "baby" : s.stage.key, color: row.color, accessory: a.key, mood: "contento", cls: "thumb" }) : icon("lock")}</span>
+      <span class="pa-pic">${open ? petSvg({ stage: thumbStage, color: row.color, accessory: a.key, mood: "contento", cls: "thumb" }) : icon("lock")}</span>
       <span class="pa-name">${a.name}</span>
-      <span class="pa-req">${open ? (on ? "Puesto" : "Ponérselo") : `${a.at} días`}</span>
+      <span class="pa-req">${open ? (on ? "Puesto" : PET_SLOTS[a.key] === "cara" ? "En la cara" : PET_SLOTS[a.key] === "cuello" ? "En el cuello" : "En la cabeza") : `${a.at} días`}</span>
     </button>`;
+  }).join("");
+  const mine = [...petState.items.values()].reverse().map((it) => {
+    const key = "c:" + it.id;
+    const on = worn.includes(key);
+    const by = it.created_by === state.deviceId ? "Tú" : partner;
+    return `<div class="pet-acc custom ${on ? "on" : ""}">
+      <button class="pa-main" data-acc="${key}" aria-label="${on ? "Quitar" : "Ponerle"} ${escapeHtml(it.name)}">
+        <span class="pa-pic">${petSvg({ stage: thumbStage, color: row.color, accessory: key, mood: "contento", cls: "thumb" })}</span>
+        <span class="pa-name">${escapeHtml(it.name)}</span>
+        <span class="pa-req">${on ? "Puesto" : `Por ${by}`}</span>
+      </button>
+      <button class="pa-del" data-del="${it.id}" aria-label="Borrar ${escapeHtml(it.name)}">${icon("trash")}</button>
+    </div>`;
   }).join("");
   return `
     <button class="close-x" id="close-detail" aria-label="Cerrar">${icon("x")}</button>
-    <div class="pet-scene ${s.night ? "night" : ""} mood-${s.mood}" id="pet-scene">
-      <div class="pet-stars"></div>
-      <div class="pet-stage" id="pet-stage" role="button" aria-label="Hacerle mimos">${petSvgFor(s)}</div>
-    </div>
+    ${petSceneHtml(s, `<div class="pet-stage" id="pet-stage" role="button" aria-label="Hacerle mimos">${petSvgFor(s)}</div>`)}
     <div class="pet-head">
       <h2 class="pet-name">${name}</h2>
       <div class="pet-chips">
-        <span class="pet-chip">${escapeHtml(s.stage.name)}</span>
+        <span class="pet-chip">${icon("sparkles", true)}${escapeHtml(s.stage.name)}</span>
         <span class="pet-chip">${icon("heart", true)}${s.careDays} ${s.careDays === 1 ? "día" : "días"} cuidado</span>
-        ${s.streak >= 2 ? `<span class="pet-chip hot">${icon("flame", true)}${s.streak} días seguidos</span>` : ""}
+        ${s.streak >= 2 ? `<span class="pet-chip hot">${icon("flame", true)}${s.streak} seguidos</span>` : ""}
       </div>
     </div>
-    <div class="pet-status">${escapeHtml(petStatusText(s))}</div>
+    <div class="pet-status mood-${s.mood}">${escapeHtml(petStatusText(s))}</div>
     <div class="pet-today">
       ${who("Tú", s.fedMe, s.playMe, true)}
       ${state.partnerId ? who(partner, s.fedPartner, s.playPartner) : ""}
     </div>
-    <button class="big-btn btn-pink" id="pet-feed"${s.fedMe ? " disabled" : ""}>${icon("utensils")}<span>${s.fedMe ? "Ya le diste de comer hoy" : `Darle de comer a ${name}`}</span></button>
+    <button class="big-btn btn-pink pet-feed-btn" id="pet-feed"${s.fedMe ? " disabled" : ""}>${icon(s.fedMe ? "check" : "utensils")}<span>${s.fedMe ? "Ya le diste de comer hoy" : `Darle de comer a ${name}`}</span></button>
     <div class="pet-hint">${s.stage.key === "egg" ? "Toca el huevo para darle calor" : `Toca a ${name} para hacerle mimos`}</div>
     <div class="pet-grow">
+      ${petJourneyHtml(s, row)}
       <div class="pg-top"><span>${s.next ? `Para ser ${escapeHtml(s.next.name.toLowerCase())}` : "Llegó a la etapa máxima"}</span><b>${s.next ? `faltan ${left} ${left === 1 ? "día" : "días"}` : escapeHtml(s.stage.name)}</b></div>
       <div class="pg-bar"><i style="width:${pct}%"></i></div>
       <div class="pg-note">Crece un día cada vez que los dos le dan de comer. Darle de comer también cuenta para su racha.</div>
     </div>
     <div class="pet-label">Accesorios</div>
+    <div class="pet-note">Pueden ponerle uno en la cabeza, uno en la cara y uno en el cuello al mismo tiempo.</div>
     <div class="pet-accs">${acc}</div>
+    <div class="pet-label">Pintados por ustedes</div>
+    <div class="pet-note">Dibujen encima de ${name} y el accesorio queda justo donde lo pintaron. Pueden ponerle hasta ${PET_CUSTOM_MAX} a la vez.</div>
+    <div class="pet-accs">
+      <button class="pet-acc pet-paint" id="pet-paint"><span class="pa-pic">${icon("brush")}</span><span class="pa-name">Pintar uno</span><span class="pa-req">Nuevo</span></button>
+      ${mine}
+    </div>
     <div class="pet-label">Color</div>
     <div class="pet-colors" id="pet-colors">${petSwatches(row.color)}</div>
-    <button class="link-btn pet-rename" id="pet-rename">${icon("letter")}<span>Cambiar nombre</span></button>
+    <button class="link-btn pet-rename" id="pet-rename">${icon("pencil")}<span>Cambiar nombre</span></button>
   `;
 }
 
@@ -4095,14 +4229,293 @@ function bindPetSheet(sheet) {
   sheet.querySelector("#pet-feed").addEventListener("click", (e) => feedPet(e.currentTarget));
   const stage = sheet.querySelector("#pet-stage");
   stage.addEventListener("click", (e) => petLove(e));
-  sheet.querySelectorAll("[data-acc]").forEach((b) => b.addEventListener("click", () => {
-    const key = b.dataset.acc;
-    updatePet({ accessory: petState.row.accessory === key ? null : key });
-  }));
+  sheet.querySelectorAll("[data-acc]").forEach((b) => b.addEventListener("click", () => petToggleAcc(b.dataset.acc)));
+  sheet.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => petAskDelete(b.dataset.del)));
+  sheet.querySelector("#pet-paint").addEventListener("click", openPetPainter);
   sheet.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.color !== petState.row.color) updatePet({ color: b.dataset.color });
   }));
   sheet.querySelector("#pet-rename").addEventListener("click", openPetRename);
+}
+
+function petToggleAcc(key) {
+  if (!petState.row) return;
+  let list = petAccList(petState.row.accessory).filter((k) => !k.startsWith("c:") || petState.items.has(k.slice(2)));
+  if (list.includes(key)) list = list.filter((k) => k !== key);
+  else if (key.startsWith("c:")) {
+    const customs = list.filter((k) => k.startsWith("c:"));
+    if (customs.length >= PET_CUSTOM_MAX) list = list.filter((k) => k !== customs[0]);
+    list.push(key);
+  } else {
+    const slot = PET_SLOTS[key];
+    list = list.filter((k) => k.startsWith("c:") || PET_SLOTS[k] !== slot);
+    list.push(key);
+  }
+  updatePet({ accessory: list.length ? list.join(",") : null });
+}
+
+function petAskDelete(id) {
+  const it = petState.items.get(id);
+  if (!it) return;
+  const backdrop = openSheet(`
+    <h2>${icon("trash")} Borrar accesorio</h2>
+    <div class="sub">Se borra para los dos y ${escapeHtml(petName())} deja de usarlo.</div>
+    <div class="pd-pic">${petSvg({ stage: "big", color: petState.row.color, accessory: "c:" + id, mood: "contento", cls: "thumb" })}<b>${escapeHtml(it.name)}</b></div>
+    <div class="btn-row">
+      <button class="big-btn btn-ghost" id="pd-cancel">${icon("x")}<span>Cancelar</span></button>
+      <button class="big-btn btn-danger-fill" id="pd-ok">${icon("trash")}<span>Borrar</span></button>
+    </div>
+  `);
+  backdrop.querySelector("#pd-cancel").addEventListener("click", openPetSheet);
+  backdrop.querySelector("#pd-ok").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    const { error } = await supabase.from("pet_items").delete().eq("id", id).eq("couple_id", state.coupleId);
+    if (error) {
+      btn.disabled = false;
+      setBtn(btn, "trash", "Borrar");
+      toast(isNetworkError(error) ? "Necesitas conexión para borrarlo" : "No se pudo borrar", "alert");
+      return;
+    }
+    petRemoveItem(id);
+    const list = petAccList(petState.row.accessory);
+    if (list.includes("c:" + id)) {
+      const next = list.filter((k) => k !== "c:" + id);
+      await updatePet({ accessory: next.length ? next.join(",") : null });
+    }
+    toast("Accesorio borrado", "check", 2200);
+    openPetSheet();
+  });
+}
+
+function petRemoveItem(id) {
+  if (!petState.items.delete(id)) return;
+  savePetCache();
+  petState.sig = "";
+  refreshPetUi();
+}
+
+function petAddItem(it, fromPartner) {
+  if (!it || !it.id || petState.items.has(it.id)) return;
+  petState.items.set(it.id, it);
+  savePetCache();
+  petState.sig = "";
+  refreshPetUi();
+  if (fromPartner) {
+    toast(`${partnerLabel(true)} pintó un accesorio para ${petName()}: ${it.name}`, "sparkles", 4200);
+    document.getElementById("toast").onclick = () => openPetSheet();
+  }
+}
+
+const PET_PAINT_COLORS = ["#FF4F8B", "#F23C3C", "#FF9B2F", "#FFD35A", "#7ED957", "#3FC9A0", "#4DA8F0", "#3B5BDB", "#9B6BF2", "#C77DFF", "#8A5A3A", "#FFFFFF", "#9AA0A6", "#2A0F3D"];
+
+function openPetPainter() {
+  if (!petState.row) return;
+  if (petState.itemsMissing) {
+    toast("Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase", "alert", 4600);
+    return;
+  }
+  if (petState.items.size >= PET_ITEMS_MAX) {
+    toast(`Ya tienen ${PET_ITEMS_MAX} accesorios pintados. Borren uno para pintar otro`, "alert", 4200);
+    return;
+  }
+  const s = petStats();
+  const guideStage = s.stage.key === "egg" ? "big" : s.stage.key === "baby" || s.stage.key === "kid" ? "big" : s.stage.key;
+  const backdrop = openSheet(`
+    <div class="pet-painter">
+      <h2>${icon("brush")} Pinta un accesorio</h2>
+      <div class="sub">Dibuja encima de ${escapeHtml(petName())}: el accesorio se le pone justo donde lo pintes.</div>
+      <div class="pp-board" id="pp-board">
+        <div class="pp-guide">${petSvg({ stage: guideStage, color: petState.row.color, accessory: "", mood: "contento", cls: "thumb" })}</div>
+        <canvas id="pp-canvas" width="600" height="600" aria-label="Lienzo para pintar"></canvas>
+        <div class="pp-empty" id="pp-empty">${icon("brush")}<span>Pinta aquí con el dedo</span></div>
+      </div>
+      <div class="pp-colors" id="pp-colors">${PET_PAINT_COLORS.map((c, i) => `<button class="pp-color ${i === 0 ? "on" : ""}" data-pc="${c}" style="--pc:${c}" aria-label="Color ${i + 1}"></button>`).join("")}<label class="pp-color pp-custom" aria-label="Otro color"><input type="color" id="pp-picker" value="#FF4F8B"></label></div>
+      <div class="pp-tools">
+        <div class="pp-sizes">${[[6, "Fino"], [14, "Mediano"], [28, "Grueso"]].map(([w, t], i) => `<button class="pp-size ${i === 1 ? "on" : ""}" data-ps="${w}" aria-label="${t}"><i style="--ps:${Math.round(w / 2 + 3)}px"></i></button>`).join("")}</div>
+        <button class="pp-tool" id="pp-eraser" aria-label="Borrador">${icon("eraser")}</button>
+        <button class="pp-tool" id="pp-undo" aria-label="Deshacer" disabled>${icon("undo")}</button>
+        <button class="pp-tool" id="pp-clear" aria-label="Limpiar" disabled>${icon("trash")}</button>
+        <button class="pp-tool" id="pp-ghost" aria-label="Ocultar a la mascota">${icon("eye")}</button>
+      </div>
+      <div class="field"><input id="pp-name" maxlength="24" placeholder="Ponle nombre (por ejemplo: Moño de rayas)" autocomplete="off"></div>
+      <div class="btn-row">
+        <button class="big-btn btn-ghost" id="pp-cancel">${icon("x")}<span>Cancelar</span></button>
+        <button class="big-btn btn-pink" id="pp-save">${icon("check")}<span>Guardar</span></button>
+      </div>
+    </div>
+  `);
+  const sheet = backdrop.querySelector(".pet-painter");
+  const canvas = sheet.querySelector("#pp-canvas");
+  const ctx = canvas.getContext("2d");
+  const strokes = [];
+  let color = PET_PAINT_COLORS[0];
+  let size = 14;
+  let erase = false;
+  let cur = null;
+  const undoBtn = sheet.querySelector("#pp-undo");
+  const clearBtn = sheet.querySelector("#pp-clear");
+  const empty = sheet.querySelector("#pp-empty");
+  const sync = () => {
+    undoBtn.disabled = !strokes.length;
+    clearBtn.disabled = !strokes.length;
+    empty.classList.toggle("hidden", strokes.length > 0);
+  };
+  const drawStroke = (st) => {
+    const pts = st.points;
+    ctx.save();
+    ctx.globalCompositeOperation = st.erase ? "destination-out" : "source-over";
+    ctx.strokeStyle = st.color;
+    ctx.fillStyle = st.color;
+    ctx.lineWidth = st.size;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (pts.length === 1) {
+      ctx.beginPath();
+      ctx.arc(pts[0][0], pts[0][1], st.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const mx = (pts[i][0] + pts[i + 1][0]) / 2;
+        const my = (pts[i][1] + pts[i + 1][1]) / 2;
+        ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+      }
+      const last = pts[pts.length - 1];
+      ctx.lineTo(last[0], last[1]);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+  const redraw = () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    strokes.forEach(drawStroke);
+    if (cur) drawStroke(cur);
+  };
+  const pos = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * canvas.width, ((e.clientY - r.top) / r.height) * canvas.height];
+  };
+  canvas.addEventListener("pointerdown", (e) => {
+    if (cur) return;
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    cur = { color, size: erase ? size * 1.6 : size, erase, points: [pos(e)], id: e.pointerId };
+    redraw();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!cur || e.pointerId !== cur.id) return;
+    e.preventDefault();
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    evs.forEach((ev) => cur.points.push(pos(ev)));
+    redraw();
+  });
+  const end = (e) => {
+    if (!cur || e.pointerId !== cur.id) return;
+    strokes.push(cur);
+    cur = null;
+    redraw();
+    sync();
+  };
+  canvas.addEventListener("pointerup", end);
+  canvas.addEventListener("pointercancel", end);
+  const pick = (c) => {
+    color = c;
+    erase = false;
+    sheet.querySelector("#pp-eraser").classList.remove("on");
+    sheet.querySelectorAll(".pp-color").forEach((b) => b.classList.toggle("on", b.dataset.pc === c));
+  };
+  sheet.querySelectorAll("[data-pc]").forEach((b) => b.addEventListener("click", () => {
+    pick(b.dataset.pc);
+    vibrate(8);
+  }));
+  const picker = sheet.querySelector("#pp-picker");
+  picker.addEventListener("input", () => {
+    pick(picker.value);
+    const lab = sheet.querySelector(".pp-custom");
+    lab.style.setProperty("--pc", picker.value);
+    lab.classList.add("on", "set");
+  });
+  sheet.querySelectorAll("[data-ps]").forEach((b) => b.addEventListener("click", () => {
+    size = Number(b.dataset.ps);
+    sheet.querySelectorAll("[data-ps]").forEach((x) => x.classList.toggle("on", x === b));
+  }));
+  sheet.querySelector("#pp-eraser").addEventListener("click", (e) => {
+    erase = !erase;
+    e.currentTarget.classList.toggle("on", erase);
+  });
+  undoBtn.addEventListener("click", () => {
+    strokes.pop();
+    redraw();
+    sync();
+  });
+  clearBtn.addEventListener("click", () => {
+    strokes.length = 0;
+    redraw();
+    sync();
+  });
+  sheet.querySelector("#pp-ghost").addEventListener("click", (e) => {
+    const hide = sheet.querySelector("#pp-board").classList.toggle("no-guide");
+    e.currentTarget.classList.toggle("on", hide);
+    e.currentTarget.setAttribute("aria-label", hide ? "Mostrar a la mascota" : "Ocultar a la mascota");
+  });
+  sheet.querySelector("#pp-cancel").addEventListener("click", openPetSheet);
+  sheet.querySelector("#pp-save").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    if (!strokes.some((st) => !st.erase)) {
+      toast("Pinta algo primero", "brush", 2400);
+      return;
+    }
+    const image = petExportPaint(canvas);
+    if (!image) {
+      toast("No se pudo guardar el dibujo. Intenta con menos detalles", "alert", 3600);
+      return;
+    }
+    const name = sheet.querySelector("#pp-name").value.replace(/[<>&"'`]/g, "").trim().slice(0, 24) || "Mi accesorio";
+    btn.disabled = true;
+    btn.innerHTML = spinner();
+    const row = { id: uid(), couple_id: state.coupleId, name, image, created_by: state.deviceId };
+    const { error } = await supabase.from("pet_items").insert(row);
+    if (error) {
+      btn.disabled = false;
+      setBtn(btn, "check", "Guardar");
+      if (petTableMissing(error)) petState.itemsMissing = true;
+      toast(petTableMissing(error) ? "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase" : isNetworkError(error) ? "Necesitas conexión para guardarlo" : "No se pudo guardar. Intenta de nuevo", "alert", 4200);
+      return;
+    }
+    petAddItem({ ...row, created_at: new Date().toISOString() });
+    if (!petAccList(petState.row.accessory).includes("c:" + row.id)) petToggleAcc("c:" + row.id);
+    confetti(50);
+    toast(`¡Listo! ${petName()} ya trae ${name}`, "sparkles", 3600);
+    openPetSheet();
+  });
+}
+
+function petExportPaint(src) {
+  const ctx = src.getContext("2d");
+  const data = ctx.getImageData(0, 0, src.width, src.height).data;
+  let any = false;
+  for (let i = 3; i < data.length; i += 16) {
+    if (data[i] > 8) {
+      any = true;
+      break;
+    }
+  }
+  if (!any) return null;
+  for (const px of [400, 300, 220]) {
+    const out = document.createElement("canvas");
+    out.width = px;
+    out.height = px;
+    out.getContext("2d").drawImage(src, 0, 0, px, px);
+    for (const q of [0.9, 0.75]) {
+      let url = out.toDataURL("image/webp", q);
+      if (!url.startsWith("data:image/webp")) url = out.toDataURL("image/png");
+      if (url.length <= PET_IMAGE_MAX) return url;
+    }
+  }
+  return null;
 }
 
 async function updatePet(patch) {
@@ -4116,7 +4529,7 @@ async function updatePet(patch) {
     petState.row = prev;
     savePetCache();
     refreshPetUi();
-    toast(isNetworkError(error) ? "Necesitas conexión para cambiarlo" : "No se pudo guardar", "alert");
+    toast(isNetworkError(error) ? "Necesitas conexión para cambiarlo" : error.code === "23514" ? "Falta actualizar la base de datos: corre de nuevo schema.sql en Supabase" : "No se pudo guardar", "alert", 4200);
   }
 }
 
@@ -4265,6 +4678,13 @@ function subscribePet() {
     })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "pet_care", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
       addPetCare(payload.new);
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "pet_items", filter: `couple_id=eq.${state.coupleId}` }, (payload) => {
+      const it = payload.new;
+      if (it && it.id) petAddItem(it, it.created_by !== state.deviceId);
+    })
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "pet_items" }, (payload) => {
+      if (payload.old && payload.old.id) petRemoveItem(payload.old.id);
     })
     .subscribe();
 }

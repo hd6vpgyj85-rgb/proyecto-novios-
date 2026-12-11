@@ -115,8 +115,34 @@ create table if not exists pet_care (
 
 alter table devices add column if not exists last_pet text;
 
+alter table pets drop constraint if exists pets_accessory_check;
+alter table pets add constraint pets_accessory_check check (accessory is null or accessory ~ '^[a-z0-9:,-]{1,240}$');
+
+create table if not exists pet_items (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references couples(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 24),
+  image text not null check (image ~ '^data:image/(png|webp);base64,' and char_length(image) <= 180000),
+  created_by uuid references devices(id) on delete set null,
+  created_at timestamptz default now()
+);
+
+create index if not exists pet_items_couple_idx on pet_items (couple_id, created_at);
+
+create or replace function public.pet_items_limit() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from pet_items where couple_id = new.couple_id) >= 24 then
+    raise exception 'pet_items_limit' using errcode = '23514';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists pet_items_limit on pet_items;
+create trigger pet_items_limit before insert on pet_items for each row execute function public.pet_items_limit();
+
 alter table pets enable row level security;
 alter table pet_care enable row level security;
+alter table pet_items enable row level security;
 
 create table if not exists gifts (
   id uuid primary key default gen_random_uuid(),
@@ -740,6 +766,7 @@ grant update (kind, title, person, day) on special_days to authenticated;
 revoke update, delete on pets from anon, authenticated;
 grant update (name, color, accessory) on pets to authenticated;
 revoke update, delete on pet_care from anon, authenticated;
+revoke update on pet_items from anon, authenticated;
 revoke insert, update, delete on gifts from anon, authenticated;
 revoke all on gift_codes from anon, authenticated;
 revoke all on gift_attempts from anon, authenticated;
@@ -750,7 +777,7 @@ begin
   for pol in
     select policyname, tablename from pg_policies
     where schemaname = 'public'
-      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts','special_days','capsules','capsule_contents','pets','pet_care','gifts','gift_codes','gift_attempts')
+      and tablename in ('couples','devices','memories','missions','dates','snaps','streak_days','wishes','locations','presence','pair_attempts','special_days','capsules','capsule_contents','pets','pet_care','pet_items','gifts','gift_codes','gift_attempts')
   loop
     execute format('drop policy if exists %I on public.%I', pol.policyname, pol.tablename);
   end loop;
@@ -863,6 +890,12 @@ create policy "pets insert" on pets for insert to authenticated
   with check (couple_id in (select public.my_couple_ids()) and created_by in (select public.my_device_ids()));
 create policy "pets update" on pets for update to authenticated
   using (couple_id in (select public.my_couple_ids())) with check (couple_id in (select public.my_couple_ids()));
+create policy "pet items read" on pet_items for select to authenticated
+  using (couple_id in (select public.my_couple_ids()));
+create policy "pet items insert" on pet_items for insert to authenticated
+  with check (couple_id in (select public.my_couple_ids()) and created_by in (select public.my_device_ids()));
+create policy "pet items delete" on pet_items for delete to authenticated
+  using (couple_id in (select public.my_couple_ids()));
 create policy "pet care read" on pet_care for select to authenticated
   using (couple_id in (select public.my_couple_ids()));
 create policy "pet care insert" on pet_care for insert to authenticated
@@ -882,7 +915,7 @@ create policy "presence own" on presence for all to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations','special_days','capsules','pets','pet_care','gifts'] loop
+  foreach t in array array['memories','missions','devices','dates','snaps','streak_days','wishes','couples','locations','special_days','capsules','pets','pet_care','pet_items','gifts'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

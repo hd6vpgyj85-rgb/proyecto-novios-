@@ -236,6 +236,8 @@ const ICONS = {
   chevronLeft: '<path d="m15 18-6-6 6-6"/>',
   chevronRight: '<path d="m9 18 6-6-6-6"/>',
   pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
+  bucket: '<path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/>',
+  minus: '<path d="M5 12h14"/>',
   brush: '<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
   eraser: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
@@ -4308,6 +4310,85 @@ function petAddItem(it, fromPartner) {
   }
 }
 
+const PET_PAINT_ZOOM = 5;
+
+function petFloodFill(ctx, x, y, color) {
+  const W = ctx.canvas.width;
+  const H = ctx.canvas.height;
+  if (x < 0 || y < 0 || x >= W || y >= H) return null;
+  const d = ctx.getImageData(0, 0, W, H).data;
+  const i0 = (y * W + x) * 4;
+  const open = d[i0 + 3] < 128;
+  const sr = d[i0];
+  const sg = d[i0 + 1];
+  const sb = d[i0 + 2];
+  const match = open
+    ? (p) => d[p * 4 + 3] < 128
+    : (p) => {
+      const k = p * 4;
+      return d[k + 3] >= 128 && Math.abs(d[k] - sr) + Math.abs(d[k + 1] - sg) + Math.abs(d[k + 2] - sb) < 96;
+    };
+  const mask = new Uint8Array(W * H);
+  const stack = [x, y];
+  let count = 0;
+  let edge = false;
+  while (stack.length) {
+    const sy = stack.pop();
+    const sx = stack.pop();
+    const row = sy * W;
+    if (mask[row + sx] || !match(row + sx)) continue;
+    let lx = sx;
+    let rx = sx;
+    while (lx > 0 && !mask[row + lx - 1] && match(row + lx - 1)) lx--;
+    while (rx < W - 1 && !mask[row + rx + 1] && match(row + rx + 1)) rx++;
+    for (let i = lx; i <= rx; i++) mask[row + i] = 1;
+    count += rx - lx + 1;
+    if (lx === 0 || rx === W - 1 || sy === 0 || sy === H - 1) edge = true;
+    for (const ny of [sy - 1, sy + 1]) {
+      if (ny < 0 || ny >= H) continue;
+      let run = false;
+      for (let i = lx; i <= rx; i++) {
+        const ok = !mask[ny * W + i] && match(ny * W + i);
+        if (ok && !run) stack.push(i, ny);
+        run = ok;
+      }
+    }
+  }
+  if (!count) return null;
+  if (open && edge && count > W * H * 0.35) return "open";
+  let grown = mask;
+  for (let pass = 0; pass < 2; pass++) {
+    const next = grown.slice();
+    for (let yy = 0; yy < H; yy++) {
+      for (let xx = 0; xx < W; xx++) {
+        const p = yy * W + xx;
+        if (grown[p]) continue;
+        if ((xx > 0 && grown[p - 1]) || (xx < W - 1 && grown[p + 1]) || (yy > 0 && grown[p - W]) || (yy < H - 1 && grown[p + W])) next[p] = 1;
+      }
+    }
+    grown = next;
+  }
+  const out = document.createElement("canvas");
+  out.width = W;
+  out.height = H;
+  const octx = out.getContext("2d");
+  const img = octx.createImageData(W, H);
+  const n = parseInt(color.slice(1), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  for (let p = 0; p < grown.length; p++) {
+    if (!grown[p]) continue;
+    const k = p * 4;
+    img.data[k] = r;
+    img.data[k + 1] = g;
+    img.data[k + 2] = b;
+    img.data[k + 3] = 255;
+  }
+  octx.putImageData(img, 0, 0);
+  return { fill: out, under: open };
+}
+
 const PET_PAINT_COLORS = ["#FF4F8B", "#F23C3C", "#FF9B2F", "#FFD35A", "#7ED957", "#3FC9A0", "#4DA8F0", "#3B5BDB", "#9B6BF2", "#C77DFF", "#8A5A3A", "#FFFFFF", "#9AA0A6", "#2A0F3D"];
 
 function openPetPainter() {
@@ -4327,17 +4408,30 @@ function openPetPainter() {
       <h2>${icon("brush")} Pinta un accesorio</h2>
       <div class="sub">Dibuja encima de ${escapeHtml(petName())}: el accesorio se le pone justo donde lo pintes.</div>
       <div class="pp-board" id="pp-board">
-        <div class="pp-guide">${petSvg({ stage: guideStage, color: petState.row.color, accessory: "", mood: "contento", cls: "thumb" })}</div>
-        <canvas id="pp-canvas" width="600" height="600" aria-label="Lienzo para pintar"></canvas>
-        <div class="pp-empty" id="pp-empty">${icon("brush")}<span>Pinta aquí con el dedo</span></div>
+        <div class="pp-view" id="pp-view">
+          <div class="pp-guide">${petSvg({ stage: guideStage, color: petState.row.color, accessory: "", mood: "contento", cls: "thumb" })}</div>
+          <canvas id="pp-canvas" width="600" height="600" aria-label="Lienzo para pintar"></canvas>
+        </div>
+        <div class="pp-zoomui">
+          <button class="pp-zbtn" id="pp-zout" aria-label="Alejar" disabled>${icon("minus")}</button>
+          <button class="pp-zval" id="pp-zval" aria-label="Volver al tamaño normal">1×</button>
+          <button class="pp-zbtn" id="pp-zin" aria-label="Acercar">${icon("plus")}</button>
+        </div>
+        <div class="pp-empty" id="pp-empty">${icon("brush")}<span>Pinta con un dedo, acerca con dos</span></div>
       </div>
       <div class="pp-colors" id="pp-colors">${PET_PAINT_COLORS.map((c, i) => `<button class="pp-color ${i === 0 ? "on" : ""}" data-pc="${c}" style="--pc:${c}" aria-label="Color ${i + 1}"></button>`).join("")}<label class="pp-color pp-custom" aria-label="Otro color"><input type="color" id="pp-picker" value="#FF4F8B"></label></div>
       <div class="pp-tools">
-        <div class="pp-sizes">${[[6, "Fino"], [14, "Mediano"], [28, "Grueso"]].map(([w, t], i) => `<button class="pp-size ${i === 1 ? "on" : ""}" data-ps="${w}" aria-label="${t}"><i style="--ps:${Math.round(w / 2 + 3)}px"></i></button>`).join("")}</div>
-        <button class="pp-tool" id="pp-eraser" aria-label="Borrador">${icon("eraser")}</button>
-        <button class="pp-tool" id="pp-undo" aria-label="Deshacer" disabled>${icon("undo")}</button>
-        <button class="pp-tool" id="pp-clear" aria-label="Limpiar" disabled>${icon("trash")}</button>
-        <button class="pp-tool" id="pp-ghost" aria-label="Ocultar a la mascota">${icon("eye")}</button>
+        <div class="pp-group pp-modes">
+          <button class="pp-mode on" data-tool="brush" aria-label="Pincel">${icon("brush")}</button>
+          <button class="pp-mode" data-tool="fill" aria-label="Rellenar">${icon("bucket")}</button>
+          <button class="pp-mode" data-tool="erase" aria-label="Borrador">${icon("eraser")}</button>
+        </div>
+        <div class="pp-group pp-sizes">${[[6, "Fino"], [14, "Mediano"], [28, "Grueso"]].map(([w, t], i) => `<button class="pp-size ${i === 1 ? "on" : ""}" data-ps="${w}" aria-label="${t}"><i style="--ps:${Math.round(w / 2 + 3)}px"></i></button>`).join("")}</div>
+        <div class="pp-group pp-acts">
+          <button class="pp-act" id="pp-undo" aria-label="Deshacer" disabled>${icon("undo")}</button>
+          <button class="pp-act" id="pp-clear" aria-label="Limpiar" disabled>${icon("trash")}</button>
+          <button class="pp-act" id="pp-ghost" aria-label="Ocultar a la mascota">${icon("eye")}</button>
+        </div>
       </div>
       <div class="field"><input id="pp-name" maxlength="24" placeholder="Ponle nombre (por ejemplo: Moño de rayas)" autocomplete="off"></div>
       <div class="btn-row">
@@ -4347,22 +4441,72 @@ function openPetPainter() {
     </div>
   `);
   const sheet = backdrop.querySelector(".pet-painter");
+  const board = sheet.querySelector("#pp-board");
+  const view = sheet.querySelector("#pp-view");
   const canvas = sheet.querySelector("#pp-canvas");
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   const strokes = [];
   let color = PET_PAINT_COLORS[0];
   let size = 14;
-  let erase = false;
+  let tool = "brush";
   let cur = null;
+  let tap = null;
+  let pinch = null;
+  let blocked = false;
+  const fingers = new Map();
+  const cam = { z: 1, x: 0, y: 0 };
   const undoBtn = sheet.querySelector("#pp-undo");
   const clearBtn = sheet.querySelector("#pp-clear");
   const empty = sheet.querySelector("#pp-empty");
+  const zIn = sheet.querySelector("#pp-zin");
+  const zOut = sheet.querySelector("#pp-zout");
+  const zVal = sheet.querySelector("#pp-zval");
   const sync = () => {
     undoBtn.disabled = !strokes.length;
     clearBtn.disabled = !strokes.length;
-    empty.classList.toggle("hidden", strokes.length > 0);
+    empty.classList.toggle("hidden", strokes.length > 0 || cam.z > 1);
   };
+  const setView = (z, x, y) => {
+    const w = board.clientWidth;
+    const h = board.clientHeight;
+    cam.z = Math.min(PET_PAINT_ZOOM, Math.max(1, z));
+    cam.x = Math.min(0, Math.max(w - w * cam.z, x));
+    cam.y = Math.min(0, Math.max(h - h * cam.z, y));
+    view.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`;
+    zVal.textContent = `${cam.z < 1.05 ? 1 : cam.z.toFixed(1).replace(/\.0$/, "")}×`;
+    zOut.disabled = cam.z <= 1.01;
+    zIn.disabled = cam.z >= PET_PAINT_ZOOM - 0.01;
+    board.classList.toggle("zoomed", cam.z > 1.01);
+    sync();
+  };
+  const zoomAt = (z, px, py) => {
+    const nz = Math.min(PET_PAINT_ZOOM, Math.max(1, z));
+    const cx = (px - cam.x) / cam.z;
+    const cy = (py - cam.y) / cam.z;
+    setView(nz, px - cx * nz, py - cy * nz);
+  };
+  const animateTo = (z, px, py) => {
+    view.classList.add("easing");
+    zoomAt(z, px, py);
+    setTimeout(() => view.classList.remove("easing"), 260);
+  };
+  zIn.addEventListener("click", () => animateTo(cam.z * 1.6, board.clientWidth / 2, board.clientHeight / 2));
+  zOut.addEventListener("click", () => animateTo(cam.z / 1.6, board.clientWidth / 2, board.clientHeight / 2));
+  zVal.addEventListener("click", () => animateTo(1, 0, 0));
+  board.addEventListener("gesturestart", (e) => e.preventDefault());
+  board.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = board.getBoundingClientRect();
+    zoomAt(cam.z * Math.exp(-e.deltaY * 0.0022), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
   const drawStroke = (st) => {
+    if (st.fill) {
+      ctx.save();
+      ctx.globalCompositeOperation = st.under ? "destination-over" : "source-over";
+      ctx.drawImage(st.fill, 0, 0);
+      ctx.restore();
+      return;
+    }
     const pts = st.points;
     ctx.save();
     ctx.globalCompositeOperation = st.erase ? "destination-out" : "source-over";
@@ -4398,21 +4542,83 @@ function openPetPainter() {
     const r = canvas.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * canvas.width, ((e.clientY - r.top) / r.height) * canvas.height];
   };
+  const local = (e) => {
+    const r = board.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+  const fillAt = ([fx, fy]) => {
+    const op = petFloodFill(ctx, Math.floor(fx), Math.floor(fy), color);
+    if (op === "open") {
+      toast("Toca dentro de una figura cerrada para rellenarla", "bucket", 3000);
+      return;
+    }
+    if (!op) return;
+    strokes.push(op);
+    redraw();
+    sync();
+    vibrate(10);
+  };
+  const startPinch = () => {
+    const [a, b] = [...fingers.values()];
+    pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], z: cam.z, x: cam.x, y: cam.y };
+  };
   canvas.addEventListener("pointerdown", (e) => {
-    if (cur) return;
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
-    cur = { color, size: erase ? size * 1.6 : size, erase, points: [pos(e)], id: e.pointerId };
+    fingers.set(e.pointerId, local(e));
+    if (fingers.size >= 2) {
+      if (cur) {
+        cur = null;
+        redraw();
+      }
+      tap = null;
+      blocked = true;
+      if (fingers.size === 2) startPinch();
+      return;
+    }
+    if (blocked) return;
+    if (tool === "fill") {
+      tap = { id: e.pointerId, at: pos(e), from: local(e) };
+      return;
+    }
+    cur = { color, size: tool === "erase" ? size * 1.6 : size, erase: tool === "erase", points: [pos(e)], id: e.pointerId };
     redraw();
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (!cur || e.pointerId !== cur.id) return;
+    if (!fingers.has(e.pointerId)) return;
     e.preventDefault();
+    fingers.set(e.pointerId, local(e));
+    if (pinch && fingers.size >= 2) {
+      const [a, b] = [...fingers.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const nz = Math.min(PET_PAINT_ZOOM, Math.max(1, pinch.z * (d / pinch.d)));
+      const cx = (pinch.m[0] - pinch.x) / pinch.z;
+      const cy = (pinch.m[1] - pinch.y) / pinch.z;
+      setView(nz, m[0] - cx * nz, m[1] - cy * nz);
+      return;
+    }
+    if (tap && tap.id === e.pointerId) {
+      const p = local(e);
+      if (Math.hypot(p[0] - tap.from[0], p[1] - tap.from[1]) > 14) tap = null;
+      return;
+    }
+    if (!cur || e.pointerId !== cur.id) return;
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     evs.forEach((ev) => cur.points.push(pos(ev)));
     redraw();
   });
   const end = (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.delete(e.pointerId);
+    if (fingers.size < 2) pinch = null;
+    if (!fingers.size) blocked = false;
+    if (tap && tap.id === e.pointerId) {
+      const at = tap.at;
+      tap = null;
+      if (e.type === "pointerup") fillAt(at);
+      return;
+    }
     if (!cur || e.pointerId !== cur.id) return;
     strokes.push(cur);
     cur = null;
@@ -4421,10 +4627,22 @@ function openPetPainter() {
   };
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);
+  const setTool = (t) => {
+    tool = t;
+    sheet.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === t));
+    board.dataset.tool = t;
+  };
+  sheet.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => {
+    setTool(b.dataset.tool);
+    vibrate(8);
+    if (b.dataset.tool === "fill" && !localStorage.getItem("np_pp_fill")) {
+      localStorage.setItem("np_pp_fill", "1");
+      toast("Toca dentro de una figura cerrada para rellenarla", "bucket", 3200);
+    }
+  }));
   const pick = (c) => {
     color = c;
-    erase = false;
-    sheet.querySelector("#pp-eraser").classList.remove("on");
+    if (tool === "erase") setTool("brush");
     sheet.querySelectorAll(".pp-color").forEach((b) => b.classList.toggle("on", b.dataset.pc === c));
   };
   sheet.querySelectorAll("[data-pc]").forEach((b) => b.addEventListener("click", () => {
@@ -4440,12 +4658,9 @@ function openPetPainter() {
   });
   sheet.querySelectorAll("[data-ps]").forEach((b) => b.addEventListener("click", () => {
     size = Number(b.dataset.ps);
+    if (tool === "fill") setTool("brush");
     sheet.querySelectorAll("[data-ps]").forEach((x) => x.classList.toggle("on", x === b));
   }));
-  sheet.querySelector("#pp-eraser").addEventListener("click", (e) => {
-    erase = !erase;
-    e.currentTarget.classList.toggle("on", erase);
-  });
   undoBtn.addEventListener("click", () => {
     strokes.pop();
     redraw();
@@ -4464,7 +4679,7 @@ function openPetPainter() {
   sheet.querySelector("#pp-cancel").addEventListener("click", openPetSheet);
   sheet.querySelector("#pp-save").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
-    if (!strokes.some((st) => !st.erase)) {
+    if (!strokes.some((st) => st.fill || !st.erase)) {
       toast("Pinta algo primero", "brush", 2400);
       return;
     }

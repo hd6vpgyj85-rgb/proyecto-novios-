@@ -2730,15 +2730,26 @@
   .pp-custom { display: grid; place-items: center; overflow: hidden; background: conic-gradient(#ff4f8b, #ffd35a, #3fc9a0, #4da8f0, #9b6bf2, #ff4f8b); }
   .pp-custom.set { background: var(--pc); }
   .pp-custom input { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); opacity: 0; cursor: pointer; }
-  .pp-tools { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 14px; }
-  .pp-sizes { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); }
-  .pp-size { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border-radius: 10px; background: none; border: 0; }
+  .pp-view { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
+  .pp-view.easing { transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+  .pp-board[data-tool="fill"] #pp-canvas { cursor: cell; }
+  .pp-board.zoomed { box-shadow: inset 0 0 0 2px rgba(255, 143, 181, 0.45); }
+  .pp-zoomui { position: absolute; top: 10px; right: 10px; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 100px; background: rgba(20, 8, 38, 0.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.1); }
+  .pp-zbtn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: none; border: 0; color: #fff; }
+  .pp-zbtn .i { width: 16px; height: 16px; }
+  .pp-zbtn:disabled { opacity: .3; }
+  .pp-zval { min-width: 38px; height: 32px; padding: 0 4px; border-radius: 100px; background: none; border: 0; color: #fff; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pp-board.zoomed .pp-zval { background: rgba(255, 143, 181, 0.25); }
+  .pp-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-bottom: 14px; }
+  .pp-group { display: flex; gap: 3px; padding: 4px; border-radius: 15px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); }
+  .pp-size, .pp-mode, .pp-act { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border-radius: 11px; background: none; border: 0; color: var(--text); transition: background .2s, color .2s; }
   .pp-size i { display: block; width: var(--ps); height: var(--ps); border-radius: 50%; background: var(--text); }
   .pp-size.on { background: rgba(255, 255, 255, 0.14); }
-  .pp-tool { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 14px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--text); }
-  .pp-tool .i { width: 19px; height: 19px; }
-  .pp-tool.on { background: rgba(243, 106, 120, 0.2); border-color: var(--coral-pink); }
-  .pp-tool:disabled { opacity: .35; }
+  .pp-mode .i, .pp-act .i { width: 19px; height: 19px; }
+  .pp-mode.on { background: var(--sunset-h); color: #fff; }
+  .pp-mode.on .i { color: #fff; }
+  .pp-act:disabled { opacity: .35; }
+  .pp-act.on { background: rgba(243, 106, 120, 0.22); color: var(--coral-pink); }
   .stk { display: block; width: 100%; height: 100%; overflow: visible; }
   .stk [class^="sk-"], .stk [class*=" sk-"] { transform-box: fill-box; }
   .stk.still, .stk.still * { animation: none !important; }

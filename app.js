@@ -4921,9 +4921,23 @@ const STICKER_ART = {
   globos: (id) => gPhoto(id, "globos", "sk-sway", 60, "", `${gSpark(166, 36, 0.7, "#FFE3EC")}${gSpark(34, 56, 0.55, "#FFFFFF", "sk-twinkle d2")}`),
   boleto: (id) => gPhoto(id, "boleto", "sk-float", 60, "", `${gSpark(168, 48, 0.7, "#FFE7A8", "sk-spark")}${gSpark(30, 140, 0.55, "#FFFFFF", "sk-spark d2")}${gSpark(150, 150, 0.45, "#FFE7A8", "sk-spark d3")}`),
   lunita: (id) => gPhoto(id, "lunita", "sk-float", 60, "", `${gSpark(158, 46, 0.7, "#FFE7A8", "sk-spark")}${gSpark(170, 120, 0.5, "#FFFFFF", "sk-spark d2")}${gSpark(40, 40, 0.5, "#FFFFFF", "sk-spark d3")}`),
-  fuegos: (id) => gPhoto(id, "fuegos", "sk-burst", 62, "", `${gSpark(28, 108, 0.6, "#FFFFFF", "sk-spark")}${gSpark(174, 100, 0.55, "#FFE7A8", "sk-spark d2")}${gSpark(100, 84, 0.5, "#FFFFFF", "sk-spark d3")}`),
+  fuegos: (id) => {
+    const bursts = [["a", 99.3, 118.6, 0], ["b", 159.7, 143.1, 1.4], ["c", 40.1, 140.5, 2.8]];
+    const defs = `${gBlurs(id)}${gLin(id + "fwt", 0, 0, 0, 1, [[0, "#FFE7A8", 0.95], [1, "#FF9A3C", 0]])}${gRad(id + "fwf", "50%", "50%", "50%", [[0, "#FFFFFF", 1], [0.4, "#FFE3A0", 0.55], [1, "#FFB347", 0]])}`;
+    const parts = bursts.map(([k, cx, cy, d]) => {
+      const dl = d ? `animation-delay:-${(4.2 - d).toFixed(1)}s;` : "";
+      const rise = Math.round(cy - 176);
+      return `<g transform="translate(${cx} 176)"><g class="fw-rocket" style="--rise:${rise}px;${dl}"><rect x="-1.4" y="2" width="2.8" height="30" rx="1.4" fill="url(#${id}fwt)"/><circle r="6" fill="#FFD27A" opacity=".35"/><circle r="3" fill="#FFF1C2"/></g></g><circle class="fw-flash" cx="${cx}" cy="${cy}" r="30" fill="url(#${id}fwf)" style="transform-origin:${cx}px ${cy}px;${dl}"/><g class="fw-burst" style="transform-origin:${cx}px ${cy}px;${dl}"><image href="./icons/gifts/real/fuegos${k}.webp" x="0" y="0" width="200" height="200"/></g>`;
+    }).join("");
+    return `<defs>${defs}</defs>${parts}`;
+  },
   avion: (id) => gPhoto(id, "avion", "sk-fly", 62, "", `${gSpark(40, 120, 0.5, "#FFFFFF", "sk-spark")}${gSpark(166, 100, 0.5, "#FFFFFF", "sk-spark d2")}`),
-  estrella: (id) => gPhoto(id, "estrella", "sk-fly", 62, "", `${gSpark(40, 70, 0.55, "#FFE7A8", "sk-spark")}${gSpark(160, 140, 0.5, "#FFFFFF", "sk-spark d2")}`),
+  estrella: (id) => {
+    const hx = 143.7, hy = 110, ang = 157.5;
+    const defs = `${gBlurs(id)}${gLin(id + "mfa", 0, 0, 1, 0, [[0, "#FFFFFF", 1], [0.2, "#FFE08A", 0.95], [0.55, "#FF8A1E", 0.7], [1, "#E8350E", 0]])}${gLin(id + "mfb", 0, 0, 1, 0, [[0, "#FFD27A", 0.9], [0.5, "#FF4B14", 0.6], [1, "#9E1208", 0]])}${gRad(id + "mfh", "50%", "50%", "50%", [[0, "#FFFFFF", 0.9], [0.3, "#FFE08A", 0.65], [0.65, "#FF7A1A", 0.32], [1, "#FF3D00", 0]])}`;
+    const embers = [[44, -10, 0], [56, 8, 0.5], [38, 14, 1.0], [66, -4, 1.4], [50, -16, 1.9], [60, 16, 2.3]].map(([ex, ey, dl]) => `<circle class="mt-ember" cx="14" cy="0" r="1.7" fill="#FFC46B" style="--ex:${ex}px;--ey:${ey}px;animation-delay:${dl}s"/>`).join("");
+    return `<defs>${defs}</defs><g class="mt-fly"><g class="mt-fire"><circle cx="${hx}" cy="${hy}" r="34" fill="url(#${id}mfh)" class="mt-heat"/></g><image href="./icons/gifts/real/estrella.webp" x="0" y="0" width="200" height="200"/><g class="mt-fire" transform="translate(${hx} ${hy})"><circle r="24" fill="url(#${id}mfh)" opacity=".55" class="mt-heat"/><g transform="rotate(${ang})"><path class="mt-flame" d="M8 -14 Q40 -24 88 0 Q40 24 8 14 Z" fill="url(#${id}mfb)" filter="url(#${id}b2)"/><path class="mt-flame f2" d="M8 -10 Q32 -15 66 0 Q32 15 8 10 Z" fill="url(#${id}mfa)" filter="url(#${id}b1)"/><path class="mt-flame f3" d="M8 -5 Q22 -7 40 0 Q22 7 8 5 Z" fill="#FFFFFF" opacity=".9" filter="url(#${id}b1)"/>${embers}</g></g></g>`;
+  },
   gatito: (id) => gPhoto(id, "gatito", "sk-bob", 60, "", `${gSpark(168, 40, 0.65, "#FFE3EC")}${gSpark(32, 70, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
   perrito: (id) => gPhoto(id, "perrito", "sk-bob", 60, "", `${gSpark(168, 40, 0.65, "#FFE3EC")}${gSpark(32, 70, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
   panda: (id) => gPhoto(id, "panda", "sk-bob", 60, "", `${gSpark(168, 40, 0.65, "#FFE3EC")}${gSpark(32, 70, 0.5, "#FFFFFF", "sk-twinkle d2")}`),

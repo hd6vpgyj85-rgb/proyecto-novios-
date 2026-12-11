@@ -4280,18 +4280,34 @@ setInterval(() => {
 }, 60000);
 
 const STICKERS = [
-  { key: "corazon", name: "Corazón con listón", a: "un corazón con listón", streak: 3, color: "#F23CA6" },
-  { key: "rosa", name: "Rosa", a: "una rosa", streak: 7, color: "#E8192E" },
-  { key: "carta", name: "Carta de amor", a: "una carta de amor", streak: 10, color: "#F08CB0" },
-  { key: "regalo", name: "Caja de regalo", a: "una caja de regalo", streak: 14, color: "#FFB020" },
-  { key: "pastel", name: "Pastel", a: "un pastel", streak: 21, color: "#FF6F7E" },
-  { key: "ramo", name: "Ramo de flores", a: "un ramo de flores", streak: 30, color: "#EE4D8F" },
-  { key: "champana", name: "Champaña", a: "una champaña", streak: 45, color: "#E0A92E" },
-  { key: "anillo", name: "Anillo", a: "un anillo", streak: 60, color: "#4FB2F2" },
-  { key: "diamante", name: "Diamante", a: "un diamante", streak: 100, color: "#3AA6F0" },
-  { key: "osito", name: "Osito de peluche", a: "un osito de peluche", streak: 150, color: "#C88A52", plush: true },
-  { key: "pato", name: "Patito de peluche", a: "un patito de peluche", streak: 200, color: "#FFD52E", plush: true },
-  { key: "conejo", name: "Conejita de peluche", a: "una conejita de peluche", streak: 365, color: "#FF8AB4", plush: true }
+  { key: "corazon", name: "Corazón con listón", a: "un corazón con listón", streak: 3, color: "#F23CA6", cat: "amor" },
+  { key: "helado", name: "Helado", a: "un helado", streak: 5, color: "#FF8FB1", cat: "comida" },
+  { key: "rosa", name: "Rosa", a: "una rosa", streak: 7, color: "#E8192E", cat: "amor" },
+  { key: "carta", name: "Carta de amor", a: "una carta de amor", streak: 10, color: "#F08CB0", cat: "amor" },
+  { key: "palomitas", name: "Palomitas", a: "unas palomitas", streak: 12, color: "#F25C54", cat: "comida" },
+  { key: "regalo", name: "Caja de regalo", a: "una caja de regalo", streak: 14, color: "#FFB020", cat: "amor" },
+  { key: "taza", name: "Café", a: "un café", streak: 17, color: "#B5651D", cat: "comida" },
+  { key: "pastel", name: "Pastel", a: "un pastel", streak: 21, color: "#FF6F7E", cat: "comida" },
+  { key: "pizza", name: "Pizza", a: "una pizza", streak: 25, color: "#F5A623", cat: "comida" },
+  { key: "ramo", name: "Ramo de flores", a: "un ramo de flores", streak: 30, color: "#EE4D8F", cat: "amor" },
+  { key: "tacos", name: "Tacos", a: "unos tacos", streak: 35, color: "#8BC34A", cat: "comida" },
+  { key: "globos", name: "Globos", a: "unos globos", streak: 40, color: "#FF4D6D", cat: "ocasion" },
+  { key: "champana", name: "Champaña", a: "una champaña", streak: 45, color: "#E0A92E", cat: "ocasion" },
+  { key: "sushi", name: "Sushi", a: "un sushi", streak: 50, color: "#FF7F50", cat: "comida" },
+  { key: "boleto", name: "Boleto de cine", a: "un boleto de cine", streak: 55, color: "#C0143C", cat: "ocasion" },
+  { key: "anillo", name: "Anillo", a: "un anillo", streak: 60, color: "#4FB2F2", cat: "amor" },
+  { key: "lunita", name: "Luna", a: "una luna", streak: 75, color: "#FFD166", cat: "ocasion" },
+  { key: "fuegos", name: "Fuegos artificiales", a: "unos fuegos artificiales", streak: 90, color: "#B565F7", cat: "ocasion" },
+  { key: "diamante", name: "Diamante", a: "un diamante", streak: 100, color: "#3AA6F0", cat: "amor" },
+  { key: "avion", name: "Avión", a: "un avión", streak: 120, color: "#4FB2F2", cat: "ocasion" },
+  { key: "osito", name: "Osito de peluche", a: "un osito de peluche", streak: 150, color: "#C88A52", plush: true, cat: "peluche" },
+  { key: "estrella", name: "Estrella fugaz", a: "una estrella fugaz", streak: 180, color: "#FFC83D", cat: "ocasion" },
+  { key: "pato", name: "Patito de peluche", a: "un patito de peluche", streak: 200, color: "#FFD52E", plush: true, cat: "peluche" },
+  { key: "gatito", name: "Gatito de peluche", a: "un gatito de peluche", streak: 250, color: "#F0A04B", plush: true, cat: "peluche" },
+  { key: "perrito", name: "Perrito de peluche", a: "un perrito de peluche", streak: 300, color: "#D9A066", plush: true, cat: "peluche" },
+  { key: "conejo", name: "Conejita de peluche", a: "una conejita de peluche", streak: 365, color: "#FF8AB4", plush: true, cat: "peluche" },
+  { key: "panda", name: "Osito panda de peluche", a: "un osito panda de peluche", streak: 450, color: "#9AA0A6", plush: true, cat: "peluche" },
+  { key: "zorrito", name: "Zorrito de peluche", a: "un zorrito de peluche", streak: 500, color: "#F26B21", plush: true, cat: "peluche" }
 ];
 
 const STICKER_BY_KEY = Object.fromEntries(STICKERS.map((s) => [s.key, s]));
@@ -4898,6 +4914,22 @@ const STICKER_ART = {
   pastel: (id) => gPhoto(id, "pastel", "sk-cake", 59, [[66.8, 27.9], [100, 24.7], [133.2, 27.9]].map(([x, y], i) => `<circle class="sk-glow" cx="${x}" cy="${y}" r="15" fill="url(#${id}fg)" style="animation-delay:${i * 0.4}s"/>`).join(""), `${gSpark(172, 70, 0.7, "#FFE7A8")}${gSpark(26, 96, 0.55, "#FFFFFF", "sk-twinkle d2")}`, gRad(id + "fg", "50%", "50%", "50%", [[0, "#FFD678", 0.75], [0.45, "#FFAA3C", 0.28], [1, "#FF9628", 0]])),
   ramo: (id) => gPhoto(id, "ramo", "sk-sway", 50, "", `${gSpark(170, 44, 0.75, "#FFE3EC")}${gSpark(30, 60, 0.6, "#FFFFFF", "sk-twinkle d2")}${gSpark(166, 136, 0.5, "#FFFFFF", "sk-twinkle d3")}`),
   champana: (id) => gPhoto(id, "champana", "sk-float", 43, [[138, 50, 1.5, 0], [146, 52, 1.1, 0.8], [142, 48, 1.3, 1.6]].map(([x, y, r, d]) => `<circle class="sk-fizz" cx="${x}" cy="${y}" r="${r}" fill="#FFF6D8" style="animation-delay:${d}s"/>`).join(""), `${gSpark(40, 40, 0.75, "#FFE7A8")}${gSpark(120, 26, 0.55, "#FFFFFF", "sk-twinkle d2")}`),
+  helado: (id) => gPhoto(id, "helado", "sk-bob", 57, "", `${gSpark(158, 40, 0.7, "#FFE3EC")}${gSpark(40, 70, 0.55, "#FFFFFF", "sk-twinkle d2")}`),
+  pizza: (id) => gPhoto(id, "pizza", "sk-bob", 62, "", `${gSpark(170, 56, 0.65, "#FFE7A8")}${gSpark(30, 70, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
+  tacos: (id) => gPhoto(id, "tacos", "sk-bob", 60, "", `${gSpark(166, 40, 0.65, "#FFF3C4")}${gSpark(34, 60, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
+  sushi: (id) => gPhoto(id, "sushi", "sk-bob", 62, "", `${gSpark(166, 82, 0.6, "#FFFFFF")}${gSpark(36, 96, 0.5, "#FFE7A8", "sk-twinkle d2")}`),
+  palomitas: (id) => gPhoto(id, "palomitas", "sk-bob", 60, [[84, 30, -8, ""], [114, 26, 7, " d2"], [98, 34, 3, " d3"]].map(([x, y, px, d]) => `<circle class="sk-kernel${d}" style="--px:${px}px" cx="${x}" cy="${y}" r="5" fill="#FFF6D8" stroke="#F0D9A0" stroke-width="1"/>`).join(""), `${gSpark(166, 60, 0.6, "#FFE7A8")}${gSpark(34, 84, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
+  taza: (id) => gPhoto(id, "taza", "sk-bob", 60, "", [[88, 70, ""], [102, 74, " d2"], [116, 70, " d3"]].map(([x, y, d]) => `<path class="sk-steam${d}" d="M${x} ${y} q-6 -8 0 -16 q6 -8 0 -16" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity=".7" filter="url(#${id}b2)"/>`).join("")),
+  globos: (id) => gPhoto(id, "globos", "sk-sway", 60, "", `${gSpark(166, 36, 0.7, "#FFE3EC")}${gSpark(34, 56, 0.55, "#FFFFFF", "sk-twinkle d2")}`),
+  boleto: (id) => gPhoto(id, "boleto", "sk-float", 60, "", `${gSpark(168, 48, 0.7, "#FFE7A8", "sk-spark")}${gSpark(30, 140, 0.55, "#FFFFFF", "sk-spark d2")}${gSpark(150, 150, 0.45, "#FFE7A8", "sk-spark d3")}`),
+  lunita: (id) => gPhoto(id, "lunita", "sk-float", 60, "", `${gSpark(158, 46, 0.7, "#FFE7A8", "sk-spark")}${gSpark(170, 120, 0.5, "#FFFFFF", "sk-spark d2")}${gSpark(40, 40, 0.5, "#FFFFFF", "sk-spark d3")}`),
+  fuegos: (id) => gPhoto(id, "fuegos", "sk-burst", 62, "", `${gSpark(30, 40, 0.6, "#FFFFFF", "sk-spark")}${gSpark(176, 40, 0.55, "#FFE7A8", "sk-spark d2")}${gSpark(100, 20, 0.5, "#FFFFFF", "sk-spark d3")}`),
+  avion: (id) => gPhoto(id, "avion", "sk-fly", 62, "", `${gSpark(40, 120, 0.5, "#FFFFFF", "sk-spark")}${gSpark(166, 100, 0.5, "#FFFFFF", "sk-spark d2")}`),
+  estrella: (id) => gPhoto(id, "estrella", "sk-fly", 62, "", `${gSpark(40, 70, 0.55, "#FFE7A8", "sk-spark")}${gSpark(160, 140, 0.5, "#FFFFFF", "sk-spark d2")}`),
+  gatito: (id) => gPhoto(id, "gatito", "sk-bob", 60, "", `${gSpark(168, 40, 0.65, "#FFE3EC")}${gSpark(32, 70, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
+  perrito: (id) => gPhoto(id, "perrito", "sk-bob", 60, "", `${gSpark(168, 40, 0.65, "#FFE3EC")}${gSpark(32, 70, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
+  panda: (id) => gPhoto(id, "panda", "sk-bob", 60, "", `${gSpark(168, 40, 0.65, "#FFE3EC")}${gSpark(32, 70, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
+  zorrito: (id) => gPhoto(id, "zorrito", "sk-bob", 60, "", `${gSpark(168, 40, 0.65, "#FFE3EC")}${gSpark(32, 70, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
   anillo: (id) => g3Cached("anillo", (k) => {
     const view = g3View(0.78, 0.24);
     const S = 52, ox = 100, oy = 124;
@@ -5803,7 +5835,7 @@ function giftStreakHtml() {
 
 function giftCardsHtml() {
   const tab = giftState.tab;
-  const list = STICKERS.filter((s) => (tab === "mine" ? giftOwned(s.key) : tab === "plush" ? s.plush : true));
+  const list = STICKERS.filter((s) => (tab === "mine" ? giftOwned(s.key) : tab === "all" ? true : tab === "plush" ? s.plush : s.cat === tab));
   if (!list.length) {
     return `<div class="gf-empty">${tab === "mine" ? "Aún no desbloquean ninguno. Lleven 3 días de racha para el primero." : "No hay regalos aquí todavía."}</div>`;
   }
@@ -5854,7 +5886,9 @@ function giftsSheetHtml() {
       ${giftStreakHtml()}
       <div class="gf-tabs" role="tablist">
         <button role="tab" data-tab="all" class="${tab === "all" ? "on" : ""}">Todos</button>
-        <button role="tab" data-tab="mine" class="${tab === "mine" ? "on" : ""}">Desbloqueados <span>${owned}</span></button>
+        <button role="tab" data-tab="mine" class="${tab === "mine" ? "on" : ""}">Míos <span>${owned}</span></button>
+        <button role="tab" data-tab="comida" class="${tab === "comida" ? "on" : ""}">Comida</button>
+        <button role="tab" data-tab="ocasion" class="${tab === "ocasion" ? "on" : ""}">Ocasiones</button>
         <button role="tab" data-tab="plush" class="${tab === "plush" ? "on" : ""}">Peluches <span>${plushCount}</span></button>
       </div>
       <div class="gf-grid">${giftCardsHtml()}</div>

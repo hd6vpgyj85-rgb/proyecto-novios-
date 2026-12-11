@@ -21,6 +21,14 @@
     ["perrito", "Perrito de peluche"], ["panda", "Osito panda de peluche"], ["zorrito", "Zorrito de peluche"]
   ];
   const STICKER_NAME = Object.fromEntries(STICKERS);
+  const STICKER_GROUPS = [
+    ["Clásicos", ["corazon", "rosa", "carta", "regalo", "pastel", "ramo", "champana", "anillo", "diamante"]],
+    ["Comida", ["helado", "palomitas", "taza", "tacos", "sushi"]],
+    ["Ocasiones", ["globos", "boleto", "lunita", "fuegos", "avion", "estrella"]],
+    ["Peluches", ["osito", "pato", "conejo", "gatito", "perrito", "panda", "zorrito"]]
+  ];
+  const stickerOptions = (sel) => `<option value="random"${sel === "random" ? " selected" : ""}>${esc(STICKER_NAME.random)}</option>` +
+    STICKER_GROUPS.map(([g, keys]) => `<optgroup label="${esc(g)}">${keys.map((k) => `<option value="${k}"${k === sel ? " selected" : ""}>${esc(STICKER_NAME[k])}</option>`).join("")}</optgroup>`).join("");
 
   const ICONS = {
     heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
@@ -819,7 +827,7 @@
       <p>Les aparece una caja sorpresa para abrir. El regalo queda desbloqueado para mandarlo en el chat y marcar lugares en su mapa.</p>
       <div class="field">
         <label for="gv-sticker">Regalo</label>
-        <select id="gv-sticker" class="plain">${STICKERS.map(([k, n]) => `<option value="${k}"${k === "corazon" ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <select id="gv-sticker" class="plain">${stickerOptions("corazon")}</select>
       </div>
       ${fixed ? "" : `<div class="field">
         <label for="gv-to">Para</label>
@@ -955,7 +963,7 @@
       <p>Crea un código por peluche. Grábalo en su etiqueta NFC como enlace: al acercar el teléfono se abre la app y desbloquea el regalo.</p>
       <div class="field">
         <label for="gc-sticker">Regalo que desbloquea</label>
-        <select id="gc-sticker" class="plain">${STICKERS.map(([k, n]) => `<option value="${k}"${k === "osito" ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <select id="gc-sticker" class="plain">${stickerOptions("osito")}</select>
       </div>
       <div class="field two">
         <div><label for="gc-count">Cantidad</label><input id="gc-count" class="plain" type="number" inputmode="numeric" min="1" max="500" value="10"></div>

@@ -15,7 +15,7 @@
   const STICKERS = [
     ["random", "Aleatorio"], ["corazon", "Corazón con listón"], ["rosa", "Rosa"], ["carta", "Carta de amor"], ["regalo", "Caja de regalo"],
     ["pastel", "Pastel"], ["ramo", "Ramo de flores"], ["champana", "Champaña"], ["anillo", "Anillo"], ["diamante", "Diamante"],
-    ["helado", "Helado"], ["palomitas", "Palomitas"], ["taza", "Café"], ["pizza", "Pizza"], ["tacos", "Tacos"], ["sushi", "Sushi"],
+    ["helado", "Helado"], ["palomitas", "Palomitas"], ["taza", "Café"], ["tacos", "Tacos"], ["sushi", "Sushi"],
     ["globos", "Globos"], ["boleto", "Boleto de cine"], ["lunita", "Luna"], ["fuegos", "Fuegos artificiales"], ["avion", "Avión"], ["estrella", "Estrella fugaz"],
     ["osito", "Osito de peluche"], ["pato", "Patito de peluche"], ["conejo", "Conejita de peluche"], ["gatito", "Gatito de peluche"],
     ["perrito", "Perrito de peluche"], ["panda", "Osito panda de peluche"], ["zorrito", "Zorrito de peluche"]

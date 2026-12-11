@@ -4288,7 +4288,6 @@ const STICKERS = [
   { key: "regalo", name: "Caja de regalo", a: "una caja de regalo", streak: 14, color: "#FFB020", cat: "amor" },
   { key: "taza", name: "Café", a: "un café", streak: 17, color: "#B5651D", cat: "comida" },
   { key: "pastel", name: "Pastel", a: "un pastel", streak: 21, color: "#FF6F7E", cat: "comida" },
-  { key: "pizza", name: "Pizza", a: "una pizza", streak: 25, color: "#F5A623", cat: "comida" },
   { key: "ramo", name: "Ramo de flores", a: "un ramo de flores", streak: 30, color: "#EE4D8F", cat: "amor" },
   { key: "tacos", name: "Tacos", a: "unos tacos", streak: 35, color: "#8BC34A", cat: "comida" },
   { key: "globos", name: "Globos", a: "unos globos", streak: 40, color: "#FF4D6D", cat: "ocasion" },
@@ -4311,7 +4310,7 @@ const STICKERS = [
 ];
 
 const STICKER_BY_KEY = Object.fromEntries(STICKERS.map((s) => [s.key, s]));
-const STICKER_ALIAS = { globo: "corazon", cafe: "pastel", cupcake: "pastel", luna: "diamante" };
+const STICKER_ALIAS = { globo: "corazon", cafe: "pastel", cupcake: "pastel", luna: "diamante", pizza: "tacos" };
 let stickerUid = 0;
 
 function stickerKey(key) {
@@ -4915,7 +4914,6 @@ const STICKER_ART = {
   ramo: (id) => gPhoto(id, "ramo", "sk-sway", 50, "", `${gSpark(170, 44, 0.75, "#FFE3EC")}${gSpark(30, 60, 0.6, "#FFFFFF", "sk-twinkle d2")}${gSpark(166, 136, 0.5, "#FFFFFF", "sk-twinkle d3")}`),
   champana: (id) => gPhoto(id, "champana", "sk-float", 43, [[138, 50, 1.5, 0], [146, 52, 1.1, 0.8], [142, 48, 1.3, 1.6]].map(([x, y, r, d]) => `<circle class="sk-fizz" cx="${x}" cy="${y}" r="${r}" fill="#FFF6D8" style="animation-delay:${d}s"/>`).join(""), `${gSpark(40, 40, 0.75, "#FFE7A8")}${gSpark(120, 26, 0.55, "#FFFFFF", "sk-twinkle d2")}`),
   helado: (id) => gPhoto(id, "helado", "sk-bob", 57, "", `${gSpark(158, 40, 0.7, "#FFE3EC")}${gSpark(40, 70, 0.55, "#FFFFFF", "sk-twinkle d2")}`),
-  pizza: (id) => gPhoto(id, "pizza", "sk-bob", 60, "", `${gSpark(182, 30, 0.65, "#FFE7A8")}${gSpark(16, 60, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
   tacos: (id) => gPhoto(id, "tacos", "sk-bob", 60, "", `${gSpark(166, 40, 0.65, "#FFF3C4")}${gSpark(34, 60, 0.5, "#FFFFFF", "sk-twinkle d2")}`),
   sushi: (id) => gPhoto(id, "sushi", "sk-bob", 62, "", `${gSpark(166, 82, 0.6, "#FFFFFF")}${gSpark(36, 96, 0.5, "#FFE7A8", "sk-twinkle d2")}`),
   palomitas: (id) => gPhoto(id, "palomitas", "sk-bob", 60, [[84, 30, -8, ""], [114, 26, 7, " d2"], [98, 34, 3, " d3"]].map(([x, y, px, d]) => `<circle class="sk-kernel${d}" style="--px:${px}px" cx="${x}" cy="${y}" r="5" fill="#FFF6D8" stroke="#F0D9A0" stroke-width="1"/>`).join(""), `${gSpark(166, 60, 0.6, "#FFE7A8")}${gSpark(34, 84, 0.5, "#FFFFFF", "sk-twinkle d2")}`),

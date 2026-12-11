@@ -13,9 +13,12 @@
   ];
   const KIND = Object.fromEntries(KINDS.map((k) => [k.key, k]));
   const STICKERS = [
-    ["random", "Aleatorio"], ["osito", "Osito de peluche"], ["pato", "Patito de peluche"], ["conejo", "Conejita de peluche"],
-    ["corazon", "Corazón con listón"], ["rosa", "Rosa"], ["carta", "Carta de amor"], ["regalo", "Caja de regalo"],
-    ["pastel", "Pastel"], ["ramo", "Ramo de flores"], ["champana", "Champaña"], ["anillo", "Anillo"], ["diamante", "Diamante"]
+    ["random", "Aleatorio"], ["corazon", "Corazón con listón"], ["rosa", "Rosa"], ["carta", "Carta de amor"], ["regalo", "Caja de regalo"],
+    ["pastel", "Pastel"], ["ramo", "Ramo de flores"], ["champana", "Champaña"], ["anillo", "Anillo"], ["diamante", "Diamante"],
+    ["helado", "Helado"], ["palomitas", "Palomitas"], ["taza", "Café"], ["pizza", "Pizza"], ["tacos", "Tacos"], ["sushi", "Sushi"],
+    ["globos", "Globos"], ["boleto", "Boleto de cine"], ["lunita", "Luna"], ["fuegos", "Fuegos artificiales"], ["avion", "Avión"], ["estrella", "Estrella fugaz"],
+    ["osito", "Osito de peluche"], ["pato", "Patito de peluche"], ["conejo", "Conejita de peluche"], ["gatito", "Gatito de peluche"],
+    ["perrito", "Perrito de peluche"], ["panda", "Osito panda de peluche"], ["zorrito", "Zorrito de peluche"]
   ];
   const STICKER_NAME = Object.fromEntries(STICKERS);
 

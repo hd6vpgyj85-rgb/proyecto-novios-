@@ -386,10 +386,14 @@ async function petPush(deviceId) {
   }
 }
 
-const STICKER_NAMES = {
+const STICKER_NAMES: Record<string, string> = {
   corazon: "un corazón con listón", rosa: "una rosa", carta: "una carta de amor", regalo: "una caja de regalo",
   pastel: "un pastel", ramo: "un ramo de flores", champana: "una champaña", anillo: "un anillo",
-  diamante: "un diamante", osito: "un osito de peluche", pato: "un patito de peluche", conejo: "una conejita de peluche"
+  diamante: "un diamante", osito: "un osito de peluche", pato: "un patito de peluche", conejo: "una conejita de peluche",
+  helado: "un helado", palomitas: "unas palomitas", taza: "un café", pizza: "una pizza", tacos: "unos tacos", sushi: "un sushi",
+  globos: "unos globos", boleto: "un boleto de cine", lunita: "una luna", fuegos: "unos fuegos artificiales", avion: "un avión",
+  estrella: "una estrella fugaz", gatito: "un gatito de peluche", perrito: "un perrito de peluche",
+  panda: "un osito panda de peluche", zorrito: "un zorrito de peluche"
 };
 
 async function giftPush(giftId) {

@@ -540,8 +540,11 @@ drop function if exists public.gift_boxes(uuid);
 
 create or replace function public.gift_catalog() returns table(key text, streak integer)
 language sql immutable set search_path = public as $$
-  values ('corazon', 3), ('rosa', 7), ('carta', 10), ('regalo', 14), ('pastel', 21), ('ramo', 30),
-         ('champana', 45), ('anillo', 60), ('diamante', 100), ('osito', 150), ('pato', 200), ('conejo', 365)
+  values ('corazon', 3), ('helado', 5), ('rosa', 7), ('carta', 10), ('palomitas', 12), ('regalo', 14), ('taza', 17),
+         ('pastel', 21), ('pizza', 25), ('ramo', 30), ('tacos', 35), ('globos', 40), ('champana', 45), ('sushi', 50),
+         ('boleto', 55), ('anillo', 60), ('lunita', 75), ('fuegos', 90), ('diamante', 100), ('avion', 120),
+         ('osito', 150), ('estrella', 180), ('pato', 200), ('gatito', 250), ('perrito', 300), ('conejo', 365),
+         ('panda', 450), ('zorrito', 500)
 $$;
 
 create or replace function public.random_sticker() returns text

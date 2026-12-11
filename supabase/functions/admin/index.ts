@@ -464,7 +464,7 @@ async function cleanUnused() {
   return { ok: true, files: real.length, bytes: real.reduce((a, f) => a + f.size, 0) };
 }
 
-const STICKER_KEYS = ["corazon", "rosa", "carta", "regalo", "pastel", "ramo", "champana", "anillo", "diamante", "osito", "pato", "conejo"];
+const STICKER_KEYS = ["corazon", "rosa", "carta", "regalo", "pastel", "ramo", "champana", "anillo", "diamante", "osito", "pato", "conejo", "helado", "palomitas", "taza", "pizza", "tacos", "sushi", "globos", "boleto", "lunita", "fuegos", "avion", "estrella", "gatito", "perrito", "panda", "zorrito"];
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function newGiftCode() {

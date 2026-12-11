@@ -2640,6 +2640,19 @@
   .stk-regalo .sk-bow { transform-origin: 50% 90%; animation: skBow 2.6s ease-in-out infinite; }
   .stk-pastel .sk-cake { transform-origin: 50% 100%; animation: skBreath 3.4s ease-in-out infinite; }
   .stk-pastel .sk-glow { transform-origin: center; animation: skGlow 1.8s ease-in-out infinite; }
+  .stk .sk-steam { transform-box: fill-box; transform-origin: 50% 100%; animation: skSteam 2.6s ease-out infinite; }
+  .stk .sk-steam.d2 { animation-delay: .9s; }
+  .stk .sk-steam.d3 { animation-delay: 1.7s; }
+  .stk .sk-kernel { transform-box: fill-box; transform-origin: center; animation: skPop 2.4s ease-out infinite; }
+  .stk .sk-kernel.d2 { animation-delay: .8s; }
+  .stk .sk-kernel.d3 { animation-delay: 1.6s; }
+  .stk-fuegos .sk-burst { transform-origin: 50% 50%; animation: skBurst 1.8s ease-in-out infinite; }
+  .stk-avion .sk-fly, .stk-estrella .sk-fly { animation: skFly 3s ease-in-out infinite; }
+  .stk .sk-spark { transform-box: fill-box; transform-origin: center; animation: skSpark 1.8s ease-in-out infinite; }
+  .stk .sk-spark.d2 { animation-delay: .6s; }
+  .stk .sk-spark.d3 { animation-delay: 1.2s; }
+  .stk-boleto .sk-shadow, .stk-lunita .sk-shadow, .stk-estrella .sk-shadow, .stk-fuegos .sk-shadow, .stk-avion .sk-shadow, .stk-globos .sk-shadow { animation: skShadowF 3.2s ease-in-out infinite; }
+  .stk-helado .sk-shadow, .stk-palomitas .sk-shadow, .stk-taza .sk-shadow, .stk-pizza .sk-shadow, .stk-tacos .sk-shadow, .stk-sushi .sk-shadow, .stk-gatito .sk-shadow, .stk-perrito .sk-shadow, .stk-panda .sk-shadow, .stk-zorrito .sk-shadow { animation: skShadowB 2.8s ease-in-out infinite; }
   .stk-champana .sk-fizz { animation: skFizz 2.4s ease-in infinite; }
   .stk-champana .sk-shadow { animation: skShadowF 3.2s ease-in-out infinite; }
   .stk-anillo .sk-gem { transform-origin: 50% 100%; animation: skGem 3.2s ease-in-out infinite; }
@@ -2669,6 +2682,11 @@
   @keyframes skHop { 0%, 100% { transform: translateY(0) scale(1, 1); } 10% { transform: translateY(0) scale(1.06, .92); } 24% { transform: translateY(-14px) scale(.96, 1.05); } 38% { transform: translateY(0) scale(1.04, .95); } 48% { transform: translateY(0) scale(1); } }
   @keyframes skLid { 0%, 14%, 46%, 100% { transform: translateY(0) rotate(0); } 24% { transform: translateY(-14px) rotate(-7deg); } 34% { transform: translateY(-4px) rotate(2deg); } }
   @keyframes skBow { 0%, 100% { transform: scale(1) rotate(0); } 25% { transform: scale(1.08) rotate(-4deg); } 50% { transform: scale(.97) rotate(3deg); } }
+  @keyframes skSteam { 0% { transform: translateY(6px) scaleX(.9); opacity: 0; } 25% { opacity: .75; } 100% { transform: translateY(-26px) scaleX(1.25); opacity: 0; } }
+  @keyframes skPop { 0% { transform: translate(0, 0) scale(.4); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(var(--px, 6px), -34px) rotate(160deg) scale(1); opacity: 0; } }
+  @keyframes skBurst { 0%, 100% { transform: scale(.96); opacity: .92; } 50% { transform: scale(1.05); opacity: 1; } }
+  @keyframes skFly { 0%, 100% { transform: translate(-3px, 3px) rotate(-1.5deg); } 50% { transform: translate(3px, -3px) rotate(1.5deg); } }
+  @keyframes skSpark { 0%, 100% { opacity: .25; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.15); } }
   @keyframes skFizz { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(-34px); opacity: 0; } }
   @keyframes skGlow { 0%, 100% { opacity: .6; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.12); } }
   @keyframes skGem { 0%, 100% { transform: translateY(0); filter: brightness(1); } 50% { transform: translateY(-3px); filter: brightness(1.18); } }
@@ -2731,8 +2749,9 @@
   .gf-streak-bar { display: block; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); overflow: hidden; margin-top: 2px; }
   .gf-streak-bar i { display: block; height: 100%; border-radius: 6px; background: var(--sunset-h); transition: width .8s var(--spring); }
 
-  .gf-tabs { display: flex; gap: 4px; margin: 18px 0 12px; padding: 4px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); }
-  .gf-tabs button { flex: 1 1 auto; height: 36px; padding: 0 8px; border-radius: 12px; background: none; color: var(--muted); font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; transition: background .25s, color .25s; }
+  .gf-tabs { display: flex; gap: 4px; margin: 18px 0 12px; padding: 4px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); overflow-x: auto; scrollbar-width: none; }
+  .gf-tabs::-webkit-scrollbar { display: none; }
+  .gf-tabs button { flex: 1 0 auto; height: 36px; padding: 0 10px; border-radius: 12px; background: none; color: var(--muted); font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; transition: background .25s, color .25s; }
   .gf-tabs button span { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); }
   .gf-tabs button.on { background: rgba(255, 255, 255, 0.12); color: var(--text); }
   .gf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }

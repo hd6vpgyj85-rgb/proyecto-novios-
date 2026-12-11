@@ -2630,9 +2630,6 @@
   .stk .sk-bob { transform-origin: 50% 100%; animation: skBob 2.8s ease-in-out infinite; }
   .stk .sk-sway { transform-origin: 50% 100%; animation: skSway 3.6s ease-in-out infinite; }
   .stk-corazon .sk-beat { transform-origin: 50% 55%; animation: skBeat 1.5s ease-in-out infinite; }
-  .stk-rosa .sk-bud { transform-origin: 50% 100%; animation: skBreath 3.6s ease-in-out infinite; }
-  .stk-rosa .sk-leaf-r { transform-origin: 0% 60%; animation: skLeaf 3.6s ease-in-out infinite; }
-  .stk-rosa .sk-dew { transform-origin: center; animation: skDew 2.4s ease-in-out infinite; }
   .stk-carta .sk-flap { transform-origin: 50% 0%; animation: skFlap 5s ease-in-out infinite; }
   .stk-carta .sk-back-flap { transform-origin: 50% 100%; animation: skBackFlap 5s ease-in-out infinite; }
   .stk-carta .sk-seal { transform-origin: center; animation: skSeal 5s ease-in-out infinite; }
@@ -2642,14 +2639,9 @@
   .stk-regalo .sk-lid { transform-origin: 80% 100%; animation: skLid 2.6s cubic-bezier(.4, 0, .3, 1) infinite; }
   .stk-regalo .sk-bow { transform-origin: 50% 90%; animation: skBow 2.6s ease-in-out infinite; }
   .stk-pastel .sk-cake { transform-origin: 50% 100%; animation: skBreath 3.4s ease-in-out infinite; }
-  .stk-pastel .sk-flame { transform-origin: 50% 100%; animation: skFlame .9s ease-in-out infinite alternate; }
   .stk-pastel .sk-glow { transform-origin: center; animation: skGlow 1.8s ease-in-out infinite; }
-  .stk-ramo .sk-h1, .stk-ramo .sk-h2, .stk-ramo .sk-h3 { transform-origin: 50% 100%; animation: skNod 2.8s ease-in-out infinite; }
-  .stk-ramo .sk-h2 { animation-delay: .45s; }
-  .stk-ramo .sk-h3 { animation-delay: .9s; }
-  .stk-champana .sk-shake { transform-origin: 50% 90%; animation: skBottle 3.2s ease-in-out infinite; }
-  .stk-champana .sk-cork { transform-origin: center; animation: skCork 3.2s ease-out infinite; }
-  .stk-champana .sk-foam { transform-origin: 50% 100%; animation: skFoam 3.2s ease-out infinite; }
+  .stk-champana .sk-fizz { animation: skFizz 2.4s ease-in infinite; }
+  .stk-champana .sk-shadow { animation: skShadowF 3.2s ease-in-out infinite; }
   .stk-anillo .sk-gem { transform-origin: 50% 100%; animation: skGem 3.2s ease-in-out infinite; }
   .stk-diamante .sk-float { animation: skSpinY 4.4s ease-in-out infinite; }
   .stk-diamante .sk-f1 { animation: skFacet 2.2s ease-in-out infinite; }
@@ -2669,8 +2661,6 @@
   @keyframes skSway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
   @keyframes skBeat { 0%, 40%, 100% { transform: scale(1); } 12% { transform: scale(1.09); } 24% { transform: scale(.97); } 32% { transform: scale(1.05); } }
   @keyframes skBreath { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03, .98); } }
-  @keyframes skLeaf { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-8deg); } }
-  @keyframes skDew { 0%, 100% { opacity: .9; transform: scale(1); } 50% { opacity: .4; transform: scale(.7); } }
   @keyframes skFlap { 0%, 18% { transform: scaleY(1); } 28%, 78% { transform: scaleY(0); } 88%, 100% { transform: scaleY(1); } }
   @keyframes skBackFlap { 0%, 22% { transform: scaleY(0); } 30%, 78% { transform: scaleY(1); } 86%, 100% { transform: scaleY(0); } }
   @keyframes skSeal { 0%, 14% { transform: scale(1); opacity: 1; } 22%, 82% { transform: scale(.2); opacity: 0; } 90% { transform: scale(1.15); opacity: 1; } 96%, 100% { transform: scale(1); } }
@@ -2679,12 +2669,8 @@
   @keyframes skHop { 0%, 100% { transform: translateY(0) scale(1, 1); } 10% { transform: translateY(0) scale(1.06, .92); } 24% { transform: translateY(-14px) scale(.96, 1.05); } 38% { transform: translateY(0) scale(1.04, .95); } 48% { transform: translateY(0) scale(1); } }
   @keyframes skLid { 0%, 14%, 46%, 100% { transform: translateY(0) rotate(0); } 24% { transform: translateY(-14px) rotate(-7deg); } 34% { transform: translateY(-4px) rotate(2deg); } }
   @keyframes skBow { 0%, 100% { transform: scale(1) rotate(0); } 25% { transform: scale(1.08) rotate(-4deg); } 50% { transform: scale(.97) rotate(3deg); } }
-  @keyframes skFlame { from { transform: scale(.9, 1) rotate(-4deg); } to { transform: scale(1.08, 1.12) rotate(4deg); } }
+  @keyframes skFizz { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(-34px); opacity: 0; } }
   @keyframes skGlow { 0%, 100% { opacity: .6; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.12); } }
-  @keyframes skNod { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) scale(1.03); } }
-  @keyframes skBottle { 0%, 100% { transform: rotate(0); } 6% { transform: rotate(-5deg); } 12% { transform: rotate(5deg); } 18% { transform: rotate(-5deg); } 24% { transform: rotate(4deg); } 30% { transform: rotate(0); } 36% { transform: translateY(4px); } 42% { transform: translateY(0); } }
-  @keyframes skCork { 0%, 32% { transform: translateY(0) rotate(0); opacity: 1; } 46% { transform: translateY(-70px) rotate(160deg); opacity: 1; } 56% { transform: translateY(-80px) rotate(220deg); opacity: 0; } 86% { transform: translateY(0) rotate(0); opacity: 0; } 94%, 100% { transform: translateY(0) rotate(0); opacity: 1; } }
-  @keyframes skFoam { 0%, 32% { transform: scale(0); opacity: 0; } 42% { transform: scale(1.15); opacity: 1; } 70% { transform: scale(1); opacity: 1; } 86%, 100% { transform: scale(.2); opacity: 0; } }
   @keyframes skGem { 0%, 100% { transform: translateY(0); filter: brightness(1); } 50% { transform: translateY(-3px); filter: brightness(1.18); } }
   @keyframes skSpinY { 0%, 100% { transform: translateY(0) scaleX(1); } 25% { transform: translateY(-6px) scaleX(.9); } 50% { transform: translateY(-8px) scaleX(1); } 75% { transform: translateY(-3px) scaleX(.94); } }
   @keyframes skFacet { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }

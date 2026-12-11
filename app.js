@@ -2276,6 +2276,9 @@ document.getElementById("btn-locate").addEventListener("click", () => {
   else toast("Activa el permiso de ubicación en tu navegador", "locate");
 });
 
+document.getElementById("btn-map-stk").addEventListener("click", toggleMapStickers);
+applyMapStickers();
+
 document.getElementById("btn-globe").addEventListener("click", () => {
   if (state.map.getZoom() > 4) {
     state.map.flyTo({ center: state.map.getCenter(), zoom: 1.6, pitch: 0, duration: 2600, essential: true });
@@ -5370,10 +5373,18 @@ function stickerPic(key, cls = "") {
   return `<img class="stk stk-img stk-${k}${cls ? " " + cls : ""}" src="${stickerImg(k)}" alt="" draggable="false" decoding="async">`;
 }
 
-function createArtMarker(lat, lng, cls, src, onClick) {
+function createArtMarker(lat, lng, cls, src, onClick, pinCls = "mk-giftpin", iconName = "gift") {
   const host = document.createElement("div");
   host.className = "mk-host";
-  host.innerHTML = `<div class="mk-wrap"><div class="mk-art ${cls}"><img src="${src}" alt="" draggable="false"><i></i></div></div>`;
+  host.innerHTML = `<div class="mk-wrap"><div class="mk-art ${cls}"><b><img src="${src}" alt="" draggable="false" decoding="sync"></b><i></i></div><div class="np-marker mk-plain ${pinCls}"><span>${icon(iconName)}</span></div></div>`;
+  const img = host.querySelector("img");
+  let tries = 0;
+  img.addEventListener("error", () => {
+    if (tries++ > 2) return;
+    setTimeout(() => {
+      img.src = src + (src.includes("?") ? "&" : "?") + "r=" + Date.now();
+    }, 900 * tries);
+  });
   host.addEventListener("click", (e) => {
     e.stopPropagation();
     onClick();
@@ -5383,8 +5394,28 @@ function createArtMarker(lat, lng, cls, src, onClick) {
 
 function pinMarker(row, kind, cls, iconName, onClick) {
   const k = row.gift && stickerKey(row.gift);
-  if (k) return createArtMarker(row.lat, row.lng, `mka-${kind}${/past/.test(cls) ? " mka-past" : ""}`, stickerImg(k), onClick);
+  if (k) return createArtMarker(row.lat, row.lng, `mka-${kind}${/past/.test(cls) ? " mka-past" : ""}`, stickerImg(k), onClick, cls, iconName);
   return createMarker(row.lat, row.lng, cls, iconName, onClick);
+}
+
+function applyMapStickers() {
+  const off = localStorage.getItem("np_map_stickers_off") === "1";
+  document.body.classList.toggle("stk-off", off);
+  const b = document.getElementById("btn-map-stk");
+  if (b) {
+    b.classList.toggle("off", off);
+    b.setAttribute("aria-pressed", off ? "true" : "false");
+    b.setAttribute("aria-label", off ? "Mostrar stickers en el mapa" : "Ocultar stickers en el mapa");
+  }
+}
+
+function toggleMapStickers() {
+  const off = localStorage.getItem("np_map_stickers_off") !== "1";
+  try {
+    localStorage.setItem("np_map_stickers_off", off ? "1" : "0");
+  } catch (e) {}
+  applyMapStickers();
+  toast(off ? "Stickers ocultos en el mapa" : "Stickers visibles en el mapa", "sticker");
 }
 
 function placedGiftState(g) {

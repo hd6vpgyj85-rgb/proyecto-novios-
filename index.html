@@ -2794,14 +2794,21 @@
   .gd-how .i { color: #7be0a8; flex-shrink: 0; }
   .gf-inbox.admin { background: linear-gradient(120deg, rgba(79, 178, 245, 0.26), rgba(255, 214, 120, 0.12)); border-color: rgba(120, 190, 255, 0.55); }
   .mk-art { position: relative; width: 54px; display: flex; flex-direction: column; align-items: center; }
-  .mk-art img { width: 54px; height: 54px; display: block; filter: drop-shadow(0 7px 7px rgba(0, 0, 0, 0.45)); animation: artBob 3.2s ease-in-out infinite; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+  .mk-art b { display: block; width: 54px; height: 54px; animation: artBob 3.2s ease-in-out infinite; will-change: transform; transform: translateZ(0); }
+  .mk-art img { width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+  .mk-plain { display: none; }
+  body.stk-off .mk-art { display: none; }
+  body.stk-off .mk-plain { display: flex; }
+  .mk-giftpin { background: linear-gradient(135deg, #ffd36b, var(--magenta)); box-shadow: 0 0 18px rgba(255, 211, 107, 0.6); }
+  .map-controls #btn-map-stk.off { color: var(--muted); }
+  .map-controls #btn-map-stk.off::after { content: ""; position: absolute; left: 50%; top: 50%; width: 26px; height: 2px; margin: -1px 0 0 -13px; border-radius: 2px; background: currentColor; transform: rotate(-45deg); box-shadow: 0 0 0 2px rgba(26, 8, 51, 0.9); }
   .mk-art i { width: 12px; height: 12px; margin-top: -3px; border-radius: 50%; border: 2px solid #fff; background: var(--magenta); box-shadow: 0 0 12px rgba(201, 52, 155, 0.8); }
   .mka-wish i { background: var(--violet); border-color: var(--yellow); box-shadow: 0 0 12px rgba(255, 180, 88, 0.7); }
   .mka-date i { background: var(--orange); box-shadow: 0 0 12px rgba(255, 155, 85, 0.8); }
   .mka-date.mka-past i { background: var(--purple); box-shadow: none; }
-  .mka-date.mka-past img { filter: drop-shadow(0 7px 7px rgba(0, 0, 0, 0.45)) saturate(0.55); }
+  .mka-date.mka-past img { filter: saturate(0.55); }
   .mka-gift i { background: #ffd36b; box-shadow: 0 0 14px rgba(255, 211, 107, 0.85); }
-  .mka-gift.mka-closed img { width: 58px; height: 58px; animation: artWiggle 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
+  .mka-gift.mka-closed b { width: 58px; height: 58px; animation: artWiggle 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
   .mka-gift.mka-closed::before { content: ""; position: absolute; top: 6px; left: 50%; width: 64px; height: 64px; margin-left: -32px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 211, 107, 0.55), transparent 65%); animation: artHalo 2.4s ease-in-out infinite; pointer-events: none; }
   .mka-gift.mka-wait img { opacity: 0.8; }
   @keyframes artBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
@@ -2837,7 +2844,7 @@
   .drop-bar b { display: block; font-size: 14px; color: var(--text); }
   .drop-x { width: 36px; height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: rgba(255, 255, 255, 0.08); color: var(--text); }
   .drop-x .i { width: 18px; height: 18px; }
-  @media (prefers-reduced-motion: reduce) { .mk-art img, .mka-gift.mka-closed::before, .drop-bar img { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .mk-art b, .mka-gift.mka-closed::before, .drop-bar img { animation: none; } }
   .gd-field { text-align: left; margin-top: 16px; }
   .gd .big-btn { position: relative; overflow: hidden; margin-top: 10px; }
   .gd-lock { margin-top: 16px; padding: 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); text-align: left; }
@@ -3381,6 +3388,7 @@
     <button id="btn-globe" aria-label="Ver globo"><span data-icon="globe"></span></button>
     <button id="btn-locate" aria-label="Mi ubicación"><span data-icon="locate"></span></button>
     <button id="btn-share-loc" aria-label="Ubicación en vivo"><span data-icon="people"></span><span class="live-dot hidden"></span></button>
+    <button id="btn-map-stk" aria-label="Ocultar stickers en el mapa" aria-pressed="false"><span data-icon="sticker"></span></button>
   </div>
   <button class="fab" id="fab-add" aria-label="Agregar"><span data-icon="plus"></span></button>
   <button class="instant-stack hidden" id="instant-stack" aria-label="Tomar instantánea"><span class="card"></span><span class="card"></span><span class="card top"><i class="thumb"></i><span data-icon="camera"></span></span><span class="badge hidden">0</span></button>

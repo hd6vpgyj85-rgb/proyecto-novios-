@@ -4738,6 +4738,19 @@ function g3Implicit(f, c, sz, mat, o = {}) {
   }, o.nu || 40, o.nv || 20, mat, { ref: () => c });
 }
 
+function g3HeartP(c, sz, mat, o = {}) {
+  const rot = o.rot ? g3Rot(...o.rot) : (p) => p;
+  const D = o.depth || 0.42;
+  return g3Grid((u, v) => {
+    const th = u * 2 * Math.PI, ph = v * Math.PI;
+    const hx = (16 * Math.pow(Math.sin(th), 3)) / 17;
+    const hy = (13 * Math.cos(th) - 5 * Math.cos(2 * th) - 2 * Math.cos(3 * th) - Math.cos(4 * th)) / 17 + 0.12;
+    const k = Math.sin(ph);
+    const q = rot([hx * k * sz, hy * k * sz, D * Math.cos(ph) * sz * (0.55 + 0.45 * k)]);
+    return [c[0] + q[0], c[1] + q[1], c[2] + q[2]];
+  }, o.nu || 40, o.nv || 16, mat, { ref: () => c });
+}
+
 function g3Heart(c, sz, mat, o = {}) {
   return g3Implicit(g3HeartSdf, c, sz, mat, Object.assign({ origin: [0, 0.12, 0] }, o));
 }
@@ -4792,28 +4805,29 @@ function g3Tri(A, B, C, mat, o = {}) {
 }
 
 const STICKER_ART = {
-  corazon: (id) => g3Cached("corazon", (k) => {
+  corazon: (id) => g3Cached("corazonP", (k) => {
     const view = g3View(0.32, 0.08);
     const S = 78, ox = 100, oy = 96;
     const R = g3Mat("#E3122E", { spec: 1.1, sh: 55, env: 0.22, amb: 0.36, dif: 0.8, rim: 0.1 });
-    const heart = g3Heart([0, 0, 0], 1.02, R, { nu: 72, nv: 34 });
+    const G = g3Mat("#E8A71E", { spec: 1, sh: 26, env: 0.5, amb: 0.3, dif: 0.7, metal: true });
+    const rib = (p) => Math.abs(p[1] - 0.02 + 0.32 * p[0]) < 0.1;
+    const heart = g3HeartP([0, 0, 0], 0.95, (c) => (rib(c) ? G : R), { nu: 64, nv: 24, depth: 0.44 });
     const P = (p) => g3At(view, S, ox, oy, p);
-    const bw = P([0, 0.4, 0.3]);
+    const bw = P([-0.06, 0.04, 0.44]);
     const h1 = P([-0.48, 0.5, 0.3]), h2 = P([0.48, 0.48, 0.22]);
     return `
       <defs>
         ${gBlurs(k)}
-        ${g3Smoothing(k, 1.7)}
+        ${g3Smoothing(k, 1.1)}
         ${gRad(k + "g", "38%", "30%", "75%", [[0, "#FFF2B8"], [0.45, "#F2B731"], [1, "#9C6406"]])}
       </defs>
       ${gShadow(k, 100, 184, 56, 8, 0.55)}
       <g class="sk-beat">
-        <g filter="url(#${k}sm)">${g3Seq([heart], view, S, ox, oy, false, 6)}</g>
+        <g filter="url(#${k}sm)">${g3Seq([heart], view, S, ox, oy)}</g>
         <ellipse cx="${h1[0]}" cy="${h1[1]}" rx="15" ry="7" transform="rotate(-38 ${h1[0]} ${h1[1]})" fill="#fff" opacity=".75" filter="url(#${k}b2)"/>
         <circle cx="${h1[0] + 16}" cy="${h1[1] - 10}" r="3" fill="#fff" opacity=".85"/>
         <ellipse cx="${h2[0]}" cy="${h2[1]}" rx="8" ry="4" transform="rotate(30 ${h2[0]} ${h2[1]})" fill="#fff" opacity=".4" filter="url(#${k}b1)"/>
-        <ellipse cx="${bw[0] + 2}" cy="${bw[1] + 8}" rx="24" ry="7" fill="#3A0008" opacity=".35" filter="url(#${k}b4)"/>
-        ${gBow(k, bw[0], bw[1], 0.82, `url(#${k}g)`, "#8E5A04", "#FFF4C4")}
+        ${gBow(k, bw[0], bw[1], 0.95, `url(#${k}g)`, "#8E5A04", "#FFF4C4")}
       </g>
       ${gSpark(162, 140, 0.8, "#FFE7A8", "sk-twinkle d2")}${gSpark(36, 36, 0.7, "#FFFFFF")}`;
   }, id),
